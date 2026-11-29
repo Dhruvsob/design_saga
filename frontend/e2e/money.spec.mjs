@@ -509,3 +509,35 @@ test("CA forms: repay a loan with interest, receive with TDS, refund a client", 
   expect(money.received).toBe(95000);
   await ctx.dispose();
 });
+
+test("organised books: one ledger per person, grouped accounts, loans with people on the Loans page", async ({ browser }) => {
+  // Owner, 2026-11-30: KPR is both a client and a lender; see it all in one place.
+  const ctx = await api("admin");
+  const { bank } = await accounts(ctx);
+  const person = `KPR ${uid()}`;
+  const client = await json(ctx.post("/api/clients", { data: { name: person } }));
+  const fee = (await json(ctx.get("/api/accounts"))).find((a) => a.type === "income" && /consult/i.test(a.name));
+  await json(ctx.post("/api/accounting/income", { data: {
+    date: today(), amount: 25000, client_id: client.id, income_account_id: fee.id, bank_account_id: bank.id } }));
+  await json(ctx.post("/api/accounting/non-operating", { data: {
+    kind: "money_received", date: today(), amount: 50000, bank_account_id: bank.id, party_name: person } }));
+
+  const page = await (await browser.newContext({ baseURL, storageState: authFile("admin") })).newPage();
+  await page.goto("/accounting?tab=ledgers");
+  await page.getByTestId("ledger-type-person").click();
+  await page.getByTestId("ledger-entity-select").click();
+  await page.getByRole("option").filter({ hasText: person }).first().click();
+  await expect(page.getByTestId("person-roles")).toContainText("Client");
+  await expect(page.getByTestId("person-roles")).toContainText("Lender");
+  await expect(page.getByTestId("ledger-inflow")).toContainText("75,000");
+
+  // Record expense: accounts grouped (Utilities holds Electricity, Internet, Utilities)
+  await page.goto("/accounting");
+  await page.getByTestId("quick-expense-btn").click();
+  await page.getByTestId("expense-acc").click();
+  await expect(page.getByText("Utilities", { exact: true }).first()).toBeVisible();
+
+  await page.goto("/loans");
+  await expect(page.getByTestId("person-loans")).toContainText(person);
+  await ctx.dispose();
+});

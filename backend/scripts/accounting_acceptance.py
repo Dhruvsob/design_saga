@@ -932,11 +932,58 @@ def case_review_fixes(c) -> None:
     balance_sheet_ok(c, case)
 
 
+def case_organised_books(c) -> None:
+    """Owner, 2026-11-30: grouped chart of accounts and one ledger per person."""
+    case = "organised-books"
+    tag = uuid.uuid4().hex[:4]
+    person = f"KPR {tag}"
+    acc = accounts(c)
+    bank = acc["Bank - Primary"]["id"]
+    fee = next(a for a in acc.values() if a["type"] == "income" and "consult" in a["name"].lower())
+    rows = ok(c.get("/api/accounts"))
+    check(case, "every account has a group", True, all(r.get("group") for r in rows))
+    check(case, "Utilities and Bank Charges ledgers exist", True,
+          {"Utilities", "Bank Charges"} <= {r["name"] for r in rows})
+    bad_group = c.post("/api/accounts", json={"name": f"Odd {tag}", "type": "expense", "group": "Fee Income"})
+    check(case, "an expense cannot be put in an income group", 400, bad_group.status_code)
+    # One person, two roles: client of a project and lender
+    cl = ok(c.post("/api/clients", json={"name": person}))
+    project = ok(c.post("/api/projects", json={"name": f"Flat {tag}", "client_id": cl["id"], "project_type": "Residential",
+                                               "engagement_type": "consultancy", "budget": 500000,
+                                               "fee_structure_type": "lump_sum", "fee_lump_sum_amount": 200000}))
+    pid = project.get("id") or project.get("project", {}).get("id")
+    ok(c.post("/api/accounting/income", json={"date": "2026-08-01", "amount": 100000, "project_id": pid,
+                                              "income_account_id": fee["id"], "bank_account_id": bank}))
+    ok(c.post("/api/accounting/non-operating", json={"kind": "money_received", "date": "2026-08-05", "amount": 50000,
+                                                     "bank_account_id": bank, "party_name": person}))
+    lender = next(r for r in _party_rows(c, "loan") if r["party_name"] == person)
+    ok(c.post("/api/accounting/non-operating", json={"kind": "repayment_paid", "date": "2026-09-05", "amount": 20000,
+                                                     "interest_amount": 1000, "bank_account_id": bank,
+                                                     "party_account_id": lender["id"]}))
+    people = ok(c.get("/api/accounting/people"))["people"]
+    me = next((p for p in people if p["name"] == person), None)
+    check(case, "one person with both roles", ["Client", "Lender"], sorted({r["label"] for r in (me or {}).get("roles", [])}))
+    check(case, "lender balance on the person", 30000,
+          next(r["outstanding"] for r in me["roles"] if r["label"] == "Lender"))
+    led = ok(c.get("/api/accounting/ledger/person", params={"key": person}))
+    check(case, "person ledger: fee, loan and repayment in one history", 3, len(led["entries"]))
+    check(case, "person ledger: money in 1,50,000, out 21,000", [150000, 21000], [led["inflow"], led["outflow"]])
+    check(case, "person ledger rows say which role", {"Client", "Lender"}, {e["role"] for e in led["entries"]})
+    pl = ok(c.get("/api/accounting/reports/pl", params={"from_date": "2026-04-01", "to_date": "2027-03-31"}))
+    check(case, "P&L rows carry their group", True, all(r.get("group") for r in pl["expense"] + pl["income"]))
+    check(case, "P&L group totals add up to the total expense", pl["total_expense"],
+          round(sum(g["amount"] for g in pl["expense_groups"]), 2))
+    check(case, "interest shows under Finance Costs", True,
+          any(g["group"] == "Finance Costs" and g["amount"] >= 1000 for g in pl["expense_groups"]))
+    missing = c.get("/api/accounting/ledger/person", params={"key": f"nobody {tag}"})
+    check(case, "unknown person is 404", 404, missing.status_code)
+
+
 def main() -> None:
     admin = new_workspace()
     for fn in (case_loan, case_invoice, case_commission, case_gold_and_personal, case_year_end,
                case_cash_deposit, case_party_ledger, case_fee_vs_commission,
-               case_who_paid, case_credit_card, case_cash_guard, case_user_delete, case_audit_cleanup, case_ca_review, case_modules_review, case_review_fixes):
+               case_who_paid, case_credit_card, case_cash_guard, case_user_delete, case_audit_cleanup, case_ca_review, case_modules_review, case_review_fixes, case_organised_books):
         try:
             fn(admin)
         except Exception as exc:  # keep going so one gap does not hide the rest

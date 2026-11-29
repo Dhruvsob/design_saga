@@ -1849,8 +1849,12 @@ function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txn
             }}
             data-testid={`${kind}-acc`}>
             <option value="" disabled>Select {kind} account</option>
-            {txnAccs.filter((a) => kind !== "expense" || a.name?.trim().toLowerCase() !== "employee salary")
-              .map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {byGroup(txnAccs.filter((a) => kind !== "expense" || a.name?.trim().toLowerCase() !== "employee salary"), kind)
+              .map(([group, list]) => (
+                <optgroup key={group} label={group}>
+                  {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </optgroup>
+              ))}
           </SearchSelect>
           <SearchSelect className="input-flat" value={kind === "income" ? form.bank_account_id : form.paid_from_account_id}
             onChange={(e) => { const account = payAccounts.find((a) => a.id === e.target.value); setForm({ ...form, [kind === "income" ? "bank_account_id" : "paid_from_account_id"]: e.target.value, payment_method: methodForAccount(account) }); }}
@@ -2051,6 +2055,7 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
     setForm({
       name: account.name || "", type: account.type || "asset", code: account.code || "",
       is_bank: Boolean(account.is_bank), is_card: Boolean(account.is_card), opening_balance: account.opening_balance || "",
+      group: account.group || "",
     });
     setShowForm(true);
   };
@@ -2138,8 +2143,13 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
         <form onSubmit={submit} className="card-flat grid grid-cols-1 md:grid-cols-5 gap-3" data-testid="account-form">
           <input required className="input-flat md:col-span-2" placeholder="Account name" value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="account-name" />
-          <select aria-label="Account type" className="input-flat" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+          <select aria-label="Account type" className="input-flat" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, group: "" })}>
             {(meta?.account_types || []).map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <select aria-label="Group" className="input-flat" value={form.group || ""} data-testid="account-group"
+            onChange={(e) => setForm({ ...form, group: e.target.value })}>
+            <option value="">Group: automatic</option>
+            {(GROUP_ORDER[form.type] || []).map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
           <input className="input-flat" placeholder="Code (auto if blank)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
           <input type="number" className="input-flat" placeholder="Opening balance" value={form.opening_balance}
@@ -2156,6 +2166,13 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
               This is a credit card (pay expenses from it; pay its bill from a bank)
             </label>
           )}
+          {!editing && form.type === "expense" && suggestedHome(form.name)
+            && accounts.some((a) => a.name === suggestedHome(form.name) && a.active !== false) && (
+            <div className="col-span-full text-xs text-[var(--warning)]" data-testid="account-small-hint">
+              Small costs like “{form.name.trim()}” belong in the “{suggestedHome(form.name)}” ledger. Record them there
+              instead of opening a new account, so the chart stays short and the P&amp;L stays readable.
+            </div>
+          )}
           <button className="btn-primary md:col-span-5" data-testid="account-submit">{editing ? "Save account" : "Create account"}</button>
         </form>
       )}
@@ -2167,7 +2184,15 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
               <tr><th className="p-2" /><th className="p-2 text-left">Code</th><th className="p-2 text-left">Account</th><th className="p-2 text-right">Current balance</th><th className="p-2 text-right">Actions</th></tr>
             </thead>
             <tbody>
-              {list.map((a) => {
+              {byGroup(list, type).flatMap(([group, rows]) => [
+                <tr key={`g-${group}`} className="bg-[var(--surface-2)]" data-testid={`coa-subgroup-${group}`}>
+                  <td className="p-2" />
+                  <td className="p-2 text-[10px] font-mono uppercase tracking-wider text-[var(--ink-2)]" colSpan={2}>{group} · {rows.length}</td>
+                  <td className="p-2 text-right font-mono text-xs text-[var(--ink-2)]">
+                    {CURRENCY(rows.reduce((s, a) => s + Number(a.current_balance ?? a.opening_balance ?? 0), 0))}</td>
+                  <td className="p-2" />
+                </tr>,
+                ...rows.map((a) => {
                 const isFav = favIds.includes(a.id);
                 return (
                   <tr key={a.id}
@@ -2203,7 +2228,8 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
                     </td>
                   </tr>
                 );
-              })}
+              }),
+              ])}
             </tbody>
           </table></div>
         </div>
@@ -2280,15 +2306,62 @@ function Reports({ pl, tb, onReload, onDownload, periodQs }) {
   );
 }
 
+// Account groups (mirror of backend core/coa.GROUPS), in reporting order.
+const GROUP_ORDER = {
+  asset: ["Cash & Bank", "Receivables & Advances", "Deposits", "Investments", "Fixed Assets", "Tax Credits", "Stock", "Other Assets"],
+  liability: ["Loans & Borrowings", "Credit Cards", "Payables", "Duties & Taxes", "Money Held for Others", "Advances Received", "Other Liabilities"],
+  equity: ["Capital & Drawings", "Reserves"],
+  income: ["Fee Income", "Vendor Incentives & Referrals", "Interest & Investment Income", "Other Income"],
+  expense: ["Salaries & Staff", "Rent", "Utilities", "Travel & Conveyance", "Food & Refreshments", "Office Expenses",
+    "Professional Fees", "Marketing", "Finance Costs", "Miscellaneous", "Other Expenses"],
+};
+const groupRank = (type, group) => {
+  const list = GROUP_ORDER[type] || [];
+  return list.includes(group) ? list.indexOf(group) : list.length;
+};
+/** [[group, accounts]] in reporting order, for grouped pickers and lists. */
+const byGroup = (accounts, type) => {
+  const map = new Map();
+  [...accounts].sort((a, b) => groupRank(type || a.type, a.group) - groupRank(type || b.type, b.group)
+    || String(a.code || "").localeCompare(String(b.code || "")))
+    .forEach((a) => { const g = a.group || "Other"; if (!map.has(g)) map.set(g, []); map.get(g).push(a); });
+  return [...map.entries()];
+};
+// Small everyday costs belong in an existing ledger (owner: water under
+// Utilities, food under Food, the rest under Miscellaneous).
+const SMALL_EXPENSE_HOME = [
+  [/water|phone|mobile|recharge|\bgas\b|dth|wifi/i, "Utilities"],
+  [/tea|coffee|snack|lunch|dinner|meal|grocer|food|refresh|biscuit|milk/i, "Food & Refreshments"],
+  [/parking|toll|\bcab\b|taxi|\bauto\b|uber|\bola\b|petrol|diesel|fuel/i, "Travel"],
+  [/\bpen\b|paper|xerox|photocopy|print|stationer/i, "Stationery"],
+  [/courier|postage|parcel/i, "Courier"],
+  [/cleaning|repair|plumb|carpent|maintenance/i, "Office Maintenance"],
+  [/bank charge|sms charge|annual fee|penalty/i, "Bank Charges"],
+];
+const suggestedHome = (name) => (SMALL_EXPENSE_HOME.find(([re]) => re.test(String(name || ""))) || [])[1] || null;
+
 function ReportBlock({ title, rows, total, tint, testid }) {
+  const groups = rows.some((r) => r.group)
+    ? [...rows.reduce((m, r) => m.set(r.group, [...(m.get(r.group) || []), r]), new Map()).entries()]
+    : [[null, rows]];
   return (
     <div data-testid={testid}>
       <div className="overline mb-2" style={{ color: tint }}>{title}</div>
       {rows.length === 0 && <div className="text-xs text-[var(--ink-3)]">No entries.</div>}
-      {rows.map((r, i) => (
-        <div key={i} className="flex items-center justify-between text-sm border-b border-[var(--line-soft)] py-1.5">
-          <span>{r.name}</span>
-          <span className="font-mono">{CURRENCY(r.amount)}</span>
+      {groups.map(([group, list]) => (
+        <div key={group || "all"} data-testid={group ? `report-group-${group}` : undefined}>
+          {group && (
+            <div className="flex items-center justify-between text-sm font-semibold pt-2 pb-1">
+              <span>{group}</span>
+              <span className="font-mono">{CURRENCY(list.reduce((s, r) => s + Number(r.amount || 0), 0))}</span>
+            </div>
+          )}
+          {list.map((r, i) => (
+            <div key={i} className={`flex items-center justify-between text-sm border-b border-[var(--line-soft)] py-1.5 ${group ? "pl-4 text-[var(--ink-2)]" : ""}`}>
+              <span>{r.name}</span>
+              <span className="font-mono">{CURRENCY(r.amount)}</span>
+            </div>
+          ))}
         </div>
       ))}
       <div className="flex items-center justify-between text-sm font-semibold pt-2 mt-2 border-t-2 border-[var(--ink)]">
@@ -2303,6 +2376,9 @@ function ReportBlock({ title, rows, total, tint, testid }) {
 // Ledgers View — Client / Vendor / Employee / Project ledgers with running balance
 // ================================================================
 const ENTITY_TYPES = [
+  // Everything with one person or organisation, across all their roles:
+  // client, vendor, employee, lender, borrower, deposit (owner, 2026-11-30).
+  { id: "person",   label: "Person (all dealings)", endpoint: "/accounting/ledger/person" },
   { id: "client",   label: "Client",   endpoint: "/accounting/ledger/client" },
   { id: "vendor",   label: "Vendor",   endpoint: "/accounting/ledger/vendor" },
   { id: "employee", label: "Employee", endpoint: "/accounting/ledger/employee" },
@@ -2416,12 +2492,23 @@ function CombinedLedger({ clients, vendors, projects, accounts, fy, fromDate, to
 }
 
 function LedgersView({ clients, vendors, employees, projects, accounts = [], fy, fromDate, toDate }) {
-  const [entityType, setEntityType] = useState("client");
+  const [entityType, setEntityType] = useState("person");
   const [entityId, setEntityId] = useState("");
   const [ledger, setLedger] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [people, setPeople] = useState([]);
+  useEffect(() => {
+    api.get("/accounting/people").then(({ data }) => setPeople(data.people || [])).catch(() => setPeople([]));
+  }, []);
+  const personLabel = (p) => {
+    const roles = [...new Set(p.roles.map((r) => r.label))].join(", ");
+    const owed = p.roles.filter((r) => r.account_id && Math.abs(Number(r.outstanding || 0)) > 0.004)
+      .map((r) => `${r.label === "Lender" ? "you owe" : r.label === "Money held for" ? "you hold" : "owes you"} ${formatINR(Math.abs(r.outstanding))}`);
+    return `${p.name} · ${roles}${owed.length ? ` · ${owed.join(", ")}` : ""}`;
+  };
 
   const options = {
+    person:   people.map((p) => ({ id: p.key, label: personLabel(p) })),
     client:   clients.map((c) => ({ id: c.id, label: c.name })),
     vendor:   vendors.map((v) => ({ id: v.id, label: v.name })),
     employee: employees.map((e) => ({ id: e.id, label: `${empName(e)}${e.employee_id ? ` · ${e.employee_id}` : ""}` })),
@@ -2440,9 +2527,10 @@ function LedgersView({ clients, vendors, employees, projects, accounts = [], fy,
     } else if (fy) {
       params.set("fy", fy);
     }
+    if (entityType === "person") params.set("key", entityId);
     const qs = params.toString() ? `?${params.toString()}` : "";
     setLoading(true);
-    api.get(`${cfg.endpoint}/${entityId}${qs}`)
+    api.get(entityType === "person" ? `${cfg.endpoint}${qs}` : `${cfg.endpoint}/${entityId}${qs}`)
       .then(({ data }) => setLedger(data))
       .finally(() => setLoading(false));
   }, [entityType, entityId, fy, fromDate, toDate]);
@@ -2495,6 +2583,18 @@ function LedgersView({ clients, vendors, employees, projects, accounts = [], fy,
               <div className="font-mono text-lg" data-testid="ledger-closing">{CURRENCY(ledger.closing_balance)}</div></div>
           </div>
 
+          {ledger.entity_type === "person" && (
+            <div className="flex flex-wrap gap-2" data-testid="person-roles">
+              {(ledger.roles || []).map((r, i) => (
+                <span key={i} className="text-xs border border-[var(--line)] rounded-md px-2 py-1 bg-[var(--surface-2)]">
+                  <b>{r.label}</b>{r.account_name ? ` · ${r.account_name}` : ""}
+                  {r.account_id && Math.abs(Number(r.outstanding || 0)) > 0.004
+                    ? ` · ${formatINR(Math.abs(r.outstanding))} ${r.label === "Lender" ? "you owe" : r.label === "Money held for" ? "you hold" : "owed to you"}`
+                    : r.account_id ? " · settled" : ""}
+                </span>
+              ))}
+            </div>
+          )}
           {ledger.entity_type === "project" && (
             <div className="grid grid-cols-3 gap-2 text-sm">
               <div className="card-flat"><div className="overline">Revenue</div>

@@ -118,6 +118,8 @@ export default function Loans() {
         </div>
       </div>
 
+      <PersonLoans />
+
       {showCreate && <CreateLoanModal accounts={accounts}
                        onClose={() => setShowCreate(false)}
                        onCreated={() => { setShowCreate(false); load(); }} />}
@@ -126,6 +128,48 @@ export default function Loans() {
                     canDelete={hasPerm("finance.delete") || hasPerm("loans.delete")}
                     canTransact={canCreate}
                     onClose={() => setDetail(null)} onArchived={() => { setDetail(null); load(); }} onChange={load} />}
+    </div>
+  );
+}
+
+// Money borrowed from or lent to people (KPR, family...) lives in Accounting
+// as person ledgers; it is shown here too so every loan is in one place
+// (owner, 2026-11-30). Entry stays in Accounting > More > Transfers.
+function PersonLoans() {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    Promise.all(["loan", "advance"].map((side) => api.get("/accounting/party-accounts", { params: { side } })
+      .then(({ data }) => (data.accounts || []).map((a) => ({ ...a, side })))
+      .catch(() => [])))
+      .then((lists) => setRows(lists.flat()));
+  }, []);
+  if (!rows || !rows.length) return null;
+  const owe = rows.filter((r) => r.side === "loan").reduce((s, r) => s + Number(r.outstanding || 0), 0);
+  const owed = rows.filter((r) => r.side === "advance").reduce((s, r) => s + Number(r.outstanding || 0), 0);
+  return (
+    <div className="card-flat" data-testid="person-loans">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+        <div className="overline">LOANS WITH PEOPLE · {rows.length}</div>
+        <div className="text-xs text-[var(--ink-2)]">You owe {formatINR(owe)} · Owed to you {formatINR(owed)}</div>
+      </div>
+      <div className="overflow-x-auto"><table className="w-full text-sm">
+        <thead className="text-[10px] font-mono uppercase text-[var(--ink-3)] text-left">
+          <tr><th className="p-2">Person</th><th className="p-2">Kind</th><th className="p-2 text-right">Outstanding</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="border-t border-[var(--line-soft)]">
+              <td className="p-2 font-semibold">{r.party_name}</td>
+              <td className="p-2 text-xs">{r.side === "loan" ? "Borrowed from them" : "Lent / given to them"}</td>
+              <td className="p-2 text-right font-mono">{Number(r.outstanding) > 0.004 ? formatINR(r.outstanding) : "Settled"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      <p className="text-xs text-[var(--ink-2)] mt-3">
+        Record borrowing, repayments and interest in Accounting → More → Cash deposit, transfers &amp; capital.
+        Each person&apos;s full history is in Accounting → Books → Ledgers → Person.
+      </p>
     </div>
   );
 }

@@ -196,9 +196,20 @@ async def save_connection(org_id: str, user_id: str, token: dict, email: str) ->
         {"connected_email": email},
         {"_id": 0, "org_id": 1, "user_id": 1},
     )
-    if existing and (
-            existing.get("org_id") != org_id or existing.get("user_id") != user_id):
+    if existing and existing.get("org_id") != org_id:
+        # Another studio's calendar: never shared across tenants.
         raise GoogleCalendarError(GOOGLE_ACCOUNT_IN_USE_MESSAGE)
+    if existing and existing.get("user_id") != user_id:
+        # Same studio, another login (owner, 2026-11-30: one person had two
+        # Admin logins; the Google account was tied to the other one, so
+        # Connect always ended "not connected"). Signing in with Google proves
+        # ownership of that account, so it moves to this login.
+        old_user = existing.get("user_id")
+        await db.google_calendar_connections.delete_one(
+            {"org_id": org_id, "user_id": old_user, "connected_email": email})
+        await db.google_calendar_sync_queue.delete_many(
+            {"org_id": org_id, "user_id": old_user, "status": "pending"})
+        log.info("Google Calendar moved between logins of one studio")
     now = now_utc()
     expires_at = now + timedelta(seconds=max(60, int(token.get("expires_in") or 3600) - 60))
     try:

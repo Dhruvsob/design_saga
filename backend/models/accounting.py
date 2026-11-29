@@ -38,6 +38,9 @@ DEFAULT_COA = [
     ("Office Maintenance", "expense", "4011"), ("Printing", "expense", "4012"),
     ("Courier", "expense", "4013"), ("Professional Fees", "expense", "4014"),
     ("Legal Fees", "expense", "4015"), ("CA Fees", "expense", "4016"),
+    # One ledger each for small, everyday costs (owner, 2026-11-30): water,
+    # phone, gas -> Utilities; bank fees, SMS charges -> Bank Charges.
+    ("Utilities", "expense", "4017"), ("Bank Charges", "expense", "4018"),
     ("Miscellaneous Expenses", "expense", "4099"),
     # Equity
     ("Owner Capital", "equity", "5001"), ("Owner Drawings", "equity", "5002"),
@@ -54,6 +57,7 @@ class AccountIn(FiniteModel):
     type: str                                 # from ACCOUNT_TYPES
     code: Optional[str] = None
     parent_id: Optional[str] = None
+    group: Optional[str] = Field(default=None, max_length=60)   # core.coa.GROUPS; auto when empty
     is_bank: Optional[bool] = False
     # A credit card: a liability you can pay expenses from; paying its bill
     # moves money from a bank to the card (owner, 2026-11-23).

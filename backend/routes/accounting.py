@@ -197,6 +197,11 @@ async def list_accounts(request: Request,
     q: dict = {} if include_inactive else {"active": {"$ne": False}}
     if type: q["type"] = type
     rows = await sdb.accounts.find(q, {"_id": 0}).sort("code", 1).to_list(None)
+    from core.coa import account_group
+    for row in rows:
+        row["group"] = account_group(row)
+        row.pop("_lock", None)
+        row.pop("_lock_at", None)
     if include_balances and rows:
         account_ids = [row["id"] for row in rows]
         movements = await sdb.journal_entries.aggregate([
@@ -226,6 +231,13 @@ async def list_accounts(request: Request,
 _NOT_CASH = re.compile(
     r"^(investments?\b|gold\b|advance to -|loan from -|accounts (receivable|payable)|input gst|"
     r"fixed assets|inventory|security deposits?|vendor advances|gst payable|tds)", re.IGNORECASE)
+
+
+def _check_account_group(doc: dict) -> None:
+    from core.coa import GROUPS
+    if doc.get("group") and doc["group"] not in GROUPS.get(doc.get("type"), []):
+        raise HTTPException(status_code=400, detail=(
+            f"Choose a {doc.get('type')} group: " + ", ".join(GROUPS.get(doc.get("type"), []))))
 
 
 def _check_account_flags(doc: dict) -> None:
@@ -260,6 +272,7 @@ async def create_account(payload: AccountIn, request: Request,
     if not doc["name"]:
         raise HTTPException(status_code=400, detail="Account name is required")
     _check_account_flags(doc)
+    _check_account_group(doc)
     duplicate = await sdb.accounts.find_one(
         {"name": {"$regex": f"^{re.escape(doc['name'])}$", "$options": "i"}},
         {"_id": 0, "id": 1},
@@ -305,6 +318,7 @@ async def update_account(acc_id: str, payload: AccountIn, request: Request,
     if not upd["name"]:
         raise HTTPException(status_code=400, detail="Account name is required")
     _check_account_flags(upd)
+    _check_account_group(upd)
     duplicate = await sdb.accounts.find_one(
         {"id": {"$ne": acc_id},
          "name": {"$regex": f"^{re.escape(upd['name'])}$", "$options": "i"}},
@@ -2378,6 +2392,125 @@ async def employee_ledger(employee_id: str, request: Request,
                                 from_date=fd, to_date=td, label=label)
 
 
+_TITLES = re.compile(r"^(mr|mrs|ms|miss|dr|shri|smt)\.?\s+", re.IGNORECASE)
+_ROLE_LABEL = {"client": "Client", "vendor": "Vendor", "employee": "Employee", "loan": "Lender",
+               "advance": "Borrower", "deposit": "Deposit holder", "held": "Money held for"}
+
+
+def _person_key(name: str) -> str:
+    text = " ".join(str(name or "").split()).lower()
+    return _TITLES.sub("", text).strip(" .")
+
+
+async def _people_index() -> dict:
+    """Everyone the studio has money dealings with, one entry per person: a
+    client, vendor, employee and loan/advance/deposit ledgers under the same
+    name are the same person (owner, 2026-11-30: KPR is a client and a lender)."""
+    people: dict = {}
+
+    def add(name: str, role: str, ref: dict):
+        key = _person_key(name)
+        if not key:
+            return
+        person = people.setdefault(key, {"key": key, "name": " ".join(str(name).split()), "roles": []})
+        person["roles"].append({"role": role, "label": _ROLE_LABEL[role], **ref})
+
+    async for c in sdb.clients.find({}, {"_id": 0, "id": 1, "name": 1}):
+        add(c.get("name"), "client", {"client_id": c["id"]})
+    async for v in sdb.vendors_acc.find({}, {"_id": 0, "id": 1, "name": 1}):
+        add(v.get("name"), "vendor", {"vendor_id": v["id"]})
+    async for e in sdb.employees.find({}, {"_id": 0, "id": 1, "first_name": 1, "last_name": 1, "name": 1}):
+        add(e.get("name") or f"{e.get('first_name') or ''} {e.get('last_name') or ''}", "employee", {"employee_id": e["id"]})
+    async for a in sdb.accounts.find({"active": {"$ne": False}}, {"_id": 0}):
+        side = _party_side_of(a)
+        if side in ("loan", "advance", "deposit", "held"):
+            add(_party_display(a), side, {"account_id": a["id"], "account_name": a["name"],
+                                          "outstanding": await _current_account_balance(a)})
+    return people
+
+
+@router.get("/accounting/people")
+async def list_people(request: Request,
+                      session_token: Optional[str] = Cookie(default=None),
+                      authorization: Optional[str] = Header(default=None)):
+    """Individuals and organisations with their roles, for the person ledger."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "finance.read"):
+        raise HTTPException(status_code=403, detail="Missing permission: finance.read")
+    people = sorted((await _people_index()).values(), key=lambda p: p["name"].lower())
+    return {"people": people}
+
+
+@router.get("/accounting/ledger/person")
+async def person_ledger(request: Request, key: str,
+                        fy: Optional[str] = None,
+                        from_date: Optional[str] = None, to_date: Optional[str] = None,
+                        session_token: Optional[str] = Cookie(default=None),
+                        authorization: Optional[str] = Header(default=None)):
+    """One person's complete history across every role they have with the
+    studio (client payments, vendor bills/payments, salary, loans taken or
+    given, deposits), oldest first, with what is outstanding on each ledger."""
+    from core.receipts import commission_account_ids, is_commission_receipt
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "finance.read"):
+        raise HTTPException(status_code=403, detail="Missing permission: finance.read")
+    person = (await _people_index()).get(_person_key(key))
+    if not person:
+        raise HTTPException(status_code=404, detail="Person not found")
+    fd, td, label = resolve_period(fy, from_date, to_date)
+    roles = person["roles"]
+    C = [r["client_id"] for r in roles if r.get("client_id")]
+    V = [r["vendor_id"] for r in roles if r.get("vendor_id")]
+    E = [r["employee_id"] for r in roles if r.get("employee_id")]
+    A = [r["account_id"] for r in roles if r.get("account_id")]
+    either = ([{"client_id": {"$in": C}}] if C else []) + ([{"vendor_id": {"$in": V}}] if V else []) \
+        + ([{"employee_id": {"$in": E}}] if E else []) + ([{"lines.account_id": {"$in": A}}] if A else [])
+    commission_ids = await commission_account_ids(sdb)
+
+    def keep(e: dict) -> bool:
+        # A vendor's incentive tagged with this person as client is the vendor's money.
+        only_as_client = e.get("client_id") in C and not (
+            e.get("vendor_id") in V or e.get("employee_id") in E
+            or any(line.get("account_id") in A for line in e.get("lines") or []))
+        src = str(e.get("source") or "").removesuffix("_reversal")
+        return not (only_as_client and src in {"income", "invoice_payment", "milestone_payment",
+                                                "other_receivable_income", "commission_income"}
+                    and is_commission_receipt(e, commission_ids))
+
+    opening = 0.0
+    if fd:
+        async for e in sdb.journal_entries.find(
+                {"$or": either, "date": {"$lt": fd}, "voided_from_view": {"$ne": True}}, {"_id": 0}):
+            if keep(e):
+                opening += _entity_net(e)
+    q: dict = {"$or": either, "voided_from_view": {"$ne": True}}
+    if fd or td:
+        q["date"] = {k: v for k, v in (("$gte", fd), ("$lte", td)) if v}
+    rows = [e for e in await sdb.journal_entries.find(q, {"_id": 0}).sort("date", 1).to_list(MAX_LIST_ROWS) if keep(e)]
+    inflow = outflow = 0.0
+    running = opening
+    entries = []
+    for e in rows:
+        net = _entity_net(e)
+        inflow += max(net, 0)
+        outflow += max(-net, 0)
+        running += net
+        role = ("Lender" if any(line.get("account_id") in A and line.get("account_name", "").lower().startswith("loan from")
+                                for line in e.get("lines") or [])
+                else "Client" if e.get("client_id") in C else "Vendor" if e.get("vendor_id") in V
+                else "Employee" if e.get("employee_id") in E else "Party")
+        entries.append({"id": e["id"], "date": e["date"], "narration": e.get("narration"),
+                        "reference": e.get("reference"), "source": e.get("source"), "role": role,
+                        "inflow": round(max(net, 0), 2), "outflow": round(max(-net, 0), 2),
+                        "balance": round(running, 2), "lines": e.get("lines"),
+                        "project_id": e.get("project_id")})
+    return {"entity_type": "person", "entity_id": person["key"], "entity": {"name": person["name"]},
+            "roles": roles, "period": {"from_date": fd, "to_date": td, "label": label},
+            "opening_balance": round(opening, 2), "inflow": round(inflow, 2), "outflow": round(outflow, 2),
+            "net_movement": round(inflow - outflow, 2), "closing_balance": round(running, 2),
+            "entries": entries}
+
+
 def _id_list(value: Optional[str]) -> list[str]:
     return [v.strip() for v in str(value or "").split(",") if v.strip()][:50]
 
@@ -2716,10 +2849,28 @@ async def profit_and_loss(request: Request,
 
     total_income = round(sum(income_by_acc.values()), 2)
     total_expense = round(sum(expense_by_acc.values()), 2)
+    from core.coa import account_group, group_order
+    by_name = {a["name"]: a async for a in sdb.accounts.find(
+        {"type": {"$in": ["income", "expense"]}}, {"_id": 0, "name": 1, "type": 1, "group": 1})}
+
+    def grouped(values: dict, kind: str) -> tuple[list, list]:
+        rows, totals = [], {}
+        for name, amount in values.items():
+            group = account_group(by_name.get(name) or {"name": name, "type": kind})
+            rows.append({"name": name, "amount": round(amount, 2), "group": group})
+            totals[group] = totals.get(group, 0.0) + amount
+        rows.sort(key=lambda r: (group_order(kind, r["group"]), -abs(r["amount"])))
+        groups = [{"group": g, "amount": round(v, 2)}
+                  for g, v in sorted(totals.items(), key=lambda kv: group_order(kind, kv[0]))]
+        return rows, groups
+
+    income_rows, income_groups = grouped(income_by_acc, "income")
+    expense_rows, expense_groups = grouped(expense_by_acc, "expense")
     return {
         "from": fd, "to": td, "period_label": label, "project_id": project_id,
-        "income": [{"name": k, "amount": round(v, 2)} for k, v in income_by_acc.items()],
-        "expense": [{"name": k, "amount": round(v, 2)} for k, v in expense_by_acc.items()],
+        "income": income_rows,
+        "expense": expense_rows,
+        "income_groups": income_groups, "expense_groups": expense_groups,
         "total_income": total_income, "total_expense": total_expense,
         "net_profit": round(total_income - total_expense, 2),
     }

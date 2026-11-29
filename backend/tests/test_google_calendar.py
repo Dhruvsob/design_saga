@@ -543,3 +543,29 @@ def test_reconnect_removes_copies_of_items_that_changed_during_the_pause(monkeyp
         ("task", "tsk_done", "delete"),
         ("task", "tsk_moved", "delete"),
     ]
+
+
+def test_same_studio_other_login_takes_over_the_google_account(monkeypatch):
+    # Owner, 2026-11-30: one person with two Admin logins; Connect from the
+    # second login always ended "not connected".
+    connections = SimpleNamespace(
+        find_one=AsyncMock(return_value={"org_id": "org_a", "user_id": "user_old"}),
+        delete_one=AsyncMock(), update_one=AsyncMock(),
+    )
+    queue = SimpleNamespace(delete_many=AsyncMock())
+    monkeypatch.setattr(gc, "db", SimpleNamespace(google_calendar_connections=connections,
+                                                  google_calendar_sync_queue=queue))
+    monkeypatch.setattr(gc, "encrypt_token", lambda value: f"encrypted:{value}")
+
+    asyncio.run(gc.save_connection(
+        "org_a", "user_new",
+        {"refresh_token": "refresh", "access_token": "access", "expires_in": 3600},
+        "owner@example.com",
+    ))
+
+    connections.delete_one.assert_awaited_once_with(
+        {"org_id": "org_a", "user_id": "user_old", "connected_email": "owner@example.com"})
+    queue.delete_many.assert_awaited_once()
+    saved = connections.update_one.await_args.args
+    assert saved[0] == {"org_id": "org_a", "user_id": "user_new"}
+    assert saved[1]["$set"]["status"] == "connected"
