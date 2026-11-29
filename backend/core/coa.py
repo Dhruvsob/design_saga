@@ -47,7 +47,7 @@ _RULES = {
         ("Interest & Investment Income", r"interest|gain on|dividend"),
     ],
     "expense": [
-        ("Salaries & Staff", r"salar|wage|bonus|staff|stipend"),
+        ("Salaries & Staff", r"salar|wage|bonus|staff|stipend|helper|peon|driver|maid|housekeep"),
         ("Rent", r"\brent\b"),
         ("Utilities", r"electric|internet|broadband|water|phone|mobile|utilit|\bgas\b|power"),
         ("Travel & Conveyance", r"fuel|petrol|diesel|travel|convey|parking|toll|cab\b|taxi"),
