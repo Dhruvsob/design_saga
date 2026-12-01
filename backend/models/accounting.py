@@ -316,6 +316,7 @@ class VendorIn(FiniteModel):
     # Identity
     name: str
     company: Optional[str] = None
+    kind: Optional[Literal["vendor", "agency"]] = None   # vendor (goods) or agency (services)
     agency_type: Optional[str] = None         # agency|vendor|contractor|sub_contractor|supplier|consultant|other
     contact_person: Optional[str] = None
     phone: Optional[str] = None

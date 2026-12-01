@@ -20,6 +20,7 @@ so the frontend calendar can render any source uniformly.
 from fastapi import APIRouter, HTTPException, Request, Cookie, Header
 from pydantic import BaseModel, Field
 from typing import Optional, List
+import re
 from datetime import date as _date, datetime, timezone, timedelta
 
 from core.limits import MAX_LIST_ROWS
@@ -307,6 +308,32 @@ async def delete_event(event_id: str, request: Request,
     return {"ok": True}
 
 
+_RRULE = re.compile(r"FREQ=(DAILY|WEEKLY);COUNT=(\d+)")
+
+
+def _occurrence_dates(event: dict, start: str, end: str) -> list:
+    """Days (within start..end) on which a stored event happens.
+
+    Recurrence is stored the same way it is sent to Google (DAILY/WEEKLY with a
+    COUNT), so the studio calendar matches the Google copy day for day.
+    """
+    base = (event.get("date") or "")[:10]
+    if not _valid_date(base):
+        return []
+    rule = next((r for r in (event.get("recurrence") or []) if "RRULE:" in str(r)), None)
+    match = _RRULE.search(str(rule or ""))
+    if not match:
+        return [base] if start <= base <= end else []
+    step = timedelta(days=1 if match.group(1) == "DAILY" else 7)
+    first = _date.fromisoformat(base)
+    days = []
+    for i in range(min(int(match.group(2)), 400)):
+        day = (first + step * i).isoformat()
+        if start <= day <= end:
+            days.append(day)
+    return days
+
+
 # ==================================================
 # Aggregated feed
 # ==================================================
@@ -477,25 +504,29 @@ async def calendar_feed(start: str, end: str, request: Request,
             })
 
     # ---- 7) Manual events (privacy-filtered for non-admins) ----
-    evt_q: dict = {"date": {"$gte": start, "$lte": end}}
+    # A repeating event (e.g. a payment reminder "repeat until received") shows on
+    # every day it repeats, as it does in Google Calendar (owner, 2026-12-01).
+    evt_q: dict = {"$or": [{"date": {"$gte": start, "$lte": end}},
+                           {"recurrence": {"$nin": [None, []]}, "date": {"$lte": end}}]}
     vis = await event_visibility_query(user)
     if vis:
         evt_q = {"$and": [evt_q, vis]}
     evts = await sdb.calendar_events.find(evt_q, {"_id": 0}).to_list(MAX_LIST_ROWS)
     for e in evts:
-        items.append({
-            "id": f"event:{e['id']}",
-            "kind": e.get("kind") or "other",
-            "date": e.get("date"),
-            "end_date": e.get("end_date"),
-            "time": e.get("start_time"),
-            "title": e.get("title"),
-            "subtitle": " · ".join(x for x in [e.get("location"), e.get("created_by_name")] if x),
-            "link": f"/projects/{e['project_id']}" if e.get("project_id") else None,
-            "project_id": e.get("project_id"),
-            "event": e,          # full doc so UI can edit/delete
-            "meta": {"notes": e.get("notes")},
-        })
+        for day in _occurrence_dates(e, start, end):
+            items.append({
+                "id": f"event:{e['id']}" if day == e.get("date") else f"event:{e['id']}:{day}",
+                "kind": e.get("kind") or "other",
+                "date": day,
+                "end_date": e.get("end_date") if day == e.get("date") else None,
+                "time": e.get("start_time"),
+                "title": e.get("title"),
+                "subtitle": " · ".join(x for x in [e.get("location"), e.get("created_by_name")] if x),
+                "link": f"/projects/{e['project_id']}" if e.get("project_id") else None,
+                "project_id": e.get("project_id"),
+                "event": e,          # full doc so UI can edit/delete
+                "meta": {"notes": e.get("notes"), "repeats": bool(e.get("recurrence"))},
+            })
 
     # One calendar, two scopes: anything linked to a project is "project",
     # everything else (studio meetings, holidays, leave, office events) is

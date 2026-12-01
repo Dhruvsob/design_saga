@@ -31,14 +31,14 @@ export default function Vendors() {
   const { pageRows: rowsPage, pager: rowsPager } = usePaged(rows, { key: "vendors" });
   const [meta, setMeta] = useState({ agency_types: [] });
   const [q, setQ] = useState("");
-  const [filterType, setFilterType] = useState("");
+  const [filterKind, setFilterKind] = useState("");   // "" | vendor | agency
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(initial());
 
   function initial() {
     return {
-      name: "", company: "", agency_type: "vendor", contact_person: "",
+      kind: "vendor", name: "", company: "", agency_type: "vendor", contact_person: "",
       phone: "", email: "", city: "", state: "", pincode: "", address: "",
       gstin: "", pan: "", tds_applicable: false, tds_rate: 0,
       bank_name: "", bank_account_number: "", bank_ifsc: "", bank_branch: "", upi_id: "",
@@ -49,7 +49,7 @@ export default function Vendors() {
   const load = async () => {
     const params = {};
     if (q) params.q = q;
-    if (filterType) params.agency_type = filterType;
+    if (filterKind) params.kind = filterKind;
     const [{ data: v }, { data: m }] = await Promise.all([
       api.get("/vendors", { params }),
       api.get("/vendors/meta"),
@@ -58,7 +58,7 @@ export default function Vendors() {
     setLoaded(true);
     setMeta(m);
   };
-  useEffect(() => { load().catch(() => {}).finally(() => setLoaded(true)); /* eslint-disable-next-line */ }, [filterType]);
+  useEffect(() => { load().catch(() => {}).finally(() => setLoaded(true)); /* eslint-disable-next-line */ }, [filterKind]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -128,16 +128,15 @@ export default function Vendors() {
             onKeyDown={(e) => e.key === "Enter" && load()}
           />
         </div>
-        <select aria-label="Vendor type"
+        <select aria-label="Vendor or agency"
           data-testid="vendor-filter-type"
           className="input-flat max-w-[220px]"
-          value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
+          value={filterKind}
+          onChange={(e) => setFilterKind(e.target.value)}
         >
-          <option value="">All types</option>
-          {(meta.agency_types || []).map((t) => (
-            <option key={t} value={t}>{AGENCY_LABELS[t] || t}</option>
-          ))}
+          <option value="">Vendors and agencies</option>
+          <option value="vendor">Vendors only</option>
+          <option value="agency">Agencies only</option>
         </select>
       </div>
 
@@ -145,14 +144,27 @@ export default function Vendors() {
       {showForm && (
         <form onSubmit={submit} className="card-flat space-y-4" data-testid="vendor-form">
           <div className="overline">01 · Identity</div>
+          {/* Owner, 2026-12-01: first ask whether this is a vendor or an agency. */}
+          <div className="grid grid-cols-2 gap-2 max-w-md" role="radiogroup" aria-label="Vendor or agency" data-testid="vf-kind">
+            {[["vendor", "Vendor", "Supplies goods & materials"], ["agency", "Agency", "Provides a service or labour"]].map(([k, label, hint]) => (
+              <button key={k} type="button" role="radio" aria-checked={form.kind === k} data-testid={`vf-kind-${k}`}
+                onClick={() => setForm({ ...form, kind: k, agency_type: (meta.kind_types?.[k] || [])[0] || (k === "vendor" ? "vendor" : "agency") })}
+                className={`text-left border rounded-md px-3 py-2 text-sm ${form.kind === k ? "border-[var(--accent)] bg-[var(--surface-2)] font-semibold" : "border-[var(--line)]"}`}>
+                <div>{label}</div>
+                <div className="text-xs font-normal text-[var(--ink-3)]">{hint}</div>
+              </button>
+            ))}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <input required data-testid="vf-name" className="input-flat" placeholder="Vendor / Agency name *"
-              value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <input className="input-flat" placeholder="Legal / company name"
+            {/* Legal / company name comes first, then the name people use. */}
+            <input className="input-flat" placeholder="Legal / company name" data-testid="vf-company"
               value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
-            <select aria-label="Agency type" data-testid="vf-agency-type" className="input-flat" value={form.agency_type}
+            <input required data-testid="vf-name" className="input-flat"
+              placeholder={form.kind === "agency" ? "Agency name *" : "Vendor name *"}
+              value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <select aria-label={form.kind === "agency" ? "Agency type" : "Vendor type"} data-testid="vf-agency-type" className="input-flat" value={form.agency_type}
               onChange={(e) => setForm({ ...form, agency_type: e.target.value })}>
-              {(meta.agency_types || []).map((t) => (
+              {(meta.kind_types?.[form.kind] || []).map((t) => (
                 <option key={t} value={t}>{AGENCY_LABELS[t] || t}</option>
               ))}
             </select>
@@ -227,7 +239,7 @@ export default function Vendors() {
           </thead>
           <tbody>
             {!loaded && <SkeletonRows cols={canSeeContacts ? 7 : 6} />}
-            {loaded && rows.length === 0 && (q || filterType ? (
+            {loaded && rows.length === 0 && (q || filterKind ? (
               <EmptyRow cols={canSeeContacts ? 7 : 6} icon={HardHat} title="No vendors match" hint="Try a different search or agency type." />
             ) : (
               <EmptyRow cols={canSeeContacts ? 7 : 6} icon={HardHat} title="No vendors yet"

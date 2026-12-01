@@ -171,7 +171,16 @@ export function ProposalDetails({ q, update, tpl, readOnly }) {
 export function ProposalFees({ q, update, readOnly }) {
   const p = q.proposal || {};
   const fee = p.fee || {};
-  const setFee = (patch) => update({ proposal: { ...p, fee: { ...fee, ...patch } } });
+  const basis = fee.basis || "lump_sum";
+  // Owner, 2026-12-01: the same fee choices as a project (lump sum, per sq ft,
+  // consultancy %). The design fee total is worked out from the choice.
+  const setFee = (patch) => {
+    const next = { ...fee, ...patch };
+    const area = Number(q.area_sqft) || 0;
+    if (next.basis === "per_sqft") next.total_fee = Math.round(area * (Number(next.rate_per_sqft) || 0) * 100) / 100;
+    if (next.basis === "percentage") next.total_fee = Math.round((Number(next.project_cost) || 0) * (Number(next.fee_percent) || 0)) / 100;
+    update({ proposal: { ...p, fee: next } });
+  };
   const cost = q.cost || {};
   const schedule = feeSchedule(fee);
   const total = Number(fee.total_fee) || 0;
@@ -183,11 +192,38 @@ export function ProposalFees({ q, update, readOnly }) {
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6" data-testid="proposal-fees">
       <div className="xl:col-span-2 space-y-6">
-        <Section title="Design fee" hint="A fixed professional fee, an advance on confirmation, then regular instalments.">
+        <Section title="Design fee" hint="How the fee is charged, then an advance on confirmation and regular instalments.">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Fee is charged as">
+              <select aria-label="Fee basis" className="input-flat" value={basis} disabled={readOnly} data-testid="fee-basis"
+                      onChange={(e) => setFee({ basis: e.target.value })}>
+                <option value="lump_sum">Lump sum (fixed fee)</option>
+                <option value="per_sqft">Per sq ft (rate × area)</option>
+                <option value="percentage">Consultancy % (% of project cost)</option>
+              </select>
+            </Field>
+            {basis === "per_sqft" && (
+              <Field label={`Rate per sq ft (Rs.) · area ${Number(q.area_sqft) || 0} sq ft`}>
+                <input type="number" min="0" className="input-flat" value={fee.rate_per_sqft ?? ""} disabled={readOnly}
+                       placeholder="Enter rate (0 allowed)" onChange={(e) => setFee({ rate_per_sqft: e.target.value === "" ? "" : Number(e.target.value) })} data-testid="fee-rate" />
+              </Field>
+            )}
+            {basis === "percentage" && (
+              <>
+                <Field label="Project cost (Rs.)">
+                  <input type="number" min="0" className="input-flat" value={fee.project_cost ?? ""} disabled={readOnly}
+                         placeholder="Enter project cost" onChange={(e) => setFee({ project_cost: e.target.value === "" ? "" : Number(e.target.value) })} data-testid="fee-project-cost" />
+                </Field>
+                <Field label="Fee %">
+                  <input type="number" min="0" max="100" step="0.01" className="input-flat" value={fee.fee_percent ?? ""} disabled={readOnly}
+                         placeholder="Enter fee %" onChange={(e) => setFee({ fee_percent: e.target.value === "" ? "" : Number(e.target.value) })} data-testid="fee-percent" />
+                </Field>
+              </>
+            )}
             <Field label="Total design fee (Rs.)">
-              <input type="number" min="0" className="input-flat" value={fee.total_fee || ""} disabled={readOnly}
-                     onChange={(e) => setFee({ total_fee: Number(e.target.value) || 0 })} data-testid="fee-total" />
+              <input type="number" min="0" className="input-flat" value={fee.total_fee ?? ""} disabled={readOnly || basis !== "lump_sum"}
+                     readOnly={basis !== "lump_sum"} placeholder="Enter fee (0 allowed)"
+                     onChange={(e) => setFee({ total_fee: e.target.value === "" ? "" : Number(e.target.value) })} data-testid="fee-total" />
             </Field>
             <Field label="Advance on confirmation (Rs.)">
               <input type="number" min="0" className="input-flat" value={fee.advance_amount || ""} disabled={readOnly}

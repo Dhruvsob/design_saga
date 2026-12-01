@@ -352,7 +352,9 @@ class ProjectIn(BaseModel):
     budget: Optional[float] = Field(default=0, ge=0)
     start_date: Optional[str] = None
     end_date: Optional[str] = None
-    stage: Optional[str] = "Requirement"
+    # Owner, 2026-12-01: a new project always starts at Requirement; later
+    # stages are reached by moving the project, never chosen at creation.
+    stage: Optional[str] = Field(default="Requirement", exclude=True)
     description: Optional[str] = None
     project_manager_id: Optional[str] = None           # employee id (project team lead)
     team_ids: Optional[List[str]] = None               # employee ids on the project team
@@ -999,13 +1001,13 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
     if overdue_tasks > 0:
         alerts.append({"level": "high", "message": f"{overdue_tasks} task{'' if overdue_tasks == 1 else 's'} overdue",
                        "link": "/tasks"})
-    from routes.money_in import _inr as _inr_text
-    if collection_due is not None and collection_due > 0:
-        alerts.append({"level": "medium", "message": f"₹{_inr_text(collection_due)} still to collect",
+    open_items = int((summary or {}).get("open_items") or 0) if summary else 0
+    if open_items > 0:
+        alerts.append({"level": "medium", "message": f"{open_items} collection item{'' if open_items == 1 else 's'} to follow up",
                        "link": "/accounting?tab=receivables"})
     if unplanned and unplanned["count"]:
         alerts.append({"level": "medium", "message": (
-            f"{unplanned['count']} sent invoice{'' if unplanned['count'] == 1 else 's'} worth ₹{_inr_text(unplanned['amount'])} "
+            f"{unplanned['count']} sent invoice{'' if unplanned['count'] == 1 else 's'} "
             f"{'is' if unplanned['count'] == 1 else 'are'} not in Collections Due yet"),
             "link": "/invoices"})
 
@@ -1023,7 +1025,9 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
     if can_view_revenue:
         kpis["revenue"] = revenue
     if can_view_collections:
-        kpis["collection_due"] = collection_due
+        # Dashboard shows only revenue money (owner, 2026-12-01): the collection
+        # tile is a count of items to follow up, not an amount.
+        kpis["collection_items"] = int((summary or {}).get("open_items") or 0)
 
     return {
         "kpis": kpis,
@@ -1536,6 +1540,7 @@ async def create_project(payload: ProjectIn, request: Request,
     from core.refs import ensure_in_tenant
     await ensure_in_tenant(client_id=payload.client_id)
     doc = payload.model_dump()
+    doc["stage"] = "Requirement"
     # Resolve engagement_type from the org's business_mode:
     #   consultancy → forced "consultancy"
     #   turnkey     → forced "turnkey"
@@ -1561,7 +1566,7 @@ async def create_project(payload: ProjectIn, request: Request,
     # Same rule as editing: a chosen fee type must be complete.
     _required = {**FEE_SUBFIELDS, "per_sqft": {"site_area_sqft", "fee_rate_per_sqft"}}
     _missing = sorted(f for f in _required.get(doc.get("fee_structure_type") or "", set())
-                      if float(doc.get(f) or 0) <= 0)
+                      if doc.get(f) is None)   # zero is a valid entry
     if _missing:
         labels = ", ".join(f.replace("fee_", "").replace("_", " ") for f in _missing)
         raise HTTPException(400, f"Complete the selected fee structure: {labels}")
@@ -1857,8 +1862,8 @@ async def update_project(project_id: str, payload: ProjectUpdate, request: Reque
             unset.update({field: "" for field in all_fee_values})
         else:
             required = fee_fields[fee_type]
-            missing = [field for field in required if float(
-                submitted.get(field, project.get(field)) or 0) <= 0]
+            missing = [field for field in required
+                       if submitted.get(field, project.get(field)) in (None, "")]   # zero is valid
             if missing:
                 labels = ", ".join(field.replace("fee_", "").replace("_", " ") for field in missing)
                 raise HTTPException(400, f"Complete the selected fee structure: {labels}")
@@ -4012,6 +4017,23 @@ class QuoteConvertIn(BaseModel):
     project_id: Optional[str] = None
 
 
+def _fee_structure_from_quotation(q: dict) -> dict:
+    """The fee basis chosen in the quotation becomes the project's fee type
+    (owner, 2026-12-01: lump sum / per sq ft / consultancy %, same as projects)."""
+    fee = (q.get("proposal") or {}).get("fee") or {}
+    basis = fee.get("basis")
+    if basis == "lump_sum" and float(fee.get("total_fee") or 0) >= 0:
+        return {"fee_structure_type": "lump_sum", "fee_lump_sum_amount": float(fee.get("total_fee") or 0)}
+    if basis == "per_sqft" and fee.get("rate_per_sqft") not in (None, ""):
+        return {"fee_structure_type": "per_sqft", "site_area_sqft": float(q.get("area_sqft") or 0),
+                "fee_rate_per_sqft": float(fee.get("rate_per_sqft") or 0)}
+    if basis == "percentage" and fee.get("fee_percent") not in (None, ""):
+        return {"fee_structure_type": "percentage_consultancy",
+                "fee_project_value": float(fee.get("project_cost") or 0),
+                "fee_percentage": float(fee.get("fee_percent") or 0)}
+    return {}
+
+
 @api.post("/quotations-adv/{qid}/convert-to-project")
 async def adv_convert(qid: str, request: Request, payload: Optional[QuoteConvertIn] = None,
                       session_token: Optional[str] = Cookie(default=None),
@@ -4089,6 +4111,7 @@ async def adv_convert(qid: str, request: Request, payload: Optional[QuoteConvert
 
     project_id = target["id"] if target is not None else new_id("prj_")
     project = target or {
+        **_fee_structure_from_quotation(q),
         "id": project_id,
         "name": q.get("project_title"),
         "client_id": client_id,

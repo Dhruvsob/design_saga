@@ -130,12 +130,12 @@ export default function Dashboard() {
           />
           {canSeeCollections && (
             <Kpi
-              label="Collection due"
-              value={compactMoney(kpis.collection_due)}
-              sub={fmtMoney(kpis.collection_due)}
+              label="Collections to follow up"
+              value={kpis.collection_items || 0}
+              sub={(kpis.collection_items || 0) > 0 ? "Open items in Collections Due" : "Nothing open"}
               Icon={Clock}
               accent="#8B7F6A"
-              trend={kpis.collection_due > 0 ? "FOLLOW UP" : "—"}
+              trend={(kpis.collection_items || 0) > 0 ? "FOLLOW UP" : "—"}
               onClick={() => navigate("/accounting?tab=receivables")}
               testid="kpi-collection"
             />

@@ -129,7 +129,7 @@ def case_loan(c) -> None:
     case = "loan"
     bank = accounts(c)["Bank - Primary"]["id"]
     before = balance(c, "Bank - Primary")
-    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     ok(c.post("/api/accounting/non-operating", json={
         "kind": "money_received", "date": "2026-06-10", "amount": 500000,
         "bank_account_id": bank, "party_name": "Fixture Lender", "reference": "Loan agreement"}))
@@ -143,7 +143,7 @@ def case_loan(c) -> None:
     check(case, "repaying more than the balance is refused", 409, too_much.status_code)
     check(case, "net bank movement", 400000, round(balance(c, "Bank - Primary") - before, 2))
     check(case, "lender ledger (liability) outstanding", 400000, balance(c, "Loan from - Fixture Lender"))
-    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "operating profit unchanged by principal", pl0["net"], pl1["net"])
     interest = next((a for a in ok(c.get("/api/accounts"))
                      if a["type"] == "expense" and "interest" in a["name"].lower()), None)
@@ -152,7 +152,7 @@ def case_loan(c) -> None:
     ok(c.post("/api/accounting/expense", json={
         "date": "2026-07-10", "amount": 5000, "expense_account_id": interest["id"],
         "paid_from_account_id": bank, "reference": "Loan interest July"}))
-    pl2 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl2 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "interest is an expense (P&L down by 5,000)", round(pl1["net"] - 5000, 2), pl2["net"])
     check(case, "interest does not reduce the loan", 400000, balance(c, "Loan from - Fixture Lender"))
     trial_balance_ok(c, case)
@@ -174,7 +174,7 @@ def case_invoice(c) -> None:
         "tax_rate": 0, "items": [{"description": "Design fee - concept", "quantity": 1, "rate": 100000}]}))
     check(case, "invoice total", 100000, inv["total"])
     ok(c.patch(f"/api/invoices/{inv['id']}/status", json={"status": "sent"}))
-    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     due = ok(c.post("/api/accounting/receivables", json={
         "invoice_id": inv["id"], "name": f"Invoice {inv['number']}", "amount": 100000,
         "due_date": "2026-08-15", "income_account_id": income["id"]}))
@@ -192,7 +192,7 @@ def case_invoice(c) -> None:
     row = next(r for r in rows if r.get("id") == due["id"])
     outstanding = row.get("outstanding", row.get("balance", float(row.get("amount", 0)) - float(row.get("received_amount", 0))))
     check(case, "outstanding on Collections Due", 60000, round(float(outstanding), 2))
-    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "cash basis: income booked = cash received (one sale, not two)", 40000, round(pl1["income"] - pl0["income"], 2))
     jes = ok(c.get("/api/journal-entries", params={"limit": 500, "client_id": cl["id"]}))
     jes = jes.get("items", jes) if isinstance(jes, dict) else jes
@@ -215,12 +215,12 @@ def case_commission(c) -> None:
     bank = accounts(c)["Bank - Primary"]["id"]
     vendor = ok(c.post("/api/vendors", json={"name": f"Fixture Stone Supplier {uuid.uuid4().hex[:5]}"}))
     vid = vendor.get("id") or vendor.get("vendor", {}).get("id")
-    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     planned = ok(c.post(f"/api/vendors/{vid}/commissions", json={
         "amount": 25000, "due_date": "2026-09-30", "recognition": "planned",
         "reference": "Client bought Rs 5,00,000 of stone directly from the supplier"}))
     cid = planned.get("id") or planned.get("commission", {}).get("id")
-    check(case, "planned commission posts nothing", pl0["income"], pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")["income"])
+    check(case, "planned commission posts nothing", pl0["income"], pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")["income"])
     ok(c.post("/api/accounting/collections/receive", headers={"Idempotency-Key": f"fx-{uuid.uuid4().hex}"}, json={
         "source_type": "vendor_commission", "source_id": cid, "amount": 10000, "date": "2026-10-05",
         "bank_account_id": bank, "payment_method": "bank_transfer"}))
@@ -229,7 +229,7 @@ def case_commission(c) -> None:
     row = next(r for r in rows if r["id"] == cid)
     check(case, "commission collected", 10000, row.get("received_amount"))
     check(case, "commission outstanding", 15000, round(25000 - float(row.get("received_amount") or 0), 2))
-    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "firm income = commission received, not the Rs 5,00,000 purchase", 10000, round(pl1["income"] - pl0["income"], 2))
     trial_balance_ok(c, case)
 
@@ -238,7 +238,7 @@ def case_gold_and_personal(c) -> None:
     case = "gold"
     bank = accounts(c)["Bank - Primary"]["id"]
     before = balance(c, "Bank - Primary")
-    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     ok(c.post("/api/accounting/non-operating", json={
         "kind": "gold_purchase", "date": "2026-09-01", "amount": 200000,
         "bank_account_id": bank, "notes": "20 g at Rs 10,000/g"}))
@@ -250,7 +250,7 @@ def case_gold_and_personal(c) -> None:
     # shows as a negative balance: it reduces the owner's equity.
     check(case, "personal bill goes to Owner Drawings (reduces equity)", -15000, balance(c, "Owner Drawings"))
     check(case, "bank down by gold + personal bill", -215000, round(balance(c, "Bank - Primary") - before, 2))
-    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "neither touches profit", pl0["net"], pl1["net"])
     # Partial sale: the ERP has no investment register (quantity, partial sale,
     # realised gain). Recorded here as the accountant would, by journal:
@@ -266,7 +266,7 @@ def case_gold_and_personal(c) -> None:
             {"account_id": gain["id"], "debit": 0, "credit": 20000},
         ]}))
     check(case, "gold carrying value after selling half", 100000, balance(c, "Investments - Gold"))
-    pl2 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl2 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "realised gain in P&L", 20000, round(pl2["income"] - pl1["income"], 2))
     trial_balance_ok(c, case)
     balance_sheet_ok(c, case)
@@ -317,7 +317,7 @@ def case_cash_deposit(c) -> None:
         "kind": "owner_investment", "date": "2026-11-01", "amount": 200000,
         "bank_account_id": cash, "notes": "Cash in hand brought in"}))
     cash0, sbi0 = balance(c, "Cash"), balance(c, "SBI Bank")
-    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     out = ok(c.post("/api/accounting/non-operating", json={
         "kind": "own_transfer", "date": "2026-11-23", "amount": 50000,
         "bank_account_id": cash, "to_account_id": sbi["id"], "reference": "Deposit slip 1123"}))
@@ -325,7 +325,7 @@ def case_cash_deposit(c) -> None:
           out["journal"]["narration"].split(" - ")[0])
     check(case, "cash down by 50,000", -50000, round(balance(c, "Cash") - cash0, 2))
     check(case, "SBI up by 50,000", 50000, round(balance(c, "SBI Bank") - sbi0, 2))
-    check(case, "profit unchanged", pl0["net"], pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")["net"])
+    check(case, "profit unchanged", pl0["net"], pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")["net"])
     over = c.post("/api/accounting/non-operating", json={
         "kind": "own_transfer", "date": "2026-11-23", "amount": round(balance(c, "Cash") + 0.01, 2),
         "bank_account_id": cash, "to_account_id": sbi["id"]})
@@ -424,7 +424,7 @@ def case_fee_vs_commission(c) -> None:
                         fee_project_value=30000000, fee_percentage=6)
     vendor = ok(c.post("/api/vendors", json={"name": f"Fee Tile Supplier {uuid.uuid4().hex[:5]}"}))
     vid = vendor.get("id") or vendor.get("vendor", {}).get("id")
-    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     income = lambda **b: ok(c.post("/api/accounting/income", json={
         "date": "2026-10-01", "bank_account_id": bank, "project_id": pid, **b}))
     m = _money(c, pid)
@@ -460,7 +460,7 @@ def case_fee_vs_commission(c) -> None:
     m = _money(c, pid)
     check(case, "reversing an incentive changes only the incentive", 20000, m.get("commission_received"))
     check(case, "client figures untouched by the incentive reversal", 1600000, m["still_to_receive"])
-    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "P&L income = client 2,00,000 + incentives 20,000 (no double count)", 220000,
           round(pl1["income"] - pl0["income"], 2))
     vled = ok(c.get(f"/api/accounting/ledger/vendor/{vid}"))
@@ -556,7 +556,7 @@ def case_credit_card(c) -> None:
     check(case, "equity/gold as bank and a card on an asset are refused", [400, 400, 400], [r.status_code for r in bad])
     ok(c.post("/api/accounting/non-operating", json={"kind": "owner_investment", "date": "2026-11-01",
                                                      "amount": 100000, "bank_account_id": bank}))
-    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl0 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     bank0 = balance(c, "Bank - Primary")
     ok(c.post("/api/accounting/expense", json={"date": "2026-11-10", "amount": 8400, "expense_account_id": food["id"],
                                                "paid_from_account_id": card["id"], "payment_method": "credit_card",
@@ -570,7 +570,7 @@ def case_credit_card(c) -> None:
     ok(c.post("/api/accounting/non-operating", json={"kind": "repayment_received", "date": "2026-11-13", "amount": 15000,
                                                      "bank_account_id": bank, "party_account_id": viren["id"]}))
     check(case, "Viren's repayment clears his ledger", 0, balance(c, f"Advance to - Viren {tag}"))
-    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2026-11-30")
+    pl1 = pl_totals(c, from_date="2026-04-01", to_date="2027-03-31")
     check(case, "income unchanged by the repayment (not income)", pl0["income"], pl1["income"])
     check(case, "expenses up only by the lunch", 8400, round(pl1["expense"] - pl0["expense"], 2))
     over = c.post("/api/accounting/non-operating", json={"kind": "own_transfer", "date": "2026-11-18", "amount": 23400.01,

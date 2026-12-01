@@ -24,20 +24,36 @@ def _num(project: dict, key: str) -> float:
         return 0.0
 
 
+def _given(project: dict, *keys: str) -> bool:
+    """A field was entered. Zero is a real entry (owner, 2026-12-01); only a blank is missing."""
+    return all(project.get(k) is not None and project.get(k) != "" for k in keys)
+
+
 def agreed_fee(project: dict) -> Optional[float]:
-    """The fee the studio charges, or None when the fee type is unset or incomplete."""
+    """The fee the studio charges, or None when the fee type is unset or a blank input is missing.
+
+    A zero entry gives a zero fee (nothing to collect), it is not treated as missing.
+    """
     kind = project.get("fee_structure_type")
     if kind == "lump_sum":
+        if not _given(project, "fee_lump_sum_amount"):
+            return None
         fee = _num(project, "fee_lump_sum_amount")
     elif kind == "percentage_consultancy":
+        if not _given(project, "fee_project_value", "fee_percentage"):
+            return None
         fee = round(_num(project, "fee_project_value") * _num(project, "fee_percentage") / 100.0, 2)
     elif kind == "per_sqft":
+        if not _given(project, "site_area_sqft", "fee_rate_per_sqft"):
+            return None
         fee = round(_num(project, "site_area_sqft") * _num(project, "fee_rate_per_sqft"), 2)
     elif kind == "turnkey":
+        if not _given(project, "fee_contract_value"):
+            return None
         fee = _num(project, "fee_contract_value")
     else:
         return None
-    return fee if fee > 0 else None
+    return fee
 
 
 def collection_basis(project: dict) -> tuple[float, str]:
@@ -47,8 +63,8 @@ def collection_basis(project: dict) -> tuple[float, str]:
     """
     kind = project.get("fee_structure_type")
     fee = agreed_fee(project)
-    if kind in FEE_KINDS and fee:
+    if kind in FEE_KINDS and fee is not None:
         return fee, "agreed_fee"
     if kind == "turnkey":
-        return (fee or _num(project, "budget")), "contract_value"
+        return (fee if fee is not None else _num(project, "budget")), "contract_value"
     return _num(project, "budget"), "project_value"

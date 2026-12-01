@@ -176,9 +176,6 @@ export default function Projects() {
           <select aria-label="Project type" className="input-flat" value={form.project_type} onChange={(e) => setForm({ ...form, project_type: e.target.value })}>
             {TYPES.map((s) => <option key={s}>{s}</option>)}
           </select>
-          <select aria-label="Stage" className="input-flat" value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })}>
-            {STAGES.map((s) => <option key={s}>{s}</option>)}
-          </select>
           {isHybrid && (
             <label className="md:col-span-2">
               <div className="overline text-[10px] mb-1">ENGAGEMENT TYPE *</div>

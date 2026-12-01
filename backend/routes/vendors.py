@@ -58,7 +58,7 @@ from models.vendor import (
     FinancialRecordMetadataUpdate,
     VendorRatingIn, VendorDocumentIn, VendorDocumentUpdate,
     CommissionConfig, CommissionReceiveIn, CommissionExpectedIn, CommissionExpectedUpdate,
-    AGENCY_TYPES, VENDOR_BILL_STATUSES, COMMISSION_TYPES, COMMISSION_STATUSES,
+    AGENCY_TYPES, VENDOR_BILL_STATUSES, COMMISSION_TYPES, COMMISSION_STATUSES, KIND_TYPES, kind_of,
 )
 
 
@@ -323,6 +323,7 @@ async def list_vendors(
     request: Request,
     q: Optional[str] = None,
     agency_type: Optional[str] = None,
+    kind: Optional[str] = None,
     category: Optional[str] = None,
     active: Optional[bool] = None,
     project_id: Optional[str] = None,
@@ -334,6 +335,14 @@ async def list_vendors(
 
     query: dict = {}
     if agency_type: query["agency_type"] = agency_type
+    if kind in ("vendor", "agency"):
+        # Records saved before the split have no kind: their sub-type decides.
+        legacy = {"kind": {"$exists": False}, "agency_type": {"$in": KIND_TYPES["vendor"] + [None]}}
+        if kind == "vendor":
+            query.setdefault("$and", []).append({"$or": [{"kind": "vendor"}, legacy]})
+        else:
+            query.setdefault("$and", []).append({"$or": [{"kind": "agency"},
+                                                         {"kind": {"$exists": False}, "agency_type": {"$nin": KIND_TYPES["vendor"] + [None]}}]})
     if category:    query["category"] = category
     if active is not None:
         query["active"] = active
@@ -378,6 +387,15 @@ async def list_vendors(
 
 
 
+def _resolve_kind(kind, agency_type):
+    """Vendor or agency. A sub-type that belongs to the other kind is refused."""
+    if agency_type and kind and kind_of(agency_type) != kind:
+        raise HTTPException(status_code=400, detail=(
+            f"{agency_type} is {'an agency' if kind == 'vendor' else 'a vendor'} type: "
+            f"choose {'Agency' if kind == 'vendor' else 'Vendor'} first, or another type."))
+    return kind or kind_of(agency_type)
+
+
 async def _ensure_unique_gstin(gstin, exclude_id: Optional[str] = None):
     """GSTIN identifies one registration; it must be unique (case-insensitive)
     among active vendors of the tenant. PAN may legitimately repeat across a
@@ -407,6 +425,7 @@ async def create_vendor(
     if doc.get("agency_type") and doc["agency_type"] not in AGENCY_TYPES:
         raise HTTPException(status_code=400,
                             detail=f"agency_type must be one of {AGENCY_TYPES}")
+    doc["kind"] = _resolve_kind(doc.get("kind"), doc.get("agency_type"))
     if doc.get("gstin"):
         doc["gstin"] = await _ensure_unique_gstin(doc["gstin"])
         doc["gstin_key"] = f"{user_org_id(user)}:{doc['gstin']}"
@@ -433,7 +452,7 @@ async def vendors_meta(request: Request,
                        authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
     _require(user, "vendors.read")
-    return {"agency_types": AGENCY_TYPES, "bill_statuses": VENDOR_BILL_STATUSES}
+    return {"agency_types": AGENCY_TYPES, "kind_types": KIND_TYPES, "bill_statuses": VENDOR_BILL_STATUSES}
 
 
 @router.get("/vendors/{vendor_id}")
@@ -512,6 +531,9 @@ async def update_vendor(vendor_id: str, payload: VendorUpdate, request: Request,
         raise HTTPException(status_code=400, detail="No fields to update")
     if patch.get("agency_type") and patch["agency_type"] not in AGENCY_TYPES:
         raise HTTPException(status_code=400, detail=f"agency_type must be one of {AGENCY_TYPES}")
+    if patch.get("kind") or patch.get("agency_type"):
+        current = await sdb.vendors_acc.find_one({"id": vendor_id}, {"_id": 0, "kind": 1, "agency_type": 1})
+        patch["kind"] = _resolve_kind(patch.get("kind"), patch.get("agency_type") or (current or {}).get("agency_type"))
     if patch.get("gstin"):
         patch["gstin"] = await _ensure_unique_gstin(patch["gstin"], exclude_id=vendor_id)
         patch["gstin_key"] = f"{user_org_id(user)}:{patch['gstin']}"

@@ -166,8 +166,9 @@ export const RecurringExpenses = ({ accounts = [], vendors = [], projects = [], 
 };
 
 const emptyRule = () => ({
-  name: "", amount: "", frequency: "monthly", day_of_month: 1,
-  day_of_week: 1, expense_account_id: "", paid_from_account_id: "",
+  // Day fields start blank so the placeholder shows what to enter (owner, 2026-12-01).
+  name: "", amount: "", frequency: "monthly", day_of_month: "",
+  day_of_week: "", expense_account_id: "", paid_from_account_id: "",
   vendor_id: "", project_id: "", client_id: "", reference: "",
   gst: "", notes: "", start_date: dateForInput(new Date()),
   end_date: "",
@@ -221,12 +222,13 @@ const RuleForm = ({ initial, expenseAccs, banks, vendors, projects, clients, onC
           {FREQ.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
         </select>
         {form.frequency !== "weekly" && (
-          <input type="number" min="1" max="28" className="input-flat" placeholder="Day of month (1-28)"
+          <input type="number" min="1" max="28" required className="input-flat" placeholder="Day of month (1-28)"
             value={form.day_of_month} onChange={(e) => setForm({ ...form, day_of_month: e.target.value })} data-testid="rec-dom" />
         )}
         {form.frequency === "weekly" && (
-          <select aria-label="Day of week" className="input-flat" value={form.day_of_week}
+          <select aria-label="Day of week" required className="input-flat" value={form.day_of_week}
             onChange={(e) => setForm({ ...form, day_of_week: e.target.value })}>
+            <option value="" disabled>Choose the day of the week</option>
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, i) => <option key={i} value={i}>{d}</option>)}
           </select>
         )}

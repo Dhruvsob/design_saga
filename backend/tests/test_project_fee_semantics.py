@@ -80,7 +80,6 @@ def test_null_type_clears_the_whole_structure(project):
 
 @pytest.mark.parametrize("fields", [
     {"fee_structure_type": "lump_sum"},                                   # amount missing
-    {"fee_structure_type": "lump_sum", "fee_lump_sum_amount": 0},         # zero is not a fee
     {"fee_structure_type": "per_sqft", "fee_rate_per_sqft": 120},         # area missing
     {"fee_structure_type": "percentage_consultancy", "fee_percentage": None},   # clearing a required input
 ])
@@ -89,6 +88,14 @@ def test_incomplete_structure_is_refused_with_a_clear_message(project, fields):
         patch(**fields)
     assert exc.value.status_code == 400 and exc.value.detail.startswith("Complete the selected fee structure")
     assert project["ops"] == []                                           # nothing written
+
+
+def test_zero_is_an_accepted_fee_entry(project):
+    # Owner, 2026-12-01: a zero entered in the project form is saved, not refused.
+    patch(fee_structure_type="lump_sum", fee_lump_sum_amount=0)
+    assert project["ops"][-1]["$set"]["fee_lump_sum_amount"] == 0
+    from core.fees import collection_basis
+    assert collection_basis({"fee_structure_type": "lump_sum", "fee_lump_sum_amount": 0, "budget": 500000}) == (0.0, "agreed_fee")
 
 
 def test_empty_string_type_is_a_validation_error_not_a_crash():

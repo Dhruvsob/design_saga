@@ -20,6 +20,17 @@ AGENCY_TYPES = [
     "vendor", "agency", "contractor", "sub_contractor",
     "supplier", "consultant", "freelancer", "other",
 ]
+# Owner, 2026-12-01: vendors (goods & materials) and agencies (services,
+# contractors, consultants) are separate lists. The kind is derived from the
+# sub-type when not given, so existing records need no change.
+KIND_TYPES = {
+    "vendor": ["vendor", "supplier"],
+    "agency": ["agency", "contractor", "sub_contractor", "consultant", "freelancer", "other"],
+}
+
+
+def kind_of(agency_type) -> str:
+    return "agency" if agency_type and agency_type not in KIND_TYPES["vendor"] else "vendor"
 
 VENDOR_BILL_STATUSES = ["draft", "received", "partially_paid", "paid", "overdue", "cancelled"]
 
@@ -263,6 +274,7 @@ class VendorDocumentUpdate(FiniteModel):
 class VendorUpdate(FiniteModel):
     name: Optional[str] = None
     company: Optional[str] = None
+    kind: Optional[Literal["vendor", "agency"]] = None
     agency_type: Optional[str] = None
     contact_person: Optional[str] = None
     phone: Optional[str] = None

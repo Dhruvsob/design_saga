@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import api, { optionalList } from "../lib/api";
 import PageHero from "../components/PageHero";
@@ -1554,8 +1555,14 @@ function CollectionsDue({ banks, incomeAccounts, clients, projects, vendors, onS
         </div>
       </div>
 
-      {showPlan && (
-        <form onSubmit={savePlan} className="card-flat space-y-3" data-testid="collection-plan-form">
+      {showPlan && createPortal(
+        // Owner, 2026-12-01: the form opens as a popup over the page, so the
+        // row you pressed Edit on is not left behind out of view.
+        <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/30 p-4 overflow-y-auto"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) { setShowPlan(false); setEditingRow(null); setPlan(emptyPlan); } }}
+          onKeyDown={(e) => { if (e.key === "Escape") { setShowPlan(false); setEditingRow(null); setPlan(emptyPlan); } }}
+          data-testid="collection-plan-popup">
+        <form onSubmit={savePlan} className="card-flat space-y-3 w-full max-w-2xl my-8 bg-[var(--surface)] shadow-xl" data-testid="collection-plan-form">
           <div className="overline">{editingRow ? "EDIT EXPECTED COLLECTION" : "EXPECTED COLLECTION · NOTHING IS POSTED UNTIL YOU RECORD THE PAYMENT"}</div>
           {(() => {
             const incentive = editingRow ? editingRow.source_type === "vendor_commission" : isIncentiveAccount(plan.income_account_id);
@@ -1593,6 +1600,8 @@ function CollectionsDue({ banks, incomeAccounts, clients, projects, vendors, onS
           <textarea className="input-flat w-full" value={plan.notes} onChange={(e) => setPlan({ ...plan, notes: e.target.value })} placeholder="Notes" />
           <button className="btn-primary" disabled={saving} data-testid="plan-save">{saving ? "Saving…" : editingRow ? "Save changes" : "Save to Collections Due"}</button>
         </form>
+        </div>,
+        document.body
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

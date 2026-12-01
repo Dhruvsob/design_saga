@@ -8,17 +8,19 @@ export const FEE_LABELS = {
 };
 
 /** Calculated fee from a form/project object, or null when inputs are incomplete. */
+const entered = (v) => v !== undefined && v !== null && v !== "";
 export function feeCalc(f) {
   const fst = f.fee_structure_type;
-  if (fst === "lump_sum") return f.fee_lump_sum_amount ? Number(f.fee_lump_sum_amount) : null;
+  // Zero is a valid entry: only a blank input means "not yet calculated".
+  if (fst === "lump_sum") return entered(f.fee_lump_sum_amount) ? Number(f.fee_lump_sum_amount) : null;
   if (fst === "percentage_consultancy") {
-    const v = Number(f.fee_project_value || 0), pct = Number(f.fee_percentage || 0);
-    return v && pct ? Math.round(v * pct / 100) : null;
+    if (!entered(f.fee_project_value) || !entered(f.fee_percentage)) return null;
+    return Math.round(Number(f.fee_project_value) * Number(f.fee_percentage) / 100);
   }
-  if (fst === "turnkey") return f.fee_contract_value ? Number(f.fee_contract_value) : null;
+  if (fst === "turnkey") return entered(f.fee_contract_value) ? Number(f.fee_contract_value) : null;
   if (fst === "per_sqft") {
-    const area = Number(f.site_area_sqft || 0), rate = Number(f.fee_rate_per_sqft || 0);
-    return area && rate ? area * rate : null;
+    if (!entered(f.site_area_sqft) || !entered(f.fee_rate_per_sqft)) return null;
+    return Number(f.site_area_sqft) * Number(f.fee_rate_per_sqft);
   }
   return null;
 }

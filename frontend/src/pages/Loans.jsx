@@ -189,7 +189,7 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
   const [requestKey] = useState(() => crypto.randomUUID());
   const [f, setF] = useState({
     lender_name: "", loan_type: "business", principal: 500000, interest_rate_pa: 9.5,
-    tenure_months: 36, start_date: dateForInput(new Date()), emi_day: 5,
+    tenure_months: 36, start_date: dateForInput(new Date()), emi_day: "",   // blank: the day you pay is entered
     disbursement_account_id: accounts[0]?.id || "", account_number: "", notes: "",
   });
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
@@ -229,7 +229,7 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
           <F label="Interest rate (% p.a.) *"><input required type="number" min="0" step="0.01" data-testid="l-rate" className="input-flat w-full font-mono" value={f.interest_rate_pa} onChange={(e) => setF({...f, interest_rate_pa: Number(e.target.value)})} /></F>
           <F label="Tenure (months) *"><input required type="number" min="1" data-testid="l-tenure" className="input-flat w-full font-mono" value={f.tenure_months} onChange={(e) => setF({...f, tenure_months: Number(e.target.value)})} /></F>
           <F label="Start date *"><input required type="date" className="input-flat w-full" value={f.start_date} onChange={(e) => setF({...f, start_date: e.target.value})} /></F>
-          <F label="EMI day of month"><input type="number" min="1" max="31" className="input-flat w-full" value={f.emi_day} onChange={(e) => setF({...f, emi_day: Number(e.target.value)})} /></F>
+          <F label="EMI day of month"><input type="number" min="1" max="31" required className="input-flat w-full" placeholder="e.g. 5" value={f.emi_day} onChange={(e) => setF({...f, emi_day: e.target.value === "" ? "" : Number(e.target.value)})} /></F>
           <F label="Disburse into (Bank) *">
             <SearchSelect required data-testid="l-bank" className="input-flat w-full" value={f.disbursement_account_id} onChange={(e) => setF({...f, disbursement_account_id: e.target.value})}>
               <option value="">— Select —</option>
