@@ -3543,8 +3543,9 @@ async def collections_summary() -> dict:
             unplanned_count += 1
             unplanned_amount += left
     upcoming = [r for r in data["rows"] if r["status"] in ("due_today", "upcoming")]
+    open_items = sum(1 for r in data["rows"] if r["status"] != "received")
     return {"outstanding": totals["all"], "overdue": totals["overdue"], "due_30": totals["due_30"],
-            "received": totals["received"], "upcoming": upcoming,
+            "received": totals["received"], "upcoming": upcoming, "open_items": open_items,
             "unplanned_invoices": {"count": unplanned_count, "amount": round(unplanned_amount, 2)}}
 
 
