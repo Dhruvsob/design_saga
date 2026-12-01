@@ -1,7 +1,7 @@
 // UX batch (DS-088..DS-090): collections queue vs history, styled confirms,
 // leave privacy and salary working.
 import { test, expect } from "@playwright/test";
-import { api, json, uid, authFile, accounts, today, closeExtraContexts } from "./helpers.mjs";
+import { api, json, uid, authFile, baseURL, accounts, today, closeExtraContexts } from "./helpers.mjs";
 
 test.afterEach(closeExtraContexts);  // see helpers: forgotten windows lock the shared session
 
@@ -417,4 +417,20 @@ test("a role without client or employee access still sees projects and quotation
     await page.goto("/quotations");
     await expect(page.getByTestId(`q-row-${quotations[0].id}`)).toBeVisible();
   }
+});
+
+test("dialogs fit the screen and scroll, so the Save button is always reachable at 100% zoom", async ({ browser }) => {
+  // Owner, 2026-12-02: the calendar event dialog could not be scrolled on a laptop screen.
+  const ctx = await browser.newContext({ baseURL, storageState: authFile("admin"), viewport: { width: 1280, height: 700 } });
+  const page = await ctx.newPage();
+  await page.goto("/calendar");
+  await page.getByRole("button", { name: /new event|add event/i }).first().click();
+  const modal = page.getByTestId("event-modal");
+  await expect(modal).toBeVisible();
+  const box = await modal.boundingBox();
+  expect(box.y + box.height, "the dialog fits the window").toBeLessThanOrEqual(700);
+  await modal.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const save = modal.getByRole("button", { name: /add to calendar|save/i });
+  await expect(save).toBeInViewport();
+  await ctx.close();
 });

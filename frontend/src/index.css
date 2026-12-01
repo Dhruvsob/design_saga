@@ -478,12 +478,12 @@ a.card-flat:hover, button.card-flat:hover, .card-link:hover {
 }
 
 /* page content eases in on navigation */
-main > div:last-child { animation: page-in 260ms var(--ease) both; }
+main > div:last-child { animation: page-in 260ms var(--ease) backwards; }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* menus, popovers and dialogs scale in */
 [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper] > * {
-  animation: pop-in 160ms var(--ease) both;
+  animation: pop-in 160ms var(--ease) backwards;
 }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.98) translateY(-2px); } to { opacity: 1; transform: none; } }
 
@@ -494,7 +494,7 @@ main > div:last-child { animation: page-in 260ms var(--ease) both; }
 @keyframes bar-in { from { transform: scaleY(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* sidebar group open/close */
-.nav-group-items { animation: group-in 180ms var(--ease) both; }
+.nav-group-items { animation: group-in 180ms var(--ease) backwards; }
 @keyframes group-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
 /* ============================================================
@@ -526,7 +526,10 @@ main > div:last-child { animation: page-in 260ms var(--ease) both; }
    ============================================================ */
 .fixed.inset-0 { animation: fade-in 140ms ease-out both; }
 .fixed.inset-0 > .relative,
-.fixed.inset-0 > form.relative { animation: pop-in 180ms var(--ease) both; }
+.fixed.inset-0 > form.relative { animation: pop-in 180ms var(--ease) backwards; }
+/* Every dialog panel fits the screen and scrolls inside it, at any zoom
+   (owner, 2026-12-02: the calendar event dialog could not be scrolled). */
+.fixed.inset-0 > .relative:not(.absolute) { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
 
 /* Interactive rows and buttons: quiet, consistent feedback */
 .btn-primary:active, .btn-ghost:active { transform: translateY(0.5px); }
@@ -734,11 +737,16 @@ main .bg-\[var\(--surface-2\)\].border.border-\[var\(--line\)\] {
   border-radius: var(--radius-lg);
 }
 
-/* Scroll-bounded table containers */
-main .border.border-\[var\(--line\)\]:has(> .overflow-x-auto),
-main .border.border-\[var\(--line\)\].overflow-y-auto {
+/* Table containers: clip the rounded corners around the scrolling table. */
+main .border.border-\[var\(--line\)\]:has(> .overflow-x-auto) {
   border-radius: var(--radius-lg);
   overflow: hidden;
+}
+/* Scrollable panels (dialogs, long lists with overflow-y-auto) must keep
+   scrolling: round them, never hide their overflow (owner, 2026-12-02: the
+   event dialog could not be scrolled at 100% zoom). */
+main .border.border-\[var\(--line\)\].overflow-y-auto {
+  border-radius: var(--radius-lg);
 }
 
 /* Dashed empty-state borders */
@@ -792,7 +800,8 @@ main .border.border-\[var\(--line\)\].overflow-x-auto { border-radius: var(--rad
 .fixed .bg-white.border.border-\[var\(--line\)\][class*="max-w-"],
 .fixed .bg-white.border.border-\[var\(--ink\)\][class*="max-w-"] { border-radius: var(--radius-lg); }
 /* Round list-wrappers that use divide-y without overflow-x-auto */
-main .border.border-\[var\(--line\)\].divide-y { border-radius: var(--radius-lg); overflow: hidden; }
+main .border.border-\[var\(--line\)\].divide-y { border-radius: var(--radius-lg); }
+main .border.border-\[var\(--line\)\].divide-y:not(.overflow-y-auto) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   main .border.border-\[var\(--line\)\].overflow-x-auto,
   main .border.border-\[var\(--line\)\].divide-y { transition: none; }
