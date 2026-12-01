@@ -192,6 +192,7 @@ async def require_user(request: Request, session_token: Optional[str] = Cookie(d
 # ============================================================
 from core.rbac import (
     ROLES,
+    has_any_permission,
     ROLE_PERMISSIONS,
     LEGACY_ROLE_MAP as _LEGACY_ROLE_MAP,
     normalize_role as _normalize_role,
@@ -907,138 +908,196 @@ async def _dashboard_scope_queries(user: dict) -> tuple[dict, dict]:
 @api.get("/dashboard/stats")
 async def dashboard_stats(request: Request, session_token: Optional[str] = Cookie(default=None),
                           authorization: Optional[str] = Header(default=None)):
+    """Main dashboard: the operational summary of the whole ERP.
+
+    Owner, 2026-12-01: the main dashboard carries NO money. Revenue, cash and
+    collections live on the Accounting overview. Every section is returned only
+    to users who may see it, so nothing leaks through the API either.
+    """
     user = await require_user(request, session_token, authorization)
     if not has_permission(user, "dashboard.read"):
         raise HTTPException(status_code=403, detail="Missing permission: dashboard.read")
 
-    can_view_revenue = has_permission(user, "finance.read")
-    can_view_collections = can_view_revenue or has_permission(user, "invoices.read")
-    can_view_leads = has_permission(user, "leads.read")
-    can_view_utilization = (has_permission(user, "tasks.read")
-                            and has_permission(user, "employees.read"))
+    from core.helpers import business_today
+    today_d = business_today()
+    today = today_d.isoformat()
+    soon = (today_d + timedelta(days=14)).isoformat()
+    week_ago = (today_d - timedelta(days=7)).isoformat()
     project_scope, task_scope = await _dashboard_scope_queries(user)
 
-    from core.helpers import business_today
-    today = business_today().isoformat()
+    can_tasks = has_permission(user, "tasks.read")
+    can_projects = has_permission(user, "projects.read")
+    can_leads = has_permission(user, "leads.read")
+    can_people = has_any_permission(user, "employees.read", "attendance.approve", "attendance.update")
+    can_approve_leave = has_permission(user, "attendance.approve")
+    can_claims = has_permission(user, "expenses.read")
+    can_quotes = has_permission(user, "quotations.read")
 
-    async def _none():
-        return None
+    open_task_q = merge_query({"status": {"$ne": "done"}}, task_scope)
+    overdue_task_q = merge_query({"status": {"$ne": "done"}, "due_date": {"$lt": today, "$ne": None}}, task_scope)
+    due_today_q = merge_query({"status": {"$ne": "done"}, "due_date": today}, task_scope)
+    active_proj_q = merge_query({"stage": {"$nin": ["Handover"]}, "archived": {"$ne": True}}, project_scope)
 
-    async def _revenue():
-        # Revenue: sum from ACCOUNTING journal entries (income line credits) — single
-        # source of truth; matches the P&L report. Summed in the database so the
-        # whole journal is not shipped to Python on every dashboard load.
-        rows = await sdb.journal_entries.aggregate([
-            {"$match": {"lines.account_type": "income"}},
-            {"$unwind": "$lines"},
-            {"$match": {"lines.account_type": "income"}},
-            {"$group": {"_id": None,
-                        "debit": {"$sum": "$lines.debit"},
-                        "credit": {"$sum": "$lines.credit"}}},
-        ]).to_list(1)
-        totals = rows[0] if rows else {}
-        return round(float(totals.get("credit") or 0) - float(totals.get("debit") or 0), 2)
+    async def _tasks():
+        if not can_tasks:
+            return None
+        overdue_rows = await sdb.tasks.find(
+            overdue_task_q, {"_id": 0, "id": 1, "title": 1, "assignee_name": 1, "due_date": 1,
+                             "priority": 1, "project_id": 1}
+        ).sort("due_date", 1).limit(8).to_list(8)
+        project_names = {}
+        pids = list({t.get("project_id") for t in overdue_rows if t.get("project_id")})
+        if pids:
+            async for p in sdb.projects.find({"id": {"$in": pids}}, {"_id": 0, "id": 1, "name": 1}):
+                project_names[p["id"]] = p.get("name")
+        return {
+            "open": await sdb.tasks.count_documents(open_task_q),
+            "overdue": await sdb.tasks.count_documents(overdue_task_q),
+            "due_today": await sdb.tasks.count_documents(due_today_q),
+            "overdue_list": [{**t, "project_name": project_names.get(t.get("project_id"))} for t in overdue_rows],
+        }
 
-    async def _collections():
-        # Collection due: the same figure Collections Due shows (BR-010).
-        from routes.accounting import collections_summary
-        return await collections_summary()
+    async def _projects():
+        if not can_projects:
+            return None
+        rows = await sdb.projects.find(active_proj_q, {"_id": 0, "stage": 1}).to_list(MAX_LIST_ROWS)
+        by_stage: dict = {}
+        for r in rows:
+            stage = r.get("stage") or "Requirement"
+            by_stage[stage] = by_stage.get(stage, 0) + 1
+        due_soon = await sdb.projects.find(
+            merge_query({"stage": {"$nin": ["Handover"]}, "archived": {"$ne": True},
+                         "end_date": {"$gte": today, "$lte": soon}}, project_scope),
+            {"_id": 0, "id": 1, "name": 1, "end_date": 1, "stage": 1}
+        ).sort("end_date", 1).limit(8).to_list(8)
+        overdue = await sdb.projects.count_documents(merge_query(
+            {"stage": {"$nin": ["Handover"]}, "archived": {"$ne": True},
+             "end_date": {"$lt": today, "$ne": None}}, project_scope))
+        return {"active": len(rows), "by_stage": by_stage, "due_soon": due_soon, "overdue": overdue}
 
-    async def _lead_stats():
-        # One pass for the funnel and the sources (was a query per stage + a scan).
+    async def _people():
+        if not can_people:
+            return None
+        emps = await sdb.employees.find(
+            {"employment_status": {"$nin": ["terminated"]}},
+            {"_id": 0, "id": 1, "first_name": 1, "last_name": 1, "name": 1, "designation": 1},
+        ).to_list(MAX_LIST_ROWS)
+        recs = {r["employee_id"]: r for r in await sdb.attendance.find(
+            {"date": today}, {"_id": 0, "employee_id": 1, "status": 1, "check_in": 1, "check_out": 1}
+        ).to_list(MAX_LIST_ROWS) if r.get("employee_id")}
+        on_leave = {l["employee_id"]: l.get("leave_type") for l in await sdb.leaves.find(
+            {"status": "approved", "from_date": {"$lte": today}, "to_date": {"$gte": today}},
+            {"_id": 0, "employee_id": 1, "leave_type": 1}).to_list(MAX_LIST_ROWS) if l.get("employee_id")}
+        present, late, leave, not_in = [], [], [], []
+        for e in emps:
+            name = (e.get("name") or f"{e.get('first_name') or ''} {e.get('last_name') or ''}").strip() or e["id"]
+            row = {"id": e["id"], "name": name, "designation": e.get("designation")}
+            rec = recs.get(e["id"])
+            if rec and rec.get("status") == "late":
+                late.append(row)
+            elif rec and (rec.get("status") in ("present", "half_day", "pending_approval") or rec.get("check_in")):
+                present.append(row)
+            elif e["id"] in on_leave:
+                leave.append({**row, "leave_type": on_leave[e["id"]]})
+            else:
+                not_in.append(row)
+        pending_leaves = await sdb.leaves.count_documents({"status": "pending"}) if can_approve_leave else 0
+        return {
+            "total": len(emps), "present": len(present) + len(late), "late": late, "on_leave": leave,
+            "not_checked_in": not_in, "present_list": present, "pending_leaves": pending_leaves,
+        }
+
+    async def _leads():
+        if not can_leads:
+            return None
         stage_counts: dict = {}
         sources: dict = {}
-        async for lead in sdb.leads.find({}, {"_id": 0, "stage": 1, "source": 1}):
+        new_week = 0
+        followups = []
+        async for lead in sdb.leads.find({}, {"_id": 0, "id": 1, "name": 1, "stage": 1, "source": 1,
+                                              "created_at": 1, "follow_up": 1}):
             stage = lead.get("stage")
             stage_counts[stage] = stage_counts.get(stage, 0) + 1
-            s = lead.get("source", "Other")
-            sources[s] = sources.get(s, 0) + 1
-        return stage_counts, sources
+            src = lead.get("source") or "Other"
+            sources[src] = sources.get(src, 0) + 1
+            if str(lead.get("created_at") or "")[:10] >= week_ago:
+                new_week += 1
+            due = ((lead.get("follow_up") or {}).get("follow_up_date") or "")[:10]
+            if due and due <= today and stage not in ("Won", "Lost"):
+                followups.append({"id": lead["id"], "name": lead.get("name"), "due": due, "stage": stage})
+        followups.sort(key=lambda f: f["due"])
+        return {
+            "pipeline": [{"stage": s, "count": stage_counts.get(s, 0)} for s in PIPELINE_STAGES],
+            "sources": [{"source": k, "count": v} for k, v in sources.items()],
+            "new_this_week": new_week, "followups_due": len(followups), "followup_list": followups[:6],
+        }
 
-    async def _utilization():
-        # Team utilization — real signal: weighted open tasks (urgent=3, high=2, medium=1,
-        # low=1) per active employee. A workload index the studio owner can eyeball.
+    async def _approvals():
+        out = []
+        if can_approve_leave:
+            out.append({"key": "leaves", "label": "Leave requests", "count": await sdb.leaves.count_documents({"status": "pending"}), "link": "/attendance?tab=leaves"})
+            out.append({"key": "corrections", "label": "Attendance corrections", "count": await sdb.attendance_corrections.count_documents({"status": "pending"}), "link": "/attendance"})
+            out.append({"key": "late", "label": "Late check-in approvals", "count": await sdb.attendance.count_documents({"late_approval_status": "pending"}), "link": "/attendance"})
+        if can_claims:
+            out.append({"key": "claims", "label": "Expense claims", "count": await sdb.expenses.count_documents({"status": {"$in": ["pending_l1", "pending_l2"]}}), "link": "/expenses"})
+        if can_projects:
+            out.append({"key": "drawings", "label": "Drawing approvals", "count": await sdb.approvals.count_documents({"status": "pending"}), "link": "/projects"})
+        if can_quotes:
+            out.append({"key": "quotes", "label": "Quotations waiting for the client", "count": await sdb.quotations_adv.count_documents({"status": {"$in": ["sent", "under_review"]}}), "link": "/quotations"})
+        return [a for a in out if a["count"]]
+
+    tasks_s, projects_s, people_s, leads_s, approvals_s = await asyncio.gather(
+        _tasks(), _projects(), _people(), _leads(), _approvals())
+
+    # Util (team load) — open tasks weighted by priority, as before.
+    util: dict = {}
+    if can_tasks and has_permission(user, "employees.read"):
         weight = {"urgent": 3, "critical": 3, "high": 2, "medium": 1, "low": 1}
-        load = {}
-        async for t in sdb.tasks.find(
-                merge_query({"status": {"$ne": "done"}}, task_scope),
-                {"_id": 0, "assignee_name": 1, "priority": 1}):
+        async for t in sdb.tasks.find(open_task_q, {"_id": 0, "assignee_name": 1, "priority": 1}):
             n = t.get("assignee_name") or "Unassigned"
-            load[n] = load.get(n, 0) + weight.get((t.get("priority") or "medium").lower(), 1)
-        return load
+            util[n] = util.get(n, 0) + weight.get((t.get("priority") or "medium").lower(), 1)
+    utilization = sorted([{"name": k, "load": v} for k, v in util.items()], key=lambda x: -x["load"])
 
-    # Independent reads run concurrently: the slowest one sets the wait, not the sum.
-    (active_projects, total_projects, revenue, summary, overdue_tasks,
-     lead_stats, util) = await asyncio.gather(
-        sdb.projects.count_documents(merge_query(
-            {"stage": {"$nin": ["Handover"]}, "archived": {"$ne": True}}, project_scope)),
-        sdb.projects.count_documents(merge_query(
-            {"archived": {"$ne": True}}, project_scope)),
-        _revenue() if can_view_revenue else _none(),
-        _collections() if can_view_collections else _none(),
-        sdb.tasks.count_documents(merge_query({
-            "status": {"$ne": "done"},
-            "due_date": {"$lt": today, "$ne": None}
-        }, task_scope)),
-        _lead_stats() if can_view_leads else _none(),
-        _utilization() if can_view_utilization else _none(),
-    )
-
-    collection_due = summary["outstanding"] if summary else None
-    unplanned = summary["unplanned_invoices"] if summary else None
-
-    # Pipeline funnel + lead sources
-    pipeline = []
-    sources = {}
-    if lead_stats:
-        stage_counts, sources = lead_stats
-        pipeline = [{"stage": stage, "count": stage_counts.get(stage, 0)}
-                    for stage in PIPELINE_STAGES]
-    source_list = [{"source": k, "count": v} for k, v in sources.items()]
-
-    # Alerts
+    waiting = sum(a["count"] for a in approvals_s or [])
     alerts = []
-    if overdue_tasks > 0:
-        alerts.append({"level": "high", "message": f"{overdue_tasks} task{'' if overdue_tasks == 1 else 's'} overdue",
+    if tasks_s and tasks_s["overdue"]:
+        alerts.append({"level": "high", "message": f"{tasks_s['overdue']} task{'' if tasks_s['overdue'] == 1 else 's'} overdue",
                        "link": "/tasks"})
-    open_items = int((summary or {}).get("open_items") or 0) if summary else 0
-    if open_items > 0:
-        alerts.append({"level": "medium", "message": f"{open_items} collection item{'' if open_items == 1 else 's'} to follow up",
-                       "link": "/accounting?tab=receivables"})
-    if unplanned and unplanned["count"]:
-        alerts.append({"level": "medium", "message": (
-            f"{unplanned['count']} sent invoice{'' if unplanned['count'] == 1 else 's'} "
-            f"{'is' if unplanned['count'] == 1 else 'are'} not in Collections Due yet"),
-            "link": "/invoices"})
-
-    util = util or {}
-    utilization = sorted(
-        [{"name": k, "load": v} for k, v in util.items()],
-        key=lambda x: -x["load"],
-    )
+    if projects_s and projects_s["overdue"]:
+        alerts.append({"level": "high", "message": f"{projects_s['overdue']} project{'' if projects_s['overdue'] == 1 else 's'} past the end date",
+                       "link": "/projects"})
+    if leads_s and leads_s["followups_due"]:
+        alerts.append({"level": "medium", "message": f"{leads_s['followups_due']} lead follow-up{'' if leads_s['followups_due'] == 1 else 's'} due",
+                       "link": "/crm"})
+    if waiting:
+        alerts.append({"level": "medium", "message": f"{waiting} item{'' if waiting == 1 else 's'} waiting for approval",
+                       "link": "/attendance?tab=leaves"})
+    if people_s and people_s["not_checked_in"]:
+        alerts.append({"level": "medium", "message": f"{len(people_s['not_checked_in'])} not checked in and not on leave",
+                       "link": "/attendance"})
 
     kpis = {
-        "active_projects": active_projects,
-        "total_projects": total_projects,
-        "overdue_tasks": overdue_tasks,
+        "active_projects": projects_s["active"] if projects_s else None,
+        "total_projects": await sdb.projects.count_documents(merge_query({"archived": {"$ne": True}}, project_scope)) if can_projects else None,
+        "overdue_tasks": tasks_s["overdue"] if tasks_s else None,
+        "open_tasks": tasks_s["open"] if tasks_s else None,
+        "present_today": people_s["present"] if people_s else None,
+        "total_people": people_s["total"] if people_s else None,
+        "waiting_approval": waiting if approvals_s is not None else None,
+        "new_leads_week": leads_s["new_this_week"] if leads_s else None,
     }
-    if can_view_revenue:
-        kpis["revenue"] = revenue
-    if can_view_collections:
-        # Dashboard shows only revenue money (owner, 2026-12-01): the collection
-        # tile is a count of items to follow up, not an amount.
-        kpis["collection_items"] = int((summary or {}).get("open_items") or 0)
-
     return {
+        "date": today,
         "kpis": kpis,
-        "financial_visibility": {
-            "revenue": can_view_revenue,
-            "collections": can_view_collections,
-        },
-        "pipeline": pipeline,
-        "sources": source_list,
+        "tasks": tasks_s,
+        "projects": projects_s,
+        "people": people_s,
+        "approvals": approvals_s,
+        "sales": leads_s,
         "alerts": alerts,
         "utilization": utilization,
+        "sections": {"tasks": can_tasks, "projects": can_projects, "people": can_people,
+                     "sales": can_leads, "approvals": bool(approvals_s), "team": can_tasks and has_permission(user, "employees.read")},
     }
 
 

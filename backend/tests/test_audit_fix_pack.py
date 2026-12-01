@@ -53,13 +53,13 @@ def coa_accounts(admin_headers):
 
 
 # ---------------------------------------------------------------------------
-# A1 — dashboard.kpis.revenue from journal_entries
+# A1 — revenue figures from journal_entries (main dashboard carries no money since 2026-12-01: Accounting overview)
 # ---------------------------------------------------------------------------
 class TestA1DashboardRevenue:
     def test_revenue_reflects_income_journal(self, admin_headers, coa_accounts):
-        r0 = requests.get(f"{API}/dashboard/stats", headers=admin_headers, timeout=15)
+        r0 = requests.get(f"{API}/accounting/dashboard", headers=admin_headers, timeout=15)
         assert r0.status_code == 200, r0.text
-        baseline = float(r0.json()["kpis"]["revenue"])
+        baseline = float(r0.json()["kpis"]["income_month"])
 
         # Post an income entry
         payload = {
@@ -75,9 +75,9 @@ class TestA1DashboardRevenue:
         assert r1.status_code in (200, 201), r1.text
         je = r1.json()
 
-        r2 = requests.get(f"{API}/dashboard/stats", headers=admin_headers, timeout=15)
+        r2 = requests.get(f"{API}/accounting/dashboard", headers=admin_headers, timeout=15)
         assert r2.status_code == 200
-        new_rev = float(r2.json()["kpis"]["revenue"])
+        new_rev = float(r2.json()["kpis"]["income_month"])
         assert new_rev == pytest.approx(baseline + 10000, abs=0.01), \
             f"revenue {new_rev} != {baseline}+10000"
 

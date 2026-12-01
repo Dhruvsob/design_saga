@@ -979,11 +979,27 @@ def case_organised_books(c) -> None:
     check(case, "unknown person is 404", 404, missing.status_code)
 
 
+def case_main_dashboard(c) -> None:
+    """Owner, 2026-12-01: the main dashboard carries no money; the ERP summary is there."""
+    case = "main-dashboard"
+    r = c.get("/api/dashboard/stats")
+    check(case, "main dashboard answers", 200, r.status_code)
+    if r.status_code != 200:
+        return
+    data = r.json()
+    text = str(data).lower()
+    money_keys = [k for k in data.get("kpis", {}) if any(w in k for w in ("revenue", "collection_due", "cash", "profit"))]
+    check(case, "no money keys in the main dashboard", [], money_keys)
+    check(case, "no money in alerts", False, any("₹" in str(a.get("message", "")) for a in data.get("alerts", [])))
+    check(case, "operations sections present", True, all(k in data for k in ("kpis", "alerts", "sections")))
+    check(case, "employee lists are names only (no pay)", False, "salary" in text or "net_pay" in text)
+
+
 def main() -> None:
     admin = new_workspace()
     for fn in (case_loan, case_invoice, case_commission, case_gold_and_personal, case_year_end,
                case_cash_deposit, case_party_ledger, case_fee_vs_commission,
-               case_who_paid, case_credit_card, case_cash_guard, case_user_delete, case_audit_cleanup, case_ca_review, case_modules_review, case_review_fixes, case_organised_books):
+               case_who_paid, case_credit_card, case_cash_guard, case_user_delete, case_audit_cleanup, case_ca_review, case_modules_review, case_review_fixes, case_organised_books, case_main_dashboard):
         try:
             fn(admin)
         except Exception as exc:  # keep going so one gap does not hide the rest

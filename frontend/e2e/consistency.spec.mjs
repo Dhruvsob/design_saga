@@ -49,10 +49,8 @@ test("dashboards, Collections Due, Daybook, P&L and trial balance agree", async 
   // one "money still to collect" everywhere
   const due = await json(ctx.get("/api/accounting/receivables"));
   const dash = await json(ctx.get("/api/accounting/dashboard"));
-  const home = await json(ctx.get("/api/dashboard/stats"));
   expect(r2(dash.kpis.outstanding)).toBe(r2(due.totals.all));
   expect(r2(dash.kpis.overdue)).toBe(r2(due.totals.overdue));
-  expect(r2(home.kpis.collection_due)).toBe(r2(due.totals.all));
   expect(due.rows.find((r) => r.id === recv.id).outstanding, "60,000 left, not the whole invoice").toBe(60000);
 
   // this month: dashboard = P&L = Daybook

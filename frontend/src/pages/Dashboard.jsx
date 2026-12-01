@@ -4,32 +4,23 @@ import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import GettingStarted from "../components/GettingStarted";
 import MyDay from "../components/MyDay";
-import { formatDate, formatINR, statusLabel } from "../lib/format";
+import { formatDate, statusLabel } from "../lib/format";
 import {
-  ArrowUpRight, TrendUp, Warning, Clock, Money, Briefcase, Sparkle,
-  CaretRight, ChartBar, Lightning,
+  ArrowUpRight, Clock, Briefcase, Lightning, CheckCircle,
+  CaretRight, ChartBar, UsersThree, Kanban, CalendarCheck, Stack,
 } from "@phosphor-icons/react";
 
-const fmtMoney = (n) => formatINR(n);
-const compactMoney = (value) => {
-  const n = Number(value) || 0;
-  if (!n) return "₹0";
-  const sign = n < 0 ? "−" : "";   // a loss reads −₹2.00L, not ₹-200000
-  const a = Math.abs(n);
-  if (a >= 10000000) return `${sign}₹${(a / 10000000).toFixed(2)}Cr`;
-  if (a >= 100000) return `${sign}₹${(a / 100000).toFixed(2)}L`;
-  if (a >= 1000) return `${sign}₹${(a / 1000).toFixed(1)}K`;
-  return `${sign}₹${Math.round(a)}`;
-};
+// Owner, 2026-12-01: the main dashboard is the operational summary of the whole
+// ERP. It carries no money: revenue, cash and collections are on the Accounting
+// overview. Every section is returned only to users who may see it.
+
+const PRIORITY_TONE = { urgent: "#B22B22", critical: "#B22B22", high: "#A86400", medium: "#8B7F6A", low: "#5C5C5C" };
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const { hasPerm, user } = useAuth();
-  // Staff without dashboard.read get their own "My day" only. Calling the
-  // studio statistics for them was refused (403) and the page then showed
-  // misleading zeros such as "Overdue tasks 0 - All clear".
   const canStats = hasPerm("dashboard.read");
 
   const load = async () => {
@@ -44,36 +35,55 @@ export default function Dashboard() {
 
   useEffect(() => { load(); }, [canStats]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const kpis = stats?.kpis || {};
-  const pipeline = stats?.pipeline || [];
+  const k = stats?.kpis || {};
+  const sec = stats?.sections || {};
+  const tasks = stats?.tasks;
+  const projects = stats?.projects;
+  const people = stats?.people;
+  const approvals = stats?.approvals || [];
+  const sales = stats?.sales;
   const alerts = stats?.alerts || [];
   const util = stats?.utilization || [];
-  const sources = stats?.sources || [];
-  const canSeeRevenue = hasPerm("finance.read") && stats?.financial_visibility?.revenue === true;
-  const canSeeCollections = (hasPerm("finance.read") || hasPerm("invoices.read"))
-    && stats?.financial_visibility?.collections === true;
-  const kpiCount = 2 + Number(canSeeRevenue) + Number(canSeeCollections);
-  // Sales and team widgets only for the roles that act on them.
-  const showSales = hasPerm("leads.create");
-  const showTeam = hasPerm("tasks.create") || hasPerm("projects.update");
-  const kpiGrid = kpiCount === 4
-    ? "lg:grid-cols-4"
-    : kpiCount === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2";
-
-  const maxFunnel = Math.max(...pipeline.map((p) => p.count), 1);
   const maxUtil = Math.max(...util.map((u) => u.load), 1);
-  const totalLeads = pipeline.reduce((s, p) => s + p.count, 0);
-  const wonRate = totalLeads ? Math.round(((pipeline.find((p) => p.stage === "Won")?.count || 0) / totalLeads) * 100) : 0;
-
+  const maxFunnel = Math.max(...(sales?.pipeline || []).map((p) => p.count), 1);
+  const totalLeads = (sales?.pipeline || []).reduce((s, p) => s + p.count, 0);
+  const wonRate = totalLeads ? Math.round(((sales.pipeline.find((p) => p.stage === "Won")?.count || 0) / totalLeads) * 100) : 0;
   const firstName = (user?.name || "").trim().split(/\s+/)[0];
+  // Sales panels are for the roles that act on leads (as before): leads.create.
+  const showSales = hasPerm("leads.create");
+  const today = stats?.date ? formatDate(stats.date) : "";
+
+  const kpis = [
+    sec.projects && {
+      key: "projects", label: "Active projects", value: k.active_projects ?? 0,
+      sub: `${k.total_projects ?? 0} in total${projects?.overdue ? ` · ${projects.overdue} past end date` : ""}`,
+      Icon: Briefcase, accent: "#8B7F6A", onClick: () => navigate("/projects"),
+    },
+    sec.tasks && {
+      key: "tasks", label: "Open tasks", value: k.open_tasks ?? 0,
+      sub: `${k.overdue_tasks ?? 0} overdue · ${tasks?.due_today ?? 0} due today`,
+      Icon: Kanban, accent: (k.overdue_tasks ? "#B22B22" : "#5C5C5C"), onClick: () => navigate("/tasks"),
+      trend: k.overdue_tasks ? "ACTION" : "ON TRACK",
+    },
+    sec.people && {
+      key: "people", label: "Present today", value: `${k.present_today ?? 0} / ${k.total_people ?? 0}`,
+      sub: `${people?.on_leave?.length ?? 0} on leave · ${people?.not_checked_in?.length ?? 0} not checked in`,
+      Icon: UsersThree, accent: "#1D633E", onClick: () => navigate("/attendance"),
+    },
+    (sec.approvals || sec.people) && {
+      key: "approvals", label: "Waiting for approval", value: k.waiting_approval ?? 0,
+      sub: approvals.length ? approvals.map((a) => `${a.count} ${a.label.toLowerCase()}`).slice(0, 2).join(" · ") : "Nothing waiting",
+      Icon: CheckCircle, accent: (k.waiting_approval ? "#A86400" : "#5C5C5C"),
+      trend: k.waiting_approval ? "REVIEW" : "CLEAR", onClick: () => navigate("/attendance?tab=leaves"),
+    },
+  ].filter(Boolean);
+
   return (
     <div className="space-y-8" data-testid="dashboard-page">
       {/* ============== HERO ============== */}
       <div className="fade-in flex items-end justify-between flex-wrap gap-x-6 gap-y-3 pb-5 border-b border-[var(--line)]">
         <div>
-          <div className="text-xs font-medium text-[var(--ink-3)] mb-1.5">
-            {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}
-          </div>
+          <div className="text-xs font-medium text-[var(--ink-3)] mb-1.5">{today}</div>
           <h1 className="font-display font-bold text-[26px] sm:text-[28px] leading-tight tracking-tight">
             {greeting()}{firstName ? `, ${firstName}` : ""}
           </h1>
@@ -89,254 +99,287 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Mounted right away so their requests run alongside the stats call. */}
       <GettingStarted />
-
       <MyDay />
 
       {!canStats ? null : loading ? <DashboardSkeleton /> : <>
+
       {/* ============== KPI ROW ============== */}
-      <div className="fade-up">
-        <div className={`grid grid-cols-1 md:grid-cols-2 ${kpiGrid} border-t border-l border-[var(--line)] kpi-grid`}>
-          {canSeeRevenue && (
-            <Kpi
-              label="Revenue collected"
-              value={compactMoney(kpis.revenue)}
-              sub={fmtMoney(kpis.revenue)}
-              Icon={Money}
-              accent="#1D633E"
-              onClick={() => navigate("/accounting")}
-              testid="kpi-revenue"
-            />
-          )}
-          <Kpi
-            label="Active projects"
-            value={kpis.active_projects || 0}
-            sub={`${kpis.total_projects || 0} total`}
-            Icon={Briefcase}
-            accent="#8B7F6A"
-            onClick={() => navigate("/projects")}
-            testid="kpi-active-projects"
-          />
-          <Kpi
-            label="Overdue tasks"
-            value={kpis.overdue_tasks || 0}
-            sub={kpis.overdue_tasks > 0 ? "Action needed" : "All clear"}
-            Icon={Warning}
-            accent={kpis.overdue_tasks ? "#B22B22" : "#5C5C5C"}
-            trend={kpis.overdue_tasks > 0 ? "HOT" : "OK"}
-            onClick={() => navigate("/tasks")}
-            testid="kpi-overdue"
-          />
-          {canSeeCollections && (
-            <Kpi
-              label="Collections to follow up"
-              value={kpis.collection_items || 0}
-              sub={(kpis.collection_items || 0) > 0 ? "Open items in Collections Due" : "Nothing open"}
-              Icon={Clock}
-              accent="#8B7F6A"
-              trend={(kpis.collection_items || 0) > 0 ? "FOLLOW UP" : "—"}
-              onClick={() => navigate("/accounting?tab=receivables")}
-              testid="kpi-collection"
-            />
-          )}
+      {kpis.length > 0 && <div className="fade-up">
+        <div className={`grid grid-cols-1 md:grid-cols-2 ${kpis.length >= 4 ? "lg:grid-cols-4" : kpis.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2"} border-t border-l border-[var(--line)] kpi-grid`}>
+          {kpis.map((c) => (
+            <Kpi key={c.key} label={c.label} value={c.value} sub={c.sub} Icon={c.Icon} accent={c.accent}
+                 trend={c.trend} onClick={c.onClick} testid={`kpi-${c.key}`} />
+          ))}
         </div>
-      </div>
+      </div>}
 
-      {/* ============== ROW 2 ============== */}
-      <div className={`fade-up grid grid-cols-1 ${showSales ? "lg:grid-cols-3" : ""} gap-6`}>
-        {showSales && <div className="card-flat lg:col-span-2" data-testid="pipeline-funnel">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <div className="overline mb-1">PIPELINE / FUNNEL</div>
-              <div className="font-display font-bold text-2xl tracking-tighter">Leads by stage</div>
-            </div>
-            <div className="flex items-center gap-2 overline">
-              <ChartBar size={14} className="text-[var(--accent-strong)]" />
-              {totalLeads} TOTAL · {wonRate}% WIN
-            </div>
-          </div>
-          <div className="space-y-3 mt-6">
-            {totalLeads > 0 && pipeline.map((s, i) => (
-              <div key={s.stage} className="flex items-center gap-4 group">
-                <div className="w-28 flex items-center gap-2">
-                  <span className="font-mono text-[10px] text-[var(--ink-3)]">0{i + 1}</span>
-                  <span className="text-xs font-mono tracking-wider uppercase text-[var(--ink-2)] group-hover:text-[var(--ink)] transition">{s.stage}</span>
-                </div>
-                <div className="flex-1 h-9 bg-[var(--hover)] relative overflow-hidden rounded-md border border-[#EFEDE7]">
-                  {s.count > 0 && <div
-                    className="h-full transition-all duration-700 ease-out flex items-center px-3"
-                    style={{
-                      width: `${(s.count / maxFunnel) * 100}%`,
-                      background: s.stage === "Won" ? "#1D633E" : s.stage === "Lost" ? "#B22B22" : "#8B7F6A",
-                      animation: "width-in 700ms cubic-bezier(0.16, 1, 0.3, 1)",
-                    }}
-                  >
-                    <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">
-                      {s.count} {s.count === 1 ? "lead" : "leads"}
-                    </span>
-                  </div>}
-                </div>
-                <div className="w-12 text-right font-mono font-semibold tabular-nums">{s.count}</div>
-              </div>
-            ))}
-            {totalLeads === 0 && (
-              <p className="text-sm text-[var(--ink-2)] py-4 text-center">No leads yet. Add your first enquiry with "New lead" to see the pipeline here.</p>
-            )}
-          </div>
-        </div>}
-
+      {/* ============== ATTENTION ROW ============== */}
+      <div className="fade-up grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="card-flat card-bordered-accent" data-testid="alerts-panel">
           <div className="flex items-center justify-between mb-4">
-            <div className="overline">ALERTS / NOW</div>
+            <div className="overline">ATTENTION / NOW</div>
             <Lightning size={16} className="text-[var(--danger)]" />
           </div>
           {alerts.length === 0 ? (
             <div className="py-8 text-center">
-              <div className="font-display text-3xl tracking-tighter text-[var(--success)] mb-1">⏤</div>
-              <p className="text-sm text-[var(--ink-2)]">All clear.<br/>Proceed calmly.</p>
+              <CheckCircle size={28} className="mx-auto mb-2 text-[var(--success)]" />
+              <p className="text-sm text-[var(--ink-2)]">Nothing urgent.<br />Proceed calmly.</p>
             </div>
           ) : (
             <div className="space-y-3">
               {alerts.map((a, i) => (
-                <div
-                  key={i}
-                  role={a.link ? "link" : undefined}
-                  tabIndex={a.link ? 0 : undefined}
+                <div key={i} role={a.link ? "link" : undefined} tabIndex={a.link ? 0 : undefined}
                   onClick={a.link ? () => navigate(a.link) : undefined}
                   onKeyDown={a.link ? (e) => { if (e.key === "Enter") navigate(a.link); } : undefined}
                   className={`border-l-2 rounded-r-md pl-3 py-2 hover:bg-[var(--surface-2)] transition ${a.link ? "cursor-pointer" : ""}`}
                   style={{ borderColor: a.level === "high" ? "#B22B22" : "#8B7F6A" }}
-                  data-testid={a.link ? "alert-link" : undefined}
-                >
-                  <div className={`text-[10px] font-mono uppercase tracking-widest ${a.level === "high" ? "text-[var(--danger)]" : "text-[var(--ink-2)]"}`}>{a.level === "high" ? "Needs attention" : "Follow up"}</div>
+                  data-testid={a.link ? "alert-link" : undefined}>
+                  <div className={`text-[10px] font-mono uppercase tracking-widest ${a.level === "high" ? "text-[var(--danger)]" : "text-[var(--ink-2)]"}`}>
+                    {a.level === "high" ? "Needs attention" : "Follow up"}
+                  </div>
                   <div className="text-sm font-medium">{a.message}</div>
                 </div>
               ))}
             </div>
           )}
         </div>
-      </div>
 
-      {/* ============== ROW 3 ============== */}
-      {(showTeam || showSales) && <div className={`fade-up grid grid-cols-1 ${showTeam && showSales ? "lg:grid-cols-2" : ""} gap-6`}>
-        {showTeam && <div className="card-flat" data-testid="utilization">
+        {sec.people && <div className="card-flat lg:col-span-2" data-testid="team-today">
           <div className="flex items-center justify-between mb-4">
-            <div className="overline">TEAM / UTILIZATION</div>
-            <div className="overline">{util.length} {util.length === 1 ? "PERSON" : "PEOPLE"}</div>
-          </div>
-          {util.length === 0 ? (
-            <p className="text-sm text-[var(--ink-2)] py-6">No active tasks assigned.</p>
-          ) : (
-            <div className="space-y-4">
-              {util.map((u, i) => {
-                const pct = (u.load / maxUtil) * 100;
-                return (
-                  <div key={u.name} className="group">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 bg-[var(--ink)] text-white flex items-center justify-center text-[10px] font-display font-bold rounded-full">
-                          {u.name.slice(0, 1).toUpperCase()}
-                        </div>
-                        <span className="text-sm font-medium">{u.name}</span>
-                      </div>
-                      <span className="font-mono text-sm tabular-nums">
-                        <span className="font-semibold">{u.load}</span>
-                        <span className="text-[var(--ink-3)]"> tasks</span>
-                      </span>
-                    </div>
-                    <div className="h-2 bg-[var(--line-soft)] relative overflow-hidden rounded-full">
-                      <div
-                        className="h-2 bg-[var(--ink)] group-hover:bg-[var(--accent)] transition-colors rounded-full"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>}
-
-        {showSales && <div className="card-flat" data-testid="sources">
-          <div className="flex items-center justify-between mb-4">
-            <div className="overline">LEADS / BY SOURCE</div>
-            <button onClick={() => navigate("/crm")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1 transition">
-              VIEW PIPELINE <CaretRight size={10} weight="bold" />
+            <div className="overline">TEAM / TODAY</div>
+            <button onClick={() => navigate("/attendance")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1">
+              ATTENDANCE <CaretRight size={10} weight="bold" />
             </button>
           </div>
-          {sources.length === 0 ? (
-            <p className="text-sm text-[var(--ink-2)] py-6">No leads recorded yet.</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <PeopleList title="Absent / not checked in" tone="#B22B22" rows={people?.not_checked_in || []}
+              empty="Everyone is in or on leave." testid="absent-list" onOpen={() => navigate("/attendance")} />
+            <PeopleList title="On leave" tone="#5F5A4B" rows={people?.on_leave || []} empty="No one on leave today."
+              showType testid="leave-list" onOpen={() => navigate("/attendance?tab=leaves")} />
+            <PeopleList title="Late today" tone="#A86400" rows={people?.late || []} empty="No late check-ins today."
+              testid="late-list" onOpen={() => navigate("/attendance")} />
+          </div>
+        </div>}
+      </div>
+
+      {/* ============== WORK ROW ============== */}
+      {(sec.tasks || sec.approvals) && <div className={`fade-up grid grid-cols-1 ${sec.tasks && sec.approvals ? "lg:grid-cols-2" : ""} gap-6`}>
+        {sec.tasks && <div className="card-flat" data-testid="pending-tasks">
+          <div className="flex items-center justify-between mb-4">
+            <div className="overline">PENDING WORK / OVERDUE TASKS · {tasks?.overdue ?? 0}</div>
+            <button onClick={() => navigate("/tasks")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1">
+              TASK BOARD <CaretRight size={10} weight="bold" />
+            </button>
+          </div>
+          {!tasks || tasks.overdue_list.length === 0 ? (
+            <div className="text-sm text-[var(--ink-2)] py-6 flex items-center gap-2"><CheckCircle size={16} className="text-[var(--success)]" /> No overdue tasks.</div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
-              {sources.map((s) => (
-                <div key={s.source} className="border border-[var(--line)] rounded-lg p-4 hover:border-[var(--ink)] hover:-translate-y-0.5 transition cursor-pointer">
-                  <div className="overline">{statusLabel(s.source)}</div>
-                  <div className="font-display font-bold text-3xl tracking-tighter mt-1">{s.count}</div>
-                  <div className="mt-2 h-0.5 bg-[var(--accent)]" style={{ width: `${Math.min(100, s.count * 25)}%` }} />
-                </div>
+            <ul className="divide-y divide-[var(--line-soft)]">
+              {tasks.overdue_list.map((t) => (
+                <li key={t.id}>
+                  <button type="button" onClick={() => navigate(`/tasks/${t.id}`)}
+                    className="w-full flex items-center gap-3 py-2 text-left hover:bg-[var(--surface-2)] px-1">
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: PRIORITY_TONE[(t.priority || "medium").toLowerCase()] || "#8B7F6A" }} />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-medium truncate">{t.title}</span>
+                      <span className="block text-[11px] text-[var(--ink-3)] truncate">{[t.assignee_name, t.project_name].filter(Boolean).join(" · ") || "Unassigned"}</span>
+                    </span>
+                    <span className="text-[11px] text-[var(--danger)] font-semibold shrink-0">was due {formatDate(t.due_date)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {tasks?.due_today > 0 && <div className="text-xs text-[var(--ink-2)] mt-3">{tasks.due_today} more {tasks.due_today === 1 ? "task is" : "tasks are"} due today.</div>}
+        </div>}
+
+        {sec.approvals && <div className="card-flat" data-testid="approvals-panel">
+          <div className="flex items-center justify-between mb-4">
+            <div className="overline">WAITING FOR YOU</div>
+            <Stack size={16} className="text-[var(--ink-3)]" />
+          </div>
+          {approvals.length === 0 ? (
+            <div className="text-sm text-[var(--ink-2)] py-6 flex items-center gap-2"><CheckCircle size={16} className="text-[var(--success)]" /> Nothing waiting for approval.</div>
+          ) : (
+            <div className="space-y-2">
+              {approvals.map((a) => (
+                <button key={a.key} type="button" onClick={() => navigate(a.link)} data-testid={`approval-${a.key}`}
+                  className="w-full flex items-center justify-between border border-[var(--line)] rounded-md px-3 py-2.5 hover:border-[var(--ink)] transition text-left">
+                  <span className="text-sm flex items-center gap-2">
+                    {a.key === "leaves" ? <CalendarCheck size={14} /> : a.key === "claims" ? <Clock size={14} /> : <Stack size={14} />}
+                    {a.label}
+                  </span>
+                  <span className="font-display font-bold text-lg tabular-nums">{a.count}</span>
+                </button>
               ))}
             </div>
           )}
         </div>}
       </div>}
-      </>}
 
+      {/* ============== PROJECTS & SALES ROW ============== */}
+      {(sec.projects || showSales) && <div className={`fade-up grid grid-cols-1 ${sec.projects && showSales ? "lg:grid-cols-2" : ""} gap-6`}>
+        {sec.projects && <div className="card-flat" data-testid="projects-summary">
+          <div className="flex items-center justify-between mb-4">
+            <div className="overline">PROJECTS / BY STAGE · {projects?.active ?? 0} ACTIVE</div>
+            <button onClick={() => navigate("/projects")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1">
+              ALL PROJECTS <CaretRight size={10} weight="bold" />
+            </button>
+          </div>
+          <div className="space-y-2.5">
+            {Object.entries(projects?.by_stage || {}).map(([stage, n]) => (
+              <div key={stage} className="flex items-center gap-3">
+                <span className="w-28 text-xs font-mono uppercase tracking-wider text-[var(--ink-2)] truncate">{stage}</span>
+                <div className="flex-1 h-3 bg-[var(--hover)] rounded-full overflow-hidden">
+                  <div className="h-3 rounded-full bg-[var(--accent)]" style={{ width: `${(n / Math.max(projects?.active || 1, 1)) * 100}%` }} />
+                </div>
+                <span className="w-8 text-right font-mono text-sm tabular-nums">{n}</span>
+              </div>
+            ))}
+            {Object.keys(projects?.by_stage || {}).length === 0 && <p className="text-sm text-[var(--ink-2)] py-4">No active projects yet.</p>}
+          </div>
+          <div className="mt-5">
+            <div className="overline mb-2">DUE IN THE NEXT 14 DAYS</div>
+            {(projects?.due_soon || []).length === 0 ? (
+              <p className="text-sm text-[var(--ink-2)]">No project end dates in the next two weeks.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--line-soft)]">
+                {projects.due_soon.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" onClick={() => navigate(`/projects/${p.id}`)} className="w-full flex items-center justify-between py-2 text-left hover:bg-[var(--surface-2)] px-1">
+                      <span className="text-sm truncate">{p.name}</span>
+                      <span className="text-[11px] text-[var(--ink-2)] shrink-0">{formatDate(p.end_date)} · {statusLabel(p.stage)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>}
+
+        {showSales && <div className="card-flat" data-testid="pipeline-funnel">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <div className="overline mb-1">SALES / PIPELINE</div>
+              <div className="text-sm text-[var(--ink-2)]">{sales?.new_this_week ?? 0} new this week · {sales?.followups_due ?? 0} follow-ups due</div>
+            </div>
+            <div className="flex items-center gap-2 overline"><ChartBar size={14} className="text-[var(--accent-strong)]" />{totalLeads} TOTAL · {wonRate}% WIN</div>
+          </div>
+          <div className="space-y-2.5">
+            {totalLeads > 0 && (sales?.pipeline || []).map((s) => (
+              <div key={s.stage} className="flex items-center gap-3">
+                <span className="w-24 text-xs font-mono uppercase tracking-wider text-[var(--ink-2)]">{s.stage}</span>
+                <div className="flex-1 h-7 bg-[var(--hover)] relative overflow-hidden rounded-md">
+                  {s.count > 0 && <div className="h-full flex items-center px-3"
+                    style={{ width: `${(s.count / maxFunnel) * 100}%`, background: s.stage === "Won" ? "#1D633E" : s.stage === "Lost" ? "#B22B22" : "#8B7F6A" }}>
+                    <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">{s.count}</span>
+                  </div>}
+                </div>
+              </div>
+            ))}
+            {totalLeads === 0 && <p className="text-sm text-[var(--ink-2)] py-4 text-center">No leads yet. Add your first enquiry with "New lead".</p>}
+          </div>
+          {(sales?.followup_list || []).length > 0 && <div className="mt-5">
+            <div className="overline mb-2">FOLLOW-UPS DUE</div>
+            <ul className="divide-y divide-[var(--line-soft)]">
+              {sales.followup_list.map((f) => (
+                <li key={f.id}>
+                  <button type="button" onClick={() => navigate("/crm")} className="w-full flex items-center justify-between py-2 text-left hover:bg-[var(--surface-2)] px-1">
+                    <span className="text-sm truncate">{f.name || "Lead"}</span>
+                    <span className="text-[11px] text-[var(--danger)] shrink-0">due {formatDate(f.due)} · {statusLabel(f.stage)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>}
+        </div>}
+      </div>}
+
+      {/* ============== TEAM ROW ============== */}
+      {sec.team && <div className="fade-up grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="card-flat" data-testid="utilization">
+          <div className="flex items-center justify-between mb-4">
+            <div className="overline">TEAM / WORKLOAD</div>
+            <div className="overline">{util.length} {util.length === 1 ? "PERSON" : "PEOPLE"}</div>
+          </div>
+          {util.length === 0 ? (
+            <p className="text-sm text-[var(--ink-2)] py-6">No open tasks assigned.</p>
+          ) : (
+            <div className="space-y-4">
+              {util.map((u) => (
+                <div key={u.name}>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-sm font-medium">{u.name}</span>
+                    <span className="font-mono text-sm tabular-nums"><span className="font-semibold">{u.load}</span><span className="text-[var(--ink-3)]"> load</span></span>
+                  </div>
+                  <div className="h-2 bg-[var(--line-soft)] rounded-full overflow-hidden">
+                    <div className="h-2 bg-[var(--ink)] rounded-full" style={{ width: `${(u.load / maxUtil) * 100}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] text-[var(--ink-3)] mt-4">Load counts open tasks, weighted by priority (urgent 3, high 2, medium and low 1).</p>
+        </div>
+        {showSales && (sales?.sources || []).length > 0 && <div className="card-flat" data-testid="sources">
+          <div className="overline mb-4">LEADS / BY SOURCE</div>
+          <div className="grid grid-cols-2 gap-3">
+            {sales.sources.map((s) => (
+              <div key={s.source} className="border border-[var(--line)] rounded-lg p-4">
+                <div className="overline">{statusLabel(s.source)}</div>
+                <div className="font-display font-bold text-3xl tracking-tighter mt-1">{s.count}</div>
+              </div>
+            ))}
+          </div>
+        </div>}
+      </div>}
+
+      </>}
     </div>
   );
 }
 
-/* ============== KPI Card with sparkline ============== */
-function Kpi({ label, value, sub: rawSub, Icon, accent, trend, sparkData, testid, onClick }) {
-  const sub = rawSub && String(rawSub) !== String(value) ? rawSub : null;
-  const max = sparkData ? Math.max(...sparkData, 1) : 0;
+function PeopleList({ title, tone, rows, empty, showType, testid, onOpen }) {
   return (
-    <div
-      onClick={onClick}
-      role={onClick ? "button" : undefined}
-      className={`border-r border-b border-[var(--line)] p-6 bg-white hover:bg-[var(--surface-2)] transition relative group ${onClick ? "cursor-pointer" : ""}`}
-      data-testid={testid}
-    >
-      {/* hover left bar */}
-      <div className="absolute left-0 top-0 bottom-0 w-[3px] opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: accent || "#0A0A0A" }} />
+    <div className="border border-[var(--line)] rounded-md p-3" data-testid={testid}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-semibold" style={{ color: tone }}>{title}</span>
+        <span className="font-display font-bold text-lg tabular-nums">{rows.length}</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-xs text-[var(--ink-3)]">{empty}</p>
+      ) : (
+        <ul className="space-y-1.5 max-h-48 overflow-y-auto">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <button type="button" onClick={onOpen} className="w-full text-left text-sm hover:underline truncate">
+                {r.name}
+                <span className="text-[11px] text-[var(--ink-3)]">{showType && r.leave_type ? ` · ${r.leave_type}` : r.designation ? ` · ${r.designation}` : ""}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
+/* ============== KPI Card ============== */
+function Kpi({ label, value, sub, Icon, accent, trend, testid, onClick }) {
+  return (
+    <div onClick={onClick} role={onClick ? "button" : undefined} data-testid={testid}
+      className={`border-r border-b border-[var(--line)] p-6 bg-white hover:bg-[var(--surface-2)] transition relative group ${onClick ? "cursor-pointer" : ""}`}>
+      <div className="absolute left-0 top-0 bottom-0 w-[3px] opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: accent || "#0A0A0A" }} />
       <div className="flex items-start justify-between mb-8">
         <div className="overline">{label}</div>
         <Icon size={18} style={{ color: accent || "#5C5C5C" }} weight="duotone" />
       </div>
-
-      <div
-        className="font-display font-bold tracking-tighter text-4xl lg:text-5xl"
-        style={{ color: accent || "#0A0A0A" }}
-      >
-        {value}
-      </div>
-
+      <div className="font-display font-bold tracking-tighter text-4xl lg:text-5xl" style={{ color: accent || "#0A0A0A" }}>{value}</div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <div className="text-xs text-[var(--ink-2)] truncate flex-1">{sub}</div>
-        {trend && (
-          <div className="font-mono text-[10px] font-semibold tracking-widest" style={{ color: accent || "#5C5C5C" }}>
-            {trend}
-          </div>
-        )}
+        {trend && <div className="font-mono text-[10px] font-semibold tracking-widest" style={{ color: accent || "#5C5C5C" }}>{trend}</div>}
       </div>
-
-      {/* Mini sparkline */}
-      {sparkData && (
-        <div className="mt-4 flex items-end gap-[3px] h-8">
-          {sparkData.map((v, i) => (
-            <div
-              key={i}
-              className="flex-1 transition-all"
-              style={{
-                height: `${(v / max) * 100}%`,
-                background: i === sparkData.length - 1 ? (accent || "#0A0A0A") : "#E5E5E5",
-                minHeight: 2,
-              }}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -361,7 +404,6 @@ function DashboardSkeleton() {
         </div>
         <div className="card-flat space-y-3">
           <div className="skeleton h-4 w-32"></div>
-          <div className="skeleton h-20 w-full"></div>
           <div className="skeleton h-20 w-full"></div>
         </div>
       </div>
