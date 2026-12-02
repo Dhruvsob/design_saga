@@ -610,8 +610,10 @@ async def create_session(request: Request, response: Response):
     # Store session
     expires_at = now_utc() + timedelta(days=7)
     from core.helpers import session_digest
-    pin_configured = bool(await db.user_app_locks.find_one(
-        {"user_id": user_id, "enabled": True}, {"_id": 1}))
+    from core.session_lock import app_pin_length
+    pin_lock = await db.user_app_locks.find_one(
+        {"user_id": user_id, "enabled": True}, {"_id": 1, "pin_length": 1})
+    pin_configured = bool(pin_lock)
     session_doc = {
         "user_id": user_id,
         "session_token": session_digest(session_token),
@@ -646,6 +648,7 @@ async def create_session(request: Request, response: Response):
     packed["app_pin_enabled"] = pin_configured
     packed["app_pin_setup_required"] = not pin_configured
     packed["app_pin_locked"] = pin_configured
+    packed["app_pin_length"] = app_pin_length(pin_lock)
     return login_response(packed, session_token)
 
 
@@ -657,7 +660,7 @@ async def auth_me(user=None, request: Request = None,
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     from core.deps import ensure_user_access
-    from core.session_lock import session_pin_locked
+    from core.session_lock import app_pin_length, session_pin_locked
     await ensure_user_access(user)
     packed = _user_with_perms(user)
     session = getattr(request.state, "auth_session", {})
@@ -665,6 +668,11 @@ async def auth_me(user=None, request: Request = None,
     packed["app_pin_enabled"] = bool(session.get("pin_required")) and not setup_required
     packed["app_pin_setup_required"] = setup_required
     packed["app_pin_locked"] = not setup_required and session_pin_locked(session)
+    packed["app_pin_length"] = None
+    if packed["app_pin_enabled"]:
+        lock = await db.user_app_locks.find_one(
+            {"user_id": user["user_id"], "enabled": True}, {"_id": 0, "pin_length": 1})
+        packed["app_pin_length"] = app_pin_length(lock)
     return packed
 
 

@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 
 const cleanPin = (value) => value.replace(/\D/g, "").slice(0, 6);
 const validPin = (value) => value.length === 4 || value.length === 6;
+const knownPinLength = (user) => (user?.app_pin_length === 4 || user?.app_pin_length === 6 ? user.app_pin_length : null);
 
 export function MandatoryPinSetupOverlay() {
   const { user, setupPin, logout } = useAuth();
@@ -67,6 +68,7 @@ export function PinLockOverlay() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
+  const pinLength = knownPinLength(user);
 
   useEffect(() => {
     if (pinLocked) {
@@ -75,10 +77,6 @@ export function PinLockOverlay() {
       window.setTimeout(() => inputRef.current?.focus(), 0);
     }
   }, [pinLocked]);
-
-  const accountCanUseErp = user?.approval_status !== "pending" &&
-    user?.approval_status !== "rejected" && user?.is_active !== false;
-  if (!user || !accountCanUseErp || !user.app_pin_enabled || !pinLocked) return null;
 
   const submit = async (event) => {
     event?.preventDefault();
@@ -93,6 +91,16 @@ export function PinLockOverlay() {
       window.setTimeout(() => inputRef.current?.focus(), 0);
     } finally { setBusy(false); }
   };
+
+  // Like a phone: the last digit of a PIN with a known length unlocks without Enter.
+  // A PIN whose length is not known yet keeps the Unlock button.
+  useEffect(() => {
+    if (pinLocked && pinLength && pin.length === pinLength && !busy) submit();
+  }, [pin, pinLength, pinLocked]);
+
+  const accountCanUseErp = user?.approval_status !== "pending" &&
+    user?.approval_status !== "rejected" && user?.is_active !== false;
+  if (!user || !accountCanUseErp || !user.app_pin_enabled || !pinLocked) return null;
 
   const addDigit = (digit) => {
     if (busy) return;

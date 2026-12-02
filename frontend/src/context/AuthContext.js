@@ -205,6 +205,7 @@ export function AuthProvider({ children }) {
     });
     setUser((current) => current ? {
       ...current, app_pin_enabled: true, app_pin_setup_required: false, app_pin_locked: false,
+      app_pin_length: data?.app_pin_length ?? pin.length,
     } : current);
     setPinLocked(false);
     broadcastPinState(false);
@@ -213,7 +214,10 @@ export function AuthProvider({ children }) {
 
   const unlockPin = async (pin) => {
     const { data } = await api.post("/auth/pin/unlock", { pin });
-    setUser((current) => current ? { ...current, app_pin_locked: false } : current);
+    setUser((current) => current ? {
+      ...current, app_pin_locked: false,
+      app_pin_length: data?.app_pin_length ?? current.app_pin_length,
+    } : current);
     setPinLocked(false);
     broadcastPinState(false);
     await fetchOrg();

@@ -7,8 +7,10 @@ import pytest
 from fastapi import HTTPException
 
 import routes.auth as auth
+from core.helpers import now_utc
 from core.session_lock import (
     PIN_TIMEOUT_SECONDS,
+    app_pin_length,
     enforce_session_pin,
     session_is_recent,
     session_pin_locked,
@@ -179,3 +181,106 @@ def test_admin_password_reset_revokes_sessions_lockout_and_app_pin(monkeypatch):
     assert sessions.queries == [{"user_id": "user_a"}]
     assert attempts.queries == [{"identifier": {"$in": ["person@example.com", "ds0007"]}}]
     assert locks.queries == [{"user_id": "user_a"}]
+
+
+def test_stored_pin_length_is_reported_only_for_four_or_six_digits():
+    assert app_pin_length({"pin_length": 4}) == 4
+    assert app_pin_length({"pin_length": 6}) == 6
+    assert app_pin_length({"pin_length": 5}) is None
+    assert app_pin_length({"pin_length": "6"}) is None
+    assert app_pin_length({}) is None
+    assert app_pin_length(None) is None
+
+
+def test_correct_pin_teaches_length_to_a_pin_saved_before_it_was_recorded(monkeypatch):
+    class Locks:
+        def __init__(self):
+            self.doc = {"user_id": "user_a", "enabled": True,
+                        "pin_hash": auth.hash_password("654321"), "failed_attempts": 2}
+
+        async def find_one(self, query, _projection=None):
+            return dict(self.doc) if query.get("user_id") == "user_a" else None
+
+        async def update_one(self, _query, update):
+            self.doc.update(update.get("$set", {}))
+            for key in update.get("$unset", {}):
+                self.doc.pop(key, None)
+
+    locks = Locks()
+    monkeypatch.setattr(auth, "db", SimpleNamespace(user_app_locks=locks))
+    asyncio.run(auth._verify_app_pin({"user_id": "user_a"}, "654321"))
+    assert locks.doc["pin_length"] == 6
+    assert locks.doc["failed_attempts"] == 0
+
+
+def test_setup_stores_and_reports_the_length_of_the_new_pin(monkeypatch):
+    saved = {}
+
+    class Locks:
+        async def find_one(self, _query, _projection=None):
+            return None
+
+        async def update_one(self, _query, update, upsert=False):
+            saved.update(update["$set"])
+
+    class Sessions:
+        async def update_many(self, *_args, **_kwargs):
+            return None
+
+        async def update_one(self, *_args, **_kwargs):
+            return None
+
+    async def current_user(*_args, **_kwargs):
+        return {"user_id": "user_a", "org_id": "org_a"}
+
+    async def no_op(*_args, **_kwargs):
+        return None
+
+    request = SimpleNamespace(state=SimpleNamespace(auth_session={
+        "session_token": "session_a", "created_at": now_utc(),
+    }))
+    monkeypatch.setattr(auth, "db", SimpleNamespace(user_app_locks=Locks(), user_sessions=Sessions()))
+    monkeypatch.setattr(auth, "get_current_user", current_user)
+    monkeypatch.setattr(auth, "ensure_user_access", no_op)
+    monkeypatch.setattr(auth, "audit", no_op)
+
+    result = asyncio.run(auth.setup_app_pin(auth.AppPinSetupIn(pin="482615"), request))
+
+    assert saved["pin_length"] == 6
+    assert result["app_pin_length"] == 6
+
+
+def test_unlock_response_carries_the_verified_pin_length(monkeypatch):
+    class Locks:
+        def __init__(self):
+            self.doc = {"user_id": "user_a", "enabled": True,
+                        "pin_hash": auth.hash_password("654321"), "pin_length": 6,
+                        "failed_attempts": 0}
+
+        async def find_one(self, _query, _projection=None):
+            return dict(self.doc)
+
+        async def update_one(self, _query, update):
+            self.doc.update(update.get("$set", {}))
+            for key in update.get("$unset", {}):
+                self.doc.pop(key, None)
+
+    class Sessions:
+        async def update_one(self, *_args, **_kwargs):
+            return None
+
+    async def current_user(*_args, **_kwargs):
+        return {"user_id": "user_a", "org_id": "org_a"}
+
+    async def no_op(*_args, **_kwargs):
+        return None
+
+    request = SimpleNamespace(state=SimpleNamespace(auth_session={"session_token": "session_a"}))
+    monkeypatch.setattr(auth, "db", SimpleNamespace(user_app_locks=Locks(), user_sessions=Sessions()))
+    monkeypatch.setattr(auth, "get_current_user", current_user)
+    monkeypatch.setattr(auth, "ensure_user_access", no_op)
+    monkeypatch.setattr(auth, "audit", no_op)
+
+    result = asyncio.run(auth.unlock_app_pin(auth.AppPinIn(pin="654321"), request))
+
+    assert result["app_pin_length"] == 6

@@ -40,6 +40,7 @@ from core.audit import audit
 from core.session_response import login_response
 from core.deps import ensure_user_access, require_user, get_current_user
 from core.rbac import has_permission, ROLES, normalize_role, expand_permissions
+from core.session_lock import APP_PIN_LENGTHS, app_pin_length
 from models.user import (
     RegisterIn, LoginPasswordIn, ChangePasswordIn,
     ResetPasswordIn, ApprovalDecisionIn, validate_password_strength,
@@ -285,9 +286,12 @@ async def _verify_app_pin(user: dict, pin: str) -> dict:
     # bcrypt is CPU-bound (~0.3-1 s); on the event loop it would stall every
     # other request of the single worker while one person unlocks.
     if await asyncio.to_thread(verify_password, str(pin or ""), doc.get("pin_hash") or ""):
+        # A PIN saved before its length was recorded learns it from this correct entry.
+        length = len(str(pin or ""))
+        learned = {"pin_length": length} if app_pin_length(doc) is None and length in APP_PIN_LENGTHS else {}
         await db.user_app_locks.update_one(
             {"user_id": user["user_id"]},
-            {"$set": {"failed_attempts": 0, "last_unlocked_at": now_utc()},
+            {"$set": {"failed_attempts": 0, "last_unlocked_at": now_utc(), **learned},
              "$unset": {"locked_until": ""}},
         )
         return doc
@@ -435,11 +439,13 @@ async def login_password(payload: LoginPasswordIn, response: Response, request: 
     except Exception:
         pass
     packed = _pack_user(fresh)
-    pin_configured = bool(await db.user_app_locks.find_one(
-        {"user_id": user["user_id"], "enabled": True}, {"_id": 1}))
+    pin_lock = await db.user_app_locks.find_one(
+        {"user_id": user["user_id"], "enabled": True}, {"_id": 1, "pin_length": 1})
+    pin_configured = bool(pin_lock)
     packed["app_pin_enabled"] = pin_configured
     packed["app_pin_setup_required"] = not pin_configured
     packed["app_pin_locked"] = pin_configured
+    packed["app_pin_length"] = app_pin_length(pin_lock)
     return login_response(packed, token)
 
 
@@ -495,6 +501,7 @@ async def setup_app_pin(payload: AppPinSetupIn, request: Request,
             "org_id": user.get("org_id"),
             "enabled": True,
             "pin_hash": pin_hash,
+            "pin_length": len(pin),
             "failed_attempts": 0,
             "updated_at": now,
             "updated_by": user["user_id"],
@@ -517,7 +524,7 @@ async def setup_app_pin(payload: AppPinSetupIn, request: Request,
     await audit(user, "auth.app_pin.setup", target=user["user_id"], target_type="user",
                 meta={"changed": bool(existing), "timeout_seconds": PIN_TIMEOUT_SECONDS})
     return {"ok": True, "enabled": True, "locked": False,
-            "timeout_seconds": PIN_TIMEOUT_SECONDS}
+            "timeout_seconds": PIN_TIMEOUT_SECONDS, "app_pin_length": len(pin)}
 
 
 @router.post("/auth/pin/unlock")
@@ -529,7 +536,8 @@ async def unlock_app_pin(payload: AppPinIn, request: Request,
         raise HTTPException(status_code=401, detail="Not authenticated")
     await ensure_user_access(user)
     session = _current_auth_session(request)
-    await _verify_app_pin(user, _validate_app_pin(payload.pin))
+    pin = _validate_app_pin(payload.pin)
+    await _verify_app_pin(user, pin)
     from core.session_lock import PIN_TIMEOUT_SECONDS
     unlocked_until = now_utc() + timedelta(seconds=PIN_TIMEOUT_SECONDS)
     await db.user_sessions.update_one(
@@ -537,7 +545,8 @@ async def unlock_app_pin(payload: AppPinIn, request: Request,
         {"$set": {"pin_required": True, "pin_unlocked_until": unlocked_until}},
     )
     await audit(user, "auth.app_pin.unlock", target=user["user_id"], target_type="user")
-    return {"ok": True, "locked": False, "timeout_seconds": PIN_TIMEOUT_SECONDS}
+    return {"ok": True, "locked": False, "timeout_seconds": PIN_TIMEOUT_SECONDS,
+            "app_pin_length": len(pin)}
 
 
 @router.post("/auth/pin/touch")

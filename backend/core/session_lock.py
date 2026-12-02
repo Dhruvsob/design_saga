@@ -7,6 +7,15 @@ from .helpers import now_utc
 
 
 PIN_TIMEOUT_SECONDS = 5 * 60
+# Digit counts an App PIN may have. Storing the count lets the lock screen unlock
+# on the last digit, like a phone. PINs saved before it was recorded report None
+# and keep the Unlock button until their next correct entry teaches the length.
+APP_PIN_LENGTHS = (4, 6)
+
+
+def app_pin_length(lock: dict | None) -> int | None:
+    value = (lock or {}).get("pin_length")
+    return value if value in APP_PIN_LENGTHS else None
 
 
 def _as_utc(value):
