@@ -40,6 +40,12 @@ export const PROJECT_TAB_GROUPS = [
 ];
 const SUBTAB_LABEL = { Approvals: "Client approvals", Milestones: "Fee milestones", Vendors: "Vendors & purchases", Activity: "Activity log" };
 const inr = (n) => formatINR(n);
+const projectLoadMessage = (ex) => {
+  const status = ex?.response?.status;
+  if (status === 404) return "This project could not be found. It may have been archived or moved.";
+  if (status === 403) return "You do not have access to this project.";
+  return "The project could not be loaded. Check your connection, then try again.";
+};
 
 export default function ProjectDetail() {
   const { id } = useParams();
@@ -53,6 +59,7 @@ export default function ProjectDetail() {
   const [p, setP] = useState(null);
   const [tab, setTab] = useState(() => (TABS.includes(searchParams.get("tab")) ? searchParams.get("tab") : "Overview"));
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [fileForm, setFileForm] = useState({ name: "", url: "", stage: "", doc_type: "", client_visible: false, file: null });
   const [showFileForm, setShowFileForm] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -64,11 +71,27 @@ export default function ProjectDetail() {
   const [showMsForm, setShowMsForm] = useState(false);
   const [err, setErr] = useState("");
 
+  // A network error or a 5xx (a proxy timeout, a restart during a deploy) gets one
+  // automatic retry. Anything else, or a second failure, is shown with Try again.
+  // Before this, one failed request left the page on LOADING… with no way out
+  // except a reload.
+  const fetchProject = async () => {
+    try {
+      return (await api.get(`/projects/${id}`)).data;
+    } catch (ex) {
+      const status = ex?.response?.status;
+      if (status && status < 500) throw ex;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return (await api.get(`/projects/${id}`)).data;
+    }
+  };
   const load = async () => {
     setLoading(true);
+    setLoadError("");
     try {
-      const { data } = await api.get(`/projects/${id}`);
-      setP(data);
+      setP(await fetchProject());
+    } catch (ex) {
+      setLoadError(projectLoadMessage(ex));
     } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -242,7 +265,21 @@ export default function ProjectDetail() {
     load();
   };
 
-  if (loading || !p) return <div className="overline">LOADING…</div>;
+  if (loading || !p) {
+    if (!loading && loadError) {
+      return (
+        <div className="max-w-lg mx-auto text-center py-16 px-4" role="alert" data-testid="project-load-error">
+          <div className="overline mb-3">COULD NOT OPEN PROJECT</div>
+          <p className="text-[var(--ink-2)] mb-6">{loadError}</p>
+          <div className="flex flex-wrap gap-3 justify-center">
+            <button type="button" className="btn-primary" onClick={load} data-testid="project-load-retry">Try again</button>
+            <Link to="/projects" className="btn-ghost">Back to projects</Link>
+          </div>
+        </div>
+      );
+    }
+    return <div className="overline">LOADING…</div>;
+  }
 
   const currentIdx = STAGES.indexOf(p.stage || STAGES[0]);
   const fin = p.financials || {};
@@ -286,6 +323,13 @@ export default function ProjectDetail() {
       <Link to="/projects" className="inline-flex items-center gap-1 text-sm text-[var(--ink-2)] hover:text-[var(--ink)]">
         <ArrowLeft size={14} /> Back to projects
       </Link>
+
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 border border-[var(--line)] bg-white px-4 py-3 text-sm text-[var(--ink-2)]" data-testid="project-refresh-error">
+          <span>{loadError}</span>
+          <button type="button" className="btn-ghost text-xs" onClick={load}>Try again</button>
+        </div>
+      )}
 
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="min-w-0 max-w-full">
