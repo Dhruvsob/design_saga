@@ -340,7 +340,7 @@ export default function ProjectDetail() {
       </Link>
 
       {loadError && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 border border-[var(--line)] bg-white px-4 py-3 text-sm text-[var(--ink-2)]" data-testid="project-refresh-error">
+        <div role="alert" className="flex flex-wrap items-center gap-3 border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--ink-2)]" data-testid="project-refresh-error">
           <span>{loadError}</span>
           <button type="button" className="btn-ghost text-xs" onClick={load}>Try again</button>
         </div>
