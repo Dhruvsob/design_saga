@@ -136,20 +136,20 @@ export default function Employees() {
         <form ref={formRef} onSubmit={submit} className="card-flat grid grid-cols-1 md:grid-cols-3 gap-3 scale-in" data-testid="new-employee-form">
           <ErrorSummary items={formErrors} formRef={formRef} labels={EMPLOYEE_LABELS} />
           <label className={FIELD}>First name *
-            <input required name="first_name" className="input-flat w-full mt-1" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} data-testid="emp-first-name" />
+            <input placeholder="First name" required name="first_name" className="input-flat w-full mt-1" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} data-testid="emp-first-name" />
           </label>
           <label className={FIELD}>Last name
-            <input name="last_name" className="input-flat w-full mt-1" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+            <input placeholder="Last name" name="last_name" className="input-flat w-full mt-1" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
           </label>
           <label className={FIELD}>Designation
             <datalist id="designation-options">{(meta.designations || []).map((d) => <option key={d} value={d} />)}</datalist>
             <input name="designation" list="designation-options" className="input-flat w-full mt-1" placeholder="Interior designer" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
           </label>
           <label className={FIELD}>Work email
-            <input name="email" className="input-flat w-full mt-1" type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <input name="email" className="input-flat w-full mt-1" type="email" autoComplete="off" placeholder="name@company.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </label>
           <label className={FIELD}>Phone
-            <input name="phone" className="input-flat w-full mt-1" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <input name="phone" className="input-flat w-full mt-1" type="tel" placeholder="+91 98765 43210" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </label>
           <label className={FIELD}>Department
             <select name="department" className="input-flat w-full mt-1" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>

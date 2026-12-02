@@ -132,7 +132,7 @@ function ApprovalCard({ a, viewer, studio, onDecide }) {
           <form onSubmit={submit} className="mt-4 space-y-2" data-testid="portal-decision-form">
             <label className="block text-xs text-[var(--ink-2)]">
               {mode === "approve" ? "Comment for the studio (optional)" : "What should change?"}
-              <textarea className="input-flat w-full mt-1 min-h-[84px]" value={comment} maxLength={1000}
+              <textarea placeholder="Comment" className="input-flat w-full mt-1 min-h-[84px]" value={comment} maxLength={1000}
                 onChange={(e) => setComment(e.target.value)} autoFocus data-testid="portal-decision-comment" />
             </label>
             {mode === "approve" && (

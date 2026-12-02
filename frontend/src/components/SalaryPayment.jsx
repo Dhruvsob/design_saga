@@ -151,7 +151,7 @@ export function PaySalaryBlock({
           <>
             <label className="text-xs">
               <div className="overline mb-1">Year</div>
-              <input type="number" min="2000" max="2100" className="input-flat w-full" value={year} onChange={(e) => setYear(Number(e.target.value))} />
+              <input placeholder="0" type="number" min="2000" max="2100" className="input-flat w-full" value={year} onChange={(e) => setYear(Number(e.target.value))} />
             </label>
             <label className="text-xs">
               <div className="overline mb-1">Month</div>
@@ -164,7 +164,7 @@ export function PaySalaryBlock({
         {["bonus", "incentives", "overtime", "advances_recovered", "other_deductions"].map((k) => (
           <label key={k} className="text-xs">
             <div className="overline mb-1">{k.replace(/_/g, " ")}</div>
-            <input type="number" min="0" className="input-flat w-full text-right font-mono" value={extras[k]} onChange={(e) => setExtras({ ...extras, [k]: Number(e.target.value) || 0 })} data-testid={`extra-${k}`} />
+            <input placeholder="0" type="number" min="0" className="input-flat w-full text-right font-mono" value={extras[k]} onChange={(e) => setExtras({ ...extras, [k]: Number(e.target.value) || 0 })} data-testid={`extra-${k}`} />
             {k === "advances_recovered" && (
               advance.outstanding > 0 ? (
                 <button type="button" className="mt-1 text-[11px] text-[var(--accent-strong)] underline"
@@ -229,7 +229,7 @@ export function PaySalaryBlock({
         </label>
         <label className="text-xs flex-1 min-w-[220px]">
           <div className="overline mb-1">Notes</div>
-          <input className="input-flat w-full" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <input placeholder="Notes" className="input-flat w-full" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
         <button
           onClick={pay}

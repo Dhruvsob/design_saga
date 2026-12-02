@@ -671,7 +671,7 @@ const CreateJEDialog = ({ row, accounts, onClose, onCreated }) => {
           </div>
           <div>
             <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Narration</label>
-            <input className="input-flat w-full" value={narration} onChange={(e) => setNarration(e.target.value)} />
+            <input placeholder="Narration" className="input-flat w-full" value={narration} onChange={(e) => setNarration(e.target.value)} />
           </div>
         </div>
         <div className="p-4 border-t border-[var(--line)] flex justify-end gap-2">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
@@ -34,7 +34,14 @@ function Panel({ title, onClose, children, wide = false, testid }) {
 }
 
 const EMPTY = { name: "", brand: "", model: "", sku: "", category: "", finish: "", dimensions: "", unit: "nos",
-  warranty: "", product_url: "", default_vendor_id: "", preferred: false, tags: "", notes: "", specs: [{ label: "", value: "" }] };
+  warranty: "", product_url: "", default_vendor_id: "", preferred: false, tags: "", notes: "", specs: [{ label: "", value: "" }],
+  price: "", imageUrl: "", saveImage: false };
+const FILLED_LABEL = { name: "name", brand: "brand", model: "model", sku: "SKU", category: "category", finish: "finish",
+  dimensions: "dimensions", warranty: "warranty", notes: "description", price: "price", product_url: "product page" };
+
+function sourceName(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "the product page"; }
+}
 
 function ProductForm({ initial, vendors, facets, onClose, onSaved }) {
   const [form, setForm] = useState(() => (initial ? {
@@ -44,25 +51,88 @@ function ProductForm({ initial, vendors, facets, onClose, onSaved }) {
     default_vendor_id: initial.default_vendor_id || "",
   } : EMPTY));
   const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState("");
+  const [reading, setReading] = useState(false);
+  const [readNote, setReadNote] = useState(null);
+  const formRef = useRef(form);
+  useEffect(() => { formRef.current = form; }, [form]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const setSpec = (i, k, v) => setForm((f) => ({ ...f, specs: f.specs.map((s, n) => (n === i ? { ...s, [k]: v } : s)) }));
+
+  // Fills only the boxes that are still empty, so nothing the user typed while the page was read is overwritten.
+  const applyDraft = (d, url) => {
+    const current = formRef.current;
+    const next = { ...current };
+    const filled = [];
+    const put = (key, value) => {
+      if (value === null || value === undefined || value === "") return;
+      if (String(current[key] ?? "").trim()) return;
+      next[key] = typeof value === "number" ? String(value) : value;
+      filled.push(FILLED_LABEL[key] || key);
+    };
+    put("name", d.name); put("brand", d.brand); put("model", d.model); put("sku", d.sku);
+    put("category", d.category); put("finish", d.finish); put("dimensions", d.dimensions);
+    put("warranty", d.warranty); put("notes", d.description); put("product_url", url);
+    if (!initial) put("price", d.price);
+    if (d.image_url) { next.imageUrl = d.image_url; next.saveImage = true; filled.push("photo"); }
+    const have = new Set(current.specs.map((s) => s.label.trim().toLowerCase()).filter(Boolean));
+    const extra = (d.specs || []).filter((s) => s.label && !have.has(s.label.toLowerCase()));
+    const kept = current.specs.filter((s) => s.label.trim());
+    const specs = [...kept, ...extra];
+    next.specs = specs.length ? specs : [{ label: "", value: "" }];
+    if (extra.length) filled.push(`${extra.length} specification${extra.length === 1 ? "" : "s"}`);
+    setForm(next);
+    setReadNote({ filled, warnings: d.warnings || [], site: d.source_site });
+  };
+
+  const readLink = async () => {
+    const url = link.trim();
+    if (!url) return;
+    setReading(true);
+    setReadNote(null);
+    try {
+      const { data } = await api.post("/products/import-link", { url });
+      applyDraft(data, url);
+    } catch (ex) {
+      toast.error(errText(ex, "Could not read that link. Fill the details in by hand."));
+    } finally {
+      setReading(false);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     if (!form.name.trim()) { toast.error("Give the product a name"); return; }
+    const { price, imageUrl, saveImage, ...rest } = form;
     const body = {
-      ...form,
-      tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
-      specs: form.specs.filter((s) => s.label.trim()),
-      product_url: form.product_url.trim() || null,
-      default_vendor_id: form.default_vendor_id || null,
+      ...rest,
+      tags: rest.tags.split(",").map((t) => t.trim()).filter(Boolean),
+      specs: rest.specs.filter((s) => s.label.trim()),
+      product_url: rest.product_url.trim() || null,
+      default_vendor_id: rest.default_vendor_id || null,
     };
     setBusy(true);
+    let saved;
     try {
       const { data } = initial ? await api.patch(`/products/${initial.id}`, body) : await api.post("/products", body);
-      toast.success(initial ? "Product updated" : "Product added to the library");
-      onSaved(data);
-    } catch (ex) { toast.error(errText(ex, "Could not save the product")); setBusy(false); }
+      saved = data;
+    } catch (ex) { toast.error(errText(ex, "Could not save the product")); setBusy(false); return; }
+
+    // The price and photo read from the page are saved as follow-ups; if one fails, the product is still saved.
+    const missed = [];
+    if (!initial && String(price).trim() !== "" && Number(price) >= 0) {
+      try {
+        await api.post(`/products/${saved.id}/prices`, { price: Number(price), source: "manual",
+          note: `Read from ${sourceName(rest.product_url)}`, gst_pct: null, unit: null, vendor_id: null, valid_from: null });
+      } catch { missed.push("price"); }
+    }
+    if (imageUrl && saveImage) {
+      try { saved = (await api.post(`/products/${saved.id}/image-from-link`, { url: imageUrl })).data; }
+      catch { missed.push("photo"); }
+    }
+    if (missed.length) toast.warning(`Product saved, but the ${missed.join(" and ")} could not be added. Add it from the product page.`);
+    else toast.success(initial ? "Product updated" : "Product added to the library");
+    onSaved(saved);
   };
 
   const field = (k, label, props = {}) => (
@@ -73,6 +143,32 @@ function ProductForm({ initial, vendors, facets, onClose, onSaved }) {
   return (
     <Panel title={initial ? `Edit ${initial.name}` : "Add product"} onClose={onClose} testid="product-form">
       <form onSubmit={submit} className="space-y-4">
+        <div className="border border-[var(--line)] p-3 space-y-2" data-testid="product-link-box">
+          <div className="text-xs text-[var(--ink-2)]">Fill from a product page</div>
+          <div className="flex gap-2">
+            <input type="url" className="input-flat w-full" aria-label="Product page link" data-testid="product-link-input"
+              placeholder="Paste a product link (Amazon, a brand or shop page)" value={link}
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); readLink(); } }} />
+            <button type="button" className="btn-ghost text-xs whitespace-nowrap" disabled={reading || !link.trim()}
+              onClick={readLink} data-testid="product-link-read">
+              <MagnifyingGlass size={13} /> {reading ? "Reading…" : "Read link"}
+            </button>
+          </div>
+          <p className="text-[11px] text-[var(--ink-3)]">Only empty boxes are filled, so check everything before you save. Some shops block automatic reading; then fill the details in by hand.</p>
+          {readNote && (
+            <div className="text-xs text-[var(--ink-2)] space-y-1" role="status" data-testid="product-link-result">
+              <div>{readNote.filled.length ? `Filled from ${readNote.site || "the page"}: ${readNote.filled.join(", ")}.` : "Nothing new to fill: every box already has a value."}</div>
+              {readNote.warnings.map((w) => <div key={w}>• {w}</div>)}
+            </div>
+          )}
+        </div>
+        {form.imageUrl && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!form.saveImage} onChange={(e) => set("saveImage", e.target.checked)} data-testid="product-save-photo" />
+            Save the photo from the page as the product image
+          </label>
+        )}
         {field("name", "Name *", { required: true, placeholder: "BLDC ceiling fan", "data-testid": "product-name" })}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {field("brand", "Brand", { list: "lib-brands", placeholder: "Atomberg" })}
@@ -94,6 +190,13 @@ function ProductForm({ initial, vendors, facets, onClose, onSaved }) {
           </SearchSelect>
         </label>
         {field("product_url", "Product web page (optional)", { type: "url", placeholder: "https://" })}
+        {!initial && (
+          <label className="block text-xs text-[var(--ink-2)]">Price (₹), saved as the first price
+            <input className="input-flat w-full mt-1" type="number" min="0" step="0.01" placeholder="e.g. 1299"
+              value={form.price ?? ""} onChange={(e) => set("price", e.target.value)} data-testid="product-price" />
+            <span className="block text-[11px] text-[var(--ink-3)] mt-1">Enter it before GST. Shop prices usually include GST, so check.</span>
+          </label>
+        )}
         {field("tags", "Tags (comma separated)", { placeholder: "BLDC, remote, living room" })}
         <fieldset>
           <legend className="overline mb-2">Specifications</legend>
@@ -107,7 +210,7 @@ function ProductForm({ initial, vendors, facets, onClose, onSaved }) {
           <button type="button" className="btn-ghost text-xs" onClick={() => set("specs", [...form.specs, { label: "", value: "" }])}><Plus size={12} /> Add spec</button>
         </fieldset>
         <label className="block text-xs text-[var(--ink-2)]">Notes
-          <textarea className="input-flat w-full mt-1" rows={3} maxLength={2000} value={form.notes || ""} onChange={(e) => set("notes", e.target.value)} />
+          <textarea placeholder="Notes" className="input-flat w-full mt-1" rows={3} maxLength={2000} value={form.notes || ""} onChange={(e) => set("notes", e.target.value)} />
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={!!form.preferred} onChange={(e) => set("preferred", e.target.checked)} /> Preferred product (shown first)

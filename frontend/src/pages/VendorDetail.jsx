@@ -659,10 +659,10 @@ function Bills({ v, accounts, purchaseOrders, initialPoId, canBill, canEdit, can
               <input type="date" className="input-flat w-full mt-1" value={f.due_date}
                 onChange={(e) => setF({ ...f, due_date: e.target.value })} /></label>
             <label className="text-xs text-[var(--ink-2)]">GST %
-              <input type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tax_rate}
+              <input placeholder="0.00" type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tax_rate}
                 onChange={(e) => setF({ ...f, tax_rate: parseFloat(e.target.value) || 0 })} /></label>
             <label className="text-xs text-[var(--ink-2)]">TDS % (deducted)
-              <input type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tds_rate}
+              <input placeholder="0.00" type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tds_rate}
                 onChange={(e) => setF({ ...f, tds_rate: parseFloat(e.target.value) || 0 })} /></label>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -732,7 +732,7 @@ function Bills({ v, accounts, purchaseOrders, initialPoId, canBill, canEdit, can
           <div className="text-xs text-[var(--ink-2)]">For amount, GST, TDS, account or line-item mistakes, cancel the posted bill and record the corrected bill. This preserves double-entry history.</div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <label className="text-xs">Due date<input type="date" className="input-flat mt-1 w-full" value={editing.due_date || ""} onChange={(e) => setEditing({ ...editing, due_date: e.target.value })} /></label>
-            <label className="text-xs">Notes<input className="input-flat mt-1 w-full" value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} /></label>
+            <label className="text-xs">Notes<input placeholder="Notes" className="input-flat mt-1 w-full" value={editing.notes || ""} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} /></label>
           </div>
           <div className="flex gap-2"><button disabled={busy} className="btn-primary">Save details</button><button type="button" className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button></div>
         </form>
@@ -1325,13 +1325,13 @@ function Commissions({ ledger, accounts, projects, canReceive, canPlan, canEdit,
             <button type="button" className="btn-ghost" onClick={() => setPlanOpen(false)}>×</button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <label className="text-xs">Expected amount<input required min="0.01" step="0.01" type="number" className="input-flat mt-1 w-full" value={plan.amount} onChange={(e) => setPlan({ ...plan, amount: e.target.value })} /></label>
+            <label className="text-xs">Expected amount<input placeholder="0.00" required min="0.01" step="0.01" type="number" className="input-flat mt-1 w-full" value={plan.amount} onChange={(e) => setPlan({ ...plan, amount: e.target.value })} /></label>
             <label className="text-xs">Due date<input type="date" className="input-flat mt-1 w-full" value={plan.due_date} onChange={(e) => setPlan({ ...plan, due_date: e.target.value })} /></label>
             <label className="text-xs">Project<SearchSelect className="input-flat mt-1 w-full" value={plan.project_id} onChange={(e) => setPlan({ ...plan, project_id: e.target.value })}><option value="">No project</option>{(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</SearchSelect></label>
             <label className="text-xs">Accounting basis<select className="input-flat mt-1 w-full" value={plan.recognition} onChange={(e) => setPlan({ ...plan, recognition: e.target.value })}><option value="planned">Expected only - not earned</option><option value="earned">Already earned - awaiting receipt</option></select></label>
             <label className="text-xs">Reminder date<input type="date" className="input-flat mt-1 w-full" value={plan.reminder_date} onChange={(e) => setPlan({ ...plan, reminder_date: e.target.value })} /></label>
-            <label className="text-xs md:col-span-2">Reference<input className="input-flat mt-1 w-full" value={plan.reference} onChange={(e) => setPlan({ ...plan, reference: e.target.value })} /></label>
-            <label className="text-xs md:col-span-4">Notes<textarea className="input-flat mt-1 w-full" value={plan.notes} onChange={(e) => setPlan({ ...plan, notes: e.target.value })} /></label>
+            <label className="text-xs md:col-span-2">Reference<input placeholder="Reference" className="input-flat mt-1 w-full" value={plan.reference} onChange={(e) => setPlan({ ...plan, reference: e.target.value })} /></label>
+            <label className="text-xs md:col-span-4">Notes<textarea placeholder="Notes" className="input-flat mt-1 w-full" value={plan.notes} onChange={(e) => setPlan({ ...plan, notes: e.target.value })} /></label>
           </div>
           <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : editingPlan ? "Save changes" : "Add expected vendor incentive"}</button>
         </form>

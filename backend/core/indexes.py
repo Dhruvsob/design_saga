@@ -194,6 +194,11 @@ _INDEXES = [
     # Site snags
     ("snags",              [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
     ("snags",              [("org_id", 1), ("assignee_user_id", 1), ("status", 1)], {}),
+    # Project RFIs
+    ("rfis",               [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
+    ("rfis",               [("org_id", 1), ("assignee_user_id", 1), ("status", 1)], {}),
+    # Meeting minutes
+    ("meetings",           [("org_id", 1), ("project_id", 1), ("meeting_date", -1)], {}),
 ]
 
 

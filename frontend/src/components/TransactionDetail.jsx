@@ -215,18 +215,18 @@ export const TransactionDetail = ({ entry, onClose, onChanged }) => {
             </div>
             <div>
               <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Description</label>
-              <input className="input-flat w-full" value={form.narration}
+              <input placeholder="Narration" className="input-flat w-full" value={form.narration}
                 disabled={sourceMetadataEdit}
                 onChange={(e) => setForm({ ...form, narration: e.target.value })} data-testid="txn-edit-narration" />
             </div>
             <div>
               <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Reference</label>
-              <input className="input-flat w-full" value={form.reference}
+              <input placeholder="Reference" className="input-flat w-full" value={form.reference}
                 onChange={(e) => setForm({ ...form, reference: e.target.value })} data-testid="txn-edit-reference" />
             </div>
             <div>
               <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Amount</label>
-              <input type="number" min="0" step="0.01" className="input-flat w-full" value={form.amount}
+              <input placeholder="0.00" type="number" min="0" step="0.01" className="input-flat w-full" value={form.amount}
                 disabled={!canEditAmount}
                 onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid="txn-edit-amount" />
               {!canCorrect && (

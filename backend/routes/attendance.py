@@ -494,6 +494,16 @@ def _can_manage_attendance(user: dict) -> bool:
     return has_any_permission(user, "employees.update", "attendance.update", "attendance.approve")
 
 
+async def _close_asks(user: dict, **item_ids) -> None:
+    """Close the approver asks for an item that was just decided. The decision
+    already stands, so a failure here is left for the daily reconcile."""
+    try:
+        from core.notifications import close_approval_notices
+        await close_approval_notices(user_org_id(user), **item_ids)
+    except Exception:  # noqa: BLE001 - never fail a saved decision over a bell row
+        pass
+
+
 # Leave privacy (EMP-PRIV): general staff only see and apply for general leave
 # types. Sensitive categories (maternity/paternity) and the company's
 # entitlement table are HR data; HR records those leaves for the employee, so
@@ -917,6 +927,11 @@ async def check_out(payload: CheckOutIn, request: Request,
     await audit(user, "attendance.check_out", target=existing["id"], target_type="attendance",
                 meta={"employee_id": emp_id, "working_minutes": working_minutes,
                       "status": status})
+    try:
+        from core.notifications import close_user_notice
+        await close_user_notice(user_org_id(user), user["user_id"], f"checkout-reminder:{today}")
+    except Exception:  # noqa: BLE001 - the punch is saved; the reminder is cosmetic
+        pass
     return await sdb.attendance.find_one({"id": existing["id"]}, {"_id": 0})
 
 
@@ -1136,6 +1151,7 @@ async def create_leave(payload: LeaveRequestIn, request: Request,
             priority="normal",
             org_id=user_org_id(user),
             meta={"leave_id": doc["id"], "employee_id": emp_id, "days": doc["days"]},
+            dedup_key=f"leave_req_{doc['id']}",
         )
     except Exception:
         pass
@@ -1225,6 +1241,7 @@ async def act_on_leave(leave_id: str, payload: LeaveActionIn, request: Request,
                 target_type="leave", meta={"employee_id": lv.get("employee_id"),
                                            "from_date": lv.get("from_date"),
                                            "to_date": lv.get("to_date")})
+    await _close_asks(user, leave_id=leave_id)
 
     # Notify the requester of the decision
     try:
@@ -1312,6 +1329,84 @@ async def pending_approvals(request: Request,
     return rows
 
 
+INBOX_LIMIT = 200
+
+
+@router.get("/attendance/approval-inbox")
+async def approval_inbox(request: Request,
+                         session_token: Optional[str] = Cookie(default=None),
+                         authorization: Optional[str] = Header(default=None)):
+    """Everything waiting for this approver: leave, late arrival, correction and
+    site check-in. Read live from the source records, so a decided item leaves
+    the list at once. Users who cannot decide get an empty list, not an error,
+    because the bell asks on every poll. Each item is decided through the
+    existing endpoint for its kind (see the Attendance page)."""
+    user = await require_user(request, session_token, authorization)
+    if not _can_manage_attendance(user):
+        return {"can_decide": False, "items": [],
+                "counts": {"leave": 0, "late": 0, "correction": 0, "attendance": 0, "total": 0}}
+
+    leave_q = {"status": "pending"}
+    late_q = {"late_approval_status": "pending"}
+    corr_q = {"status": "pending"}
+    site_q = {"approval_status": "pending"}
+    leaves = await sdb.leaves.find(leave_q, {"_id": 0}).sort("created_at", 1).to_list(INBOX_LIMIT)
+    lates = await sdb.attendance.find(late_q, {"_id": 0}).sort("date", 1).to_list(INBOX_LIMIT)
+    corrections = await sdb.attendance_corrections.find(
+        corr_q, {"_id": 0}).sort("created_at", 1).to_list(INBOX_LIMIT)
+    site = await sdb.attendance.find(site_q, {"_id": 0}).sort("check_in", 1).to_list(INBOX_LIMIT)
+    counts = {
+        "leave": await sdb.leaves.count_documents(leave_q),
+        "late": await sdb.attendance.count_documents(late_q),
+        "correction": await sdb.attendance_corrections.count_documents(corr_q),
+        "attendance": await sdb.attendance.count_documents(site_q),
+    }
+    counts["total"] = sum(counts.values())
+
+    people = {r.get("employee_id") for r in leaves + lates + corrections + site}
+    names = await _employee_name_map([p for p in people if p])
+
+    def who(row: dict) -> str:
+        return names.get(row.get("employee_id")) or row.get("employee_name") or row.get("employee_id") or "Employee"
+
+    items = []
+    for lv in leaves:
+        items.append({
+            "kind": "leave", "id": lv["id"], "employee_name": who(lv),
+            "title": f"{lv.get('leave_type') or 'Leave'} leave",
+            "detail": f"{lv.get('from_date')} → {lv.get('to_date')} · {lv.get('days') or 1} day(s)",
+            "reason": lv.get("reason") or "", "requested_at": lv.get("created_at") or "",
+        })
+    for r in lates:
+        minutes = r.get("late_minutes")
+        items.append({
+            "kind": "late", "id": r["id"], "employee_name": who(r),
+            "title": "Late arrival",
+            "detail": f"{r.get('date')}" + (f" · {minutes} min late" if minutes else ""),
+            "reason": r.get("late_reason") or "", "requested_at": r.get("check_in") or r.get("date") or "",
+        })
+    for c in corrections:
+        times = " · ".join(t for t in (
+            f"in {c['requested_check_in']}" if c.get("requested_check_in") else "",
+            f"out {c['requested_check_out']}" if c.get("requested_check_out") else "") if t)
+        items.append({
+            "kind": "correction", "id": c["id"], "employee_name": who(c),
+            "title": "Attendance correction",
+            "detail": f"{c.get('date')}" + (f" · {times}" if times else ""),
+            "reason": c.get("reason") or "", "requested_at": c.get("created_at") or "",
+        })
+    for r in site:
+        place = r.get("site_location") or r.get("geo_location_matched") or ""
+        items.append({
+            "kind": "attendance", "id": r["id"], "employee_name": who(r),
+            "title": (r.get("attendance_type") or "office").replace("_", " ").capitalize() + " check-in",
+            "detail": " · ".join(t for t in (str(r.get("date") or ""), place) if t),
+            "reason": "", "requested_at": r.get("check_in") or r.get("date") or "",
+        })
+    items.sort(key=lambda i: i.get("requested_at") or "")
+    return {"can_decide": True, "counts": counts, "items": items}
+
+
 @router.post("/attendance/{att_id}/approve")
 async def approve_attendance(att_id: str, payload: ApproveAttendanceIn, request: Request,
                              session_token: Optional[str] = Cookie(default=None),
@@ -1345,6 +1440,7 @@ async def approve_attendance(att_id: str, payload: ApproveAttendanceIn, request:
     await audit(user, f"attendance.{payload.action}", target=att_id, target_type="attendance",
                 meta={"employee_id": row.get("employee_id"), "date": row.get("date"),
                       "remarks": payload.remarks or ""})
+    await _close_asks(user, attendance_id=att_id)
     # Notify the employee about the decision
     emp = await sdb.employees.find_one(
         {"id": row.get("employee_id")}, {"_id": 0, "user_id": 1, "email": 1})
@@ -1818,6 +1914,7 @@ async def review_correction(corr_id: str, payload: CorrectionReviewIn, request: 
     await audit(user, f"attendance.correction_{payload.status}", target=corr_id,
                 target_type="attendance_correction",
                 meta={"employee_id": c["employee_id"], "date": c["date"]})
+    await _close_asks(user, correction_id=corr_id)
     return await sdb.attendance_corrections.find_one({"id": corr_id}, {"_id": 0})
 
 

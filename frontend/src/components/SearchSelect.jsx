@@ -94,7 +94,7 @@ export default function SearchSelect({
         </PopoverContent>
       </Popover>
       {/* Keeps native form validation for required selects. */}
-      <input
+      <input placeholder="Current"
         tabIndex={-1}
         aria-hidden="true"
         name={name}

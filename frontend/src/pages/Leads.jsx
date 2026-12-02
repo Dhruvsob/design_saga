@@ -371,7 +371,7 @@ export default function Leads() {
                   <div key={n.id} className="border border-[var(--line)] rounded-md bg-[var(--surface-2)] p-3" data-testid={`lead-note-${n.id}`}>
                     {editNoteId === n.id ? (
                       <div className="space-y-2">
-                        <textarea
+                        <textarea placeholder="Edit note text"
                           className="input-flat w-full"
                           rows="2"
                           value={editNoteText}

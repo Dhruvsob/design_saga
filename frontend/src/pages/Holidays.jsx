@@ -124,7 +124,7 @@ export default function Holidays() {
       <PageHero title="Holidays" kicker="Company holidays, weekly offs and festival days. Applied automatically to attendance and payroll.">
         <div className="flex flex-wrap items-center gap-2">
           <label className="overline">YEAR</label>
-          <input
+          <input placeholder="0"
             type="number" min="2000" max="2100" value={year} aria-label="Year"
             data-testid="holiday-year-input"
             onChange={(e) => setYear(Number(e.target.value) || currentYear)}

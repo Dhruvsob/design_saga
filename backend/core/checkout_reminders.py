@@ -63,7 +63,7 @@ async def send_checkout_reminders(now: Optional[datetime] = None) -> dict:
                 continue
             at = _hhmm_ist(row.get("check_in")) or ""          # stored as UTC; show IST
             sent += await emit(
-                [uid], "attendance_pending", "You haven't checked out today",
+                [uid], "checkout_reminder", "You haven't checked out today",
                 body=(f"You checked in at {at}. " if at else "")
                 + "Check out on the Attendance page, or ask for a correction if you have already left.",
                 link="/attendance", priority="normal", dedup_key=f"checkout-reminder:{today}",

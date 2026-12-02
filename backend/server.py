@@ -6124,6 +6124,10 @@ from routes.drawings import router as drawings_router  # noqa: E402
 api.include_router(drawings_router)
 from routes.snags import router as snags_router  # noqa: E402
 api.include_router(snags_router)
+from routes.rfis import router as rfis_router  # noqa: E402
+api.include_router(rfis_router)
+from routes.meetings import router as meetings_router  # noqa: E402
+api.include_router(meetings_router)
 
 app.include_router(api)
 

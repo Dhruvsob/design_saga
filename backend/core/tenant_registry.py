@@ -15,7 +15,7 @@ TENANT_COLLECTIONS = (
     # Sales and projects
     "leads", "clients", "quotations", "quotations_adv",
     "projects", "project_phases", "tasks", "milestones", "payment_milestones",
-    "drawings", "snags", "site_visits", "files", "documents", "comments",
+    "drawings", "snags", "rfis", "meetings", "site_visits", "files", "documents", "comments",
     "approvals", "portal_access", "transmittals", "products", "product_prices",
     "project_selections",
     "chat_messages", "ai_messages", "calendar_events",

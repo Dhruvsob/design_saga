@@ -540,7 +540,7 @@ function OwnerWithdrawalForm({ accounts, banks, onClose, onSaved }) {
           <input required type="date" className="input-flat w-full mt-1" value={form.date}
             onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
         <label className="block"><span className="text-xs text-[var(--ink-2)]">Amount</span>
-          <input required type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.amount}
+          <input placeholder="0.00" required type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.amount}
             onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid="owner-withdrawal-amount" /></label>
         <label className="block"><span className="text-xs text-[var(--ink-2)]">Paid from</span>
           <SearchSelect required className="input-flat w-full mt-1" value={form.paid_from_account_id}
@@ -552,7 +552,7 @@ function OwnerWithdrawalForm({ accounts, banks, onClose, onSaved }) {
           <input className="input-flat w-full mt-1" value={form.reference}
             onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Optional" /></label>
         <label className="block"><span className="text-xs text-[var(--ink-2)]">Narration</span>
-          <input required className="input-flat w-full mt-1" value={form.narration}
+          <input placeholder="Narration" required className="input-flat w-full mt-1" value={form.narration}
             onChange={(e) => setForm({ ...form, narration: e.target.value })} /></label>
       </div>
       {error && <div className="text-xs text-[var(--danger)]" role="alert">{error}</div>}
@@ -759,7 +759,7 @@ function ClientRefundForm({ banks, clients, projects, incomeAccounts, onClose, o
         <label className="block"><span className="text-xs text-[var(--ink-2)]">Date</span>
           <input required type="date" className="input-flat w-full mt-1" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
         <label className="block"><span className="text-xs text-[var(--ink-2)]">Amount refunded</span>
-          <input required type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.amount} data-testid="refund-amount"
+          <input placeholder="0.00" required type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.amount} data-testid="refund-amount"
             onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
         <label className="block"><span className="text-xs text-[var(--ink-2)]">Paid from</span>
           <SearchSelect required className="input-flat w-full mt-1" value={form.bank_account_id} data-testid="refund-bank"
@@ -900,7 +900,7 @@ function CapitalTransfersForm({ banks, cards = [], onClose, onSaved }) {
           <input required type="date" className="input-flat w-full mt-1" value={form.date}
             onChange={(event) => setForm({ ...form, date: event.target.value })} /></label>
         <label className="block"><span className="text-xs text-[var(--ink-2)]">{withInterest ? "Principal amount" : isSale ? "Amount received from the sale" : "Amount"}</span>
-          <input required type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.amount}
+          <input placeholder="0.00" required type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.amount}
             onChange={(event) => setForm({ ...form, amount: event.target.value })} data-testid="transfer-amount" /></label>
         <label className="block"><span className="text-xs text-[var(--ink-2)]">{isOwnTransfer ? "From (money leaves)" : "Cash / Bank"}</span>
           <SearchSelect required className="input-flat w-full mt-1" value={form.bank_account_id} aria-label={isOwnTransfer ? "From account" : "Cash or bank account"}
@@ -926,7 +926,7 @@ function CapitalTransfersForm({ banks, cards = [], onClose, onSaved }) {
             onChange={(event) => setForm({ ...form, item_name: event.target.value })}
             placeholder={form.kind === "asset_purchase" ? "e.g. Laptop - Dell" : "e.g. FD - SBI"} /></label>}
         {isSale && <label className="block"><span className="text-xs text-[var(--ink-2)]">What the sold part cost</span>
-          <input type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.cost_amount}
+          <input placeholder="0.00" type="number" min="0.01" step="0.01" className="input-flat w-full mt-1" value={form.cost_amount}
             onChange={(event) => setForm({ ...form, cost_amount: event.target.value })} data-testid="transfer-cost" /></label>}
         {isTax && <label className="block"><span className="text-xs text-[var(--ink-2)]">Tax being paid</span>
           <select className="input-flat w-full mt-1" value={form.liability_account_id} data-testid="transfer-tax"
@@ -1579,10 +1579,10 @@ function CollectionsDue({ banks, incomeAccounts, clients, projects, vendors, onS
                   <label className="text-xs">Client<SearchSelect className="input-flat mt-1 w-full" value={plan.client_id} onChange={(e) => setPlan({ ...plan, client_id: e.target.value })} data-testid="plan-client"><option value="">No client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</SearchSelect></label>
                 )}
                 <label className="text-xs">Project<SearchSelect className="input-flat mt-1 w-full" value={plan.project_id} onChange={(e) => setPlan({ ...plan, project_id: e.target.value })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</SearchSelect></label>
-                <label className="text-xs">Expected amount<input required min="0.01" step="0.01" type="number" className="input-flat mt-1 w-full" value={plan.amount} onChange={(e) => setPlan({ ...plan, amount: e.target.value })} data-testid="plan-amount" /></label>
+                <label className="text-xs">Expected amount<input placeholder="0.00" required min="0.01" step="0.01" type="number" className="input-flat mt-1 w-full" value={plan.amount} onChange={(e) => setPlan({ ...plan, amount: e.target.value })} data-testid="plan-amount" /></label>
                 {!incentive && <label className="text-xs">What is due? (optional)<input className="input-flat mt-1 w-full" value={plan.name} onChange={(e) => setPlan({ ...plan, name: e.target.value })} placeholder="e.g. 2nd instalment, referral fee" /></label>}
                 <label className="text-xs">Due date<input type="date" className="input-flat mt-1 w-full" value={plan.due_date} onChange={(e) => setPlan({ ...plan, due_date: e.target.value })} data-testid="plan-due" /></label>
-                <label className="text-xs">Reference<input className="input-flat mt-1 w-full" value={plan.reference} onChange={(e) => setPlan({ ...plan, reference: e.target.value })} /></label>
+                <label className="text-xs">Reference<input placeholder="Reference" className="input-flat mt-1 w-full" value={plan.reference} onChange={(e) => setPlan({ ...plan, reference: e.target.value })} /></label>
               </div>
             );
           })()}
@@ -1743,7 +1743,7 @@ function CollectionsDue({ banks, incomeAccounts, clients, projects, vendors, onS
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-xs">Receipt date<input required type="date" className="input-flat mt-1 w-full" value={receipt.date} onChange={(e) => setReceipt({ ...receipt, date: e.target.value })} /></label>
-              <label className="text-xs">Amount received<input required min="0.01" max={collecting.outstanding} step="0.01" type="number" className="input-flat mt-1 w-full" value={receipt.amount} onChange={(e) => setReceipt({ ...receipt, amount: e.target.value })} /></label>
+              <label className="text-xs">Amount received<input placeholder="0.00" required min="0.01" max={collecting.outstanding} step="0.01" type="number" className="input-flat mt-1 w-full" value={receipt.amount} onChange={(e) => setReceipt({ ...receipt, amount: e.target.value })} /></label>
               {collecting.source_type !== "vendor_commission" && (
                 <label className="text-xs">TDS deducted by the client (optional)
                   <input min="0" step="0.01" type="number" className="input-flat mt-1 w-full" value={receipt.tds_amount} data-testid="receipt-tds"

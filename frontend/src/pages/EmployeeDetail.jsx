@@ -310,16 +310,16 @@ export default function EmployeeDetail() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" data-testid="emp-tab-overview">
           <Card title="PERSONAL">
             <Row label="First name">
-              <input disabled={!canEdit} className="input-flat" value={emp.first_name || ""} onChange={(e) => patch(() => ({ first_name: e.target.value }))} />
+              <input placeholder="First name" disabled={!canEdit} className="input-flat" value={emp.first_name || ""} onChange={(e) => patch(() => ({ first_name: e.target.value }))} />
             </Row>
             <Row label="Last name">
-              <input disabled={!canEdit} className="input-flat" value={emp.last_name || ""} onChange={(e) => patch(() => ({ last_name: e.target.value }))} />
+              <input placeholder="Last name" disabled={!canEdit} className="input-flat" value={emp.last_name || ""} onChange={(e) => patch(() => ({ last_name: e.target.value }))} />
             </Row>
             <Row label="Email">
-              <input disabled={!canEdit} className="input-flat" value={emp.email || ""} onChange={(e) => patch(() => ({ email: e.target.value }))} />
+              <input placeholder="Email" disabled={!canEdit} className="input-flat" value={emp.email || ""} onChange={(e) => patch(() => ({ email: e.target.value }))} />
             </Row>
             <Row label="Phone">
-              <input disabled={!canEdit} className="input-flat" value={emp.phone || ""} onChange={(e) => patch(() => ({ phone: e.target.value }))} />
+              <input placeholder="Phone" disabled={!canEdit} className="input-flat" value={emp.phone || ""} onChange={(e) => patch(() => ({ phone: e.target.value }))} />
             </Row>
             <Row label="Photo URL">
               <input disabled={!canEdit} className="input-flat" value={emp.photo || ""} onChange={(e) => patch(() => ({ photo: e.target.value }))} placeholder="https://…" />
@@ -342,14 +342,14 @@ export default function EmployeeDetail() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <Row label="Blood group">
-                    <input className="input-flat" value={emp.blood_group || ""} onChange={(e) => patch(() => ({ blood_group: e.target.value }))} />
+                    <input placeholder="Blood group" className="input-flat" value={emp.blood_group || ""} onChange={(e) => patch(() => ({ blood_group: e.target.value }))} />
                   </Row>
                   <Row label="Aadhaar">
-                    <input className="input-flat" value={emp.aadhaar || ""} onChange={(e) => patch(() => ({ aadhaar: e.target.value }))} />
+                    <input placeholder="Aadhaar" className="input-flat" value={emp.aadhaar || ""} onChange={(e) => patch(() => ({ aadhaar: e.target.value }))} />
                   </Row>
                 </div>
                 <Row label="PAN">
-                  <input className="input-flat" value={emp.pan || ""} onChange={(e) => patch(() => ({ pan: e.target.value }))} />
+                  <input placeholder="PAN" className="input-flat" value={emp.pan || ""} onChange={(e) => patch(() => ({ pan: e.target.value }))} />
                 </Row>
               </>
             )}
@@ -357,30 +357,30 @@ export default function EmployeeDetail() {
 
           {canEdit && <Card title="ADDRESS & EMERGENCY">
             <Row label="Address">
-              <textarea disabled={!canEdit} rows={2} className="input-flat" value={emp.address || ""} onChange={(e) => patch(() => ({ address: e.target.value }))} />
+              <textarea placeholder="Address" disabled={!canEdit} rows={2} className="input-flat" value={emp.address || ""} onChange={(e) => patch(() => ({ address: e.target.value }))} />
             </Row>
             <div className="grid grid-cols-3 gap-3">
               <Row label="City">
-                <input disabled={!canEdit} className="input-flat" value={emp.city || ""} onChange={(e) => patch(() => ({ city: e.target.value }))} />
+                <input placeholder="City" disabled={!canEdit} className="input-flat" value={emp.city || ""} onChange={(e) => patch(() => ({ city: e.target.value }))} />
               </Row>
               <Row label="State">
-                <input disabled={!canEdit} className="input-flat" value={emp.state || ""} onChange={(e) => patch(() => ({ state: e.target.value }))} />
+                <input placeholder="State" disabled={!canEdit} className="input-flat" value={emp.state || ""} onChange={(e) => patch(() => ({ state: e.target.value }))} />
               </Row>
               <Row label="Pincode">
-                <input disabled={!canEdit} className="input-flat" value={emp.pincode || ""} onChange={(e) => patch(() => ({ pincode: e.target.value }))} />
+                <input placeholder="Pincode" disabled={!canEdit} className="input-flat" value={emp.pincode || ""} onChange={(e) => patch(() => ({ pincode: e.target.value }))} />
               </Row>
             </div>
             <div className="border-t border-[var(--line-soft)] pt-4 mt-2">
               <div className="overline mb-3">EMERGENCY CONTACT</div>
               <div className="grid grid-cols-3 gap-3">
                 <Row label="Name">
-                  <input disabled={!canEdit} className="input-flat" value={emp.emergency_contact?.name || ""} onChange={(e) => patchEmergency("name", e.target.value)} />
+                  <input placeholder="Name" disabled={!canEdit} className="input-flat" value={emp.emergency_contact?.name || ""} onChange={(e) => patchEmergency("name", e.target.value)} />
                 </Row>
                 <Row label="Phone">
-                  <input disabled={!canEdit} className="input-flat" value={emp.emergency_contact?.phone || ""} onChange={(e) => patchEmergency("phone", e.target.value)} />
+                  <input placeholder="Phone" disabled={!canEdit} className="input-flat" value={emp.emergency_contact?.phone || ""} onChange={(e) => patchEmergency("phone", e.target.value)} />
                 </Row>
                 <Row label="Relation">
-                  <input disabled={!canEdit} className="input-flat" value={emp.emergency_contact?.relation || ""} onChange={(e) => patchEmergency("relation", e.target.value)} />
+                  <input placeholder="Relation" disabled={!canEdit} className="input-flat" value={emp.emergency_contact?.relation || ""} onChange={(e) => patchEmergency("relation", e.target.value)} />
                 </Row>
               </div>
             </div>
@@ -397,7 +397,7 @@ export default function EmployeeDetail() {
               </select>
             </Row>
             <Row label="Designation">
-              <input disabled={!canEdit} className="input-flat" value={emp.designation || ""} onChange={(e) => patch(() => ({ designation: e.target.value }))} />
+              <input placeholder="Designation" disabled={!canEdit} className="input-flat" value={emp.designation || ""} onChange={(e) => patch(() => ({ designation: e.target.value }))} />
             </Row>
             <Row label="Employment type">
               <select aria-label="Employment type" disabled={!canEdit} className="input-flat" value={emp.employment_type || ""} onChange={(e) => patch(() => ({ employment_type: e.target.value }))}>
@@ -470,19 +470,19 @@ export default function EmployeeDetail() {
 
           <Card title="BANK DETAILS" testid="salary-bank">
             <Row label="Account holder">
-              <input disabled={!canPayrollWrite} className="input-flat" value={emp.bank?.account_holder || ""} onChange={(e) => patchBank("account_holder", e.target.value)} />
+              <input placeholder="Account holder" disabled={!canPayrollWrite} className="input-flat" value={emp.bank?.account_holder || ""} onChange={(e) => patchBank("account_holder", e.target.value)} />
             </Row>
             <Row label="Account number">
-              <input disabled={!canPayrollWrite} className="input-flat font-mono" value={emp.bank?.account_number || ""} onChange={(e) => patchBank("account_number", e.target.value)} />
+              <input placeholder="Account number" disabled={!canPayrollWrite} className="input-flat font-mono" value={emp.bank?.account_number || ""} onChange={(e) => patchBank("account_number", e.target.value)} />
             </Row>
             <Row label="IFSC">
-              <input disabled={!canPayrollWrite} className="input-flat font-mono" value={emp.bank?.ifsc || ""} onChange={(e) => patchBank("ifsc", e.target.value)} />
+              <input placeholder="IFSC" disabled={!canPayrollWrite} className="input-flat font-mono" value={emp.bank?.ifsc || ""} onChange={(e) => patchBank("ifsc", e.target.value)} />
             </Row>
             <Row label="Bank name">
-              <input disabled={!canPayrollWrite} className="input-flat" value={emp.bank?.bank_name || ""} onChange={(e) => patchBank("bank_name", e.target.value)} />
+              <input placeholder="Bank name" disabled={!canPayrollWrite} className="input-flat" value={emp.bank?.bank_name || ""} onChange={(e) => patchBank("bank_name", e.target.value)} />
             </Row>
             <Row label="UPI">
-              <input disabled={!canPayrollWrite} className="input-flat font-mono" value={emp.bank?.upi || ""} onChange={(e) => patchBank("upi", e.target.value)} />
+              <input placeholder="UPI" disabled={!canPayrollWrite} className="input-flat font-mono" value={emp.bank?.upi || ""} onChange={(e) => patchBank("upi", e.target.value)} />
             </Row>
           </Card>
           </div>
@@ -783,7 +783,7 @@ function ErpAccessTab({ employeeId, isAdmin }) {
                      title="Use at least 8 characters with at least one letter and one digit"
                      value={form.password}
                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                     data-testid="erp-create-password" />
+                     data-testid="erp-create-password" placeholder="Letters + digits, min 8" />
             </Row>
             <Row label="Role">
               <select aria-label="Role" className="input-flat" value={form.role}
@@ -915,7 +915,7 @@ function SalaryRevisionsBlock({ employeeId, currentSalary, canEdit }) {
             {EARN_KEYS.map((k) => (
               <label key={k} className="text-xs">
                 <div className="overline mb-1">{k.replace(/_/g, " ")}</div>
-                <input type="number" min="0" className="input-flat w-full text-right font-mono" value={form.salary[k] ?? 0}
+                <input type="number" min="0" className="input-flat w-full text-right font-mono" value={form.salary[k] || ""} placeholder="0"
                        onChange={(e) => setAmt(k, e.target.value)} data-testid={`salary-revision-${k}`} />
               </label>
             ))}
@@ -924,7 +924,7 @@ function SalaryRevisionsBlock({ employeeId, currentSalary, canEdit }) {
             {DED_KEYS.map((k) => (
               <label key={k} className="text-xs">
                 <div className="overline mb-1">{k.replace(/_/g, " ")}</div>
-                <input type="number" min="0" className="input-flat w-full text-right font-mono" value={form.salary[k] ?? 0}
+                <input type="number" min="0" className="input-flat w-full text-right font-mono" value={form.salary[k] || ""} placeholder="0"
                        onChange={(e) => setAmt(k, e.target.value)} data-testid={`salary-revision-${k}`} />
               </label>
             ))}

@@ -17,6 +17,7 @@ Files are stored with services.local_files (tenant folder, signature-checked,
 counted against the tenant storage quota) and served only through
 /api/products/{id}/files/{file_id}.
 """
+import io
 import re
 from datetime import date as _date
 from typing import List, Literal, Optional
@@ -29,6 +30,7 @@ from core.audit import audit
 from core.deps import require_user
 from core.helpers import business_today, iso_now, new_id
 from core.limits import MAX_LIST_ROWS, tenant_storage_quota_bytes
+from core.product_import import ProductImportError, fetch_product_photo, read_product_page
 from core.rbac import has_any_permission
 from core.refs import ensure_in_tenant
 from core.scoped_db import sdb
@@ -120,6 +122,11 @@ class PriceIn(FiniteModel):
             return _date.fromisoformat(v.strip()[:10]).isoformat()
         except ValueError as exc:
             raise ValueError("valid_from must be a date like 2026-11-30") from exc
+
+
+class LinkIn(FiniteModel):
+    """A product web page address pasted by the user (checked by core.product_import)."""
+    url: str = Field(min_length=8, max_length=2048)
 
 
 def _clean(payload: dict) -> dict:
@@ -350,6 +357,22 @@ async def add_price(product_id: str, payload: PriceIn, request: Request,
     return row
 
 
+async def _attach_file(user: dict, product_id: str, kind: str, field: str, stored: dict) -> dict:
+    """Record a stored photo or datasheet on the product (shared by uploads and link imports)."""
+    from services.local_files import remove_upload
+    entry = {"id": new_id("pf_"), "name": stored["original_name"][:180], "storage_key": stored["storage_key"],
+             "content_type": stored["content_type"], "size": stored["size"], "sha256": stored["sha256"],
+             "uploaded_at": iso_now(), "uploaded_by": user["user_id"]}
+    result = await sdb.products.update_one({"id": product_id}, {"$push": {field: entry},
+                                                                "$set": {"updated_at": iso_now()}})
+    if not result.modified_count:
+        remove_upload(stored["storage_key"])
+        raise HTTPException(status_code=404, detail="Product not found")
+    await audit(user, "product.file.add", target=product_id, target_type="product",
+                meta={"kind": kind, "name": entry["name"], "size": entry["size"], "sha256": entry["sha256"]})
+    return _shape(await _product(product_id))
+
+
 # ------------------------------------------------------------------ files
 @router.post("/products/{product_id}/files")
 async def upload_product_file(product_id: str, request: Request, kind: str = Form("image"),
@@ -378,17 +401,7 @@ async def upload_product_file(product_id: str, request: Request, kind: str = For
         remove_upload(stored["storage_key"])
         raise HTTPException(status_code=422, detail=("Images must be PNG, JPG or WebP" if kind == "image"
                                                      else "Datasheets must be PDF files"))
-    entry = {"id": new_id("pf_"), "name": stored["original_name"][:180], "storage_key": stored["storage_key"],
-             "content_type": stored["content_type"], "size": stored["size"], "sha256": stored["sha256"],
-             "uploaded_at": iso_now(), "uploaded_by": user["user_id"]}
-    result = await sdb.products.update_one({"id": product_id}, {"$push": {field: entry},
-                                                                "$set": {"updated_at": iso_now()}})
-    if not result.modified_count:
-        remove_upload(stored["storage_key"])
-        raise HTTPException(status_code=404, detail="Product not found")
-    await audit(user, "product.file.add", target=product_id, target_type="product",
-                meta={"kind": kind, "name": entry["name"], "size": entry["size"], "sha256": entry["sha256"]})
-    return _shape(await _product(product_id))
+    return await _attach_file(user, product_id, kind, field, stored)
 
 
 def _find_file(p: dict, file_id: str) -> tuple[Optional[str], Optional[dict]]:
@@ -483,3 +496,50 @@ async def product_boq_line(product_id: str, request: Request, room: Optional[str
     if p.get("status") == "discontinued":
         raise HTTPException(status_code=409, detail="This product is discontinued; pick a current one")
     return boq_line(p, _text(room, 60))
+
+
+# ------------------------------------------------------------------ link import (owner, 2026-12)
+@router.post("/products/import-link")
+async def import_product_link(payload: LinkIn, request: Request,
+                              session_token: Optional[str] = Cookie(default=None),
+                              authorization: Optional[str] = Header(default=None)):
+    """Read a product web page and return what it says. Nothing is saved here: the
+    form shows the findings and the user checks them before saving."""
+    user = await require_user(request, session_token, authorization)
+    _require_access(user, MANAGE)
+    try:
+        draft = await read_product_page(payload.url)
+    except ProductImportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await audit(user, "product.link.read", target_type="product",
+                meta={"site": draft.get("source_site"), "found": draft.get("found")})
+    return draft
+
+
+@router.post("/products/{product_id}/image-from-link")
+async def image_from_link(product_id: str, payload: LinkIn, request: Request,
+                          session_token: Optional[str] = Cookie(default=None),
+                          authorization: Optional[str] = Header(default=None)):
+    """Save the photo from the product's web page (when the user keeps it ticked)."""
+    user = await require_user(request, session_token, authorization)
+    _require_access(user, MANAGE)
+    p = await _product(product_id)
+    if len(p.get("images") or []) >= MAX_IMAGES:
+        raise HTTPException(status_code=409, detail=f"A product can have up to {MAX_IMAGES} images")
+    try:
+        raw, name = await fetch_product_photo(payload.url)
+    except ProductImportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    from services.local_files import remove_upload, save_upload
+    org_id = user_org_id(user)
+    upload = UploadFile(file=io.BytesIO(raw), size=len(raw), filename=name)
+    try:
+        stored = await save_upload(upload, org_id, await tenant_storage_quota_bytes(org_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="File storage is unavailable") from exc
+    if stored["content_type"] not in IMAGE_TYPES:
+        remove_upload(stored["storage_key"])
+        raise HTTPException(status_code=422, detail="Images must be PNG, JPG or WebP")
+    return await _attach_file(user, product_id, "image", "images", stored)

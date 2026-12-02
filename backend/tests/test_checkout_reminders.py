@@ -118,7 +118,7 @@ def test_nothing_before_shift_end_plus_an_hour(env):
 def test_open_check_ins_get_one_reminder_with_the_ist_time(env):
     out = asyncio.run(cr.send_checkout_reminders(at(20, 5)))
     assert [s["to"] for s in env] == [["u_open"]]               # checked-out, later shift, no login, suspended: skipped
-    assert env[0]["kind"] == "attendance_pending" and env[0]["link"] == "/attendance"
+    assert env[0]["kind"] == "checkout_reminder" and env[0]["link"] == "/attendance"
     assert "10:05" in env[0]["body"]                             # 04:35 UTC shown as IST
     assert env[0]["dedup_key"] == f"checkout-reminder:{TODAY}"   # once per person per day
     assert out == {"open_check_ins": 3, "reminders": 1}          # suspended workspace not scanned

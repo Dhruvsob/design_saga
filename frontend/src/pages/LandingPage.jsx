@@ -651,7 +651,7 @@ export default function LandingPage() {
                     rows={3}
                     className="landing-field" style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(139,127,106,0.25)", background: "#FAF9F6", fontSize: 13, color: "#2C2C2C", boxSizing: "border-box", resize: "vertical", fontFamily: "inherit" }} />
                 </div>
-                <input type="text" name="website" value={formState.website}
+                <input placeholder="Website" type="text" name="website" value={formState.website}
                   onChange={e => setFormState(s => ({...s, website: e.target.value}))}
                   tabIndex={-1} autoComplete="off" aria-hidden="true"
                   style={{ position: "absolute", left: "-10000px", width: 1, height: 1, opacity: 0 }} />

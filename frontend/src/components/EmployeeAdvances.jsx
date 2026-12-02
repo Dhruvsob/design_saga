@@ -93,7 +93,7 @@ export default function EmployeeAdvances({ employeeId, canWrite, onChanged }) {
       {open && (
         <form onSubmit={submit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4 p-4 rounded-lg bg-[var(--surface-2)] border border-[var(--line)]" data-testid="advance-form">
           <label className="text-xs">Amount (Rs.)
-            <input type="number" min="1" step="0.01" required className="input-flat mt-1 w-full" value={form.amount}
+            <input placeholder="0.00" type="number" min="1" step="0.01" required className="input-flat mt-1 w-full" value={form.amount}
                    onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid="advance-amount" />
           </label>
           <label className="text-xs">Date
@@ -118,7 +118,7 @@ export default function EmployeeAdvances({ employeeId, canWrite, onChanged }) {
                    placeholder="Emergency, medical, festival…" onChange={(e) => setForm({ ...form, reason: e.target.value })} />
           </label>
           <label className="text-xs">Reference
-            <input className="input-flat mt-1 w-full" value={form.reference} maxLength={120}
+            <input placeholder="Reference" className="input-flat mt-1 w-full" value={form.reference} maxLength={120}
                    onChange={(e) => setForm({ ...form, reference: e.target.value })} />
           </label>
           <div className="flex items-end">

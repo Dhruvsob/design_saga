@@ -61,11 +61,11 @@ export function ProposalDetails({ q, update, tpl, readOnly }) {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Location">
-              <input className="input-flat" value={q.project_location || ""} disabled={readOnly}
+              <input placeholder="Project location" className="input-flat" value={q.project_location || ""} disabled={readOnly}
                      onChange={(e) => update({ project_location: e.target.value })} data-testid="proposal-location" />
             </Field>
             <Field label="Area (sq.ft, optional)">
-              <input type="number" min="0" className="input-flat" value={q.area_sqft || ""} disabled={readOnly}
+              <input placeholder="0" type="number" min="0" className="input-flat" value={q.area_sqft || ""} disabled={readOnly}
                      onChange={(e) => update({ area_sqft: e.target.value === "" ? 0 : Number(e.target.value) })} />
             </Field>
           </div>
@@ -75,7 +75,7 @@ export function ProposalDetails({ q, update, tpl, readOnly }) {
                    onChange={(e) => setP({ scope_summary: e.target.value })} data-testid="proposal-scope-summary" />
           </Field>
           <Field label="Introduction">
-            <textarea rows={3} className="input-flat" value={p.intro || ""} disabled={readOnly}
+            <textarea placeholder="Intro" rows={3} className="input-flat" value={p.intro || ""} disabled={readOnly}
                       onChange={(e) => setP({ intro: e.target.value })} />
           </Field>
         </Section>
@@ -96,11 +96,11 @@ export function ProposalDetails({ q, update, tpl, readOnly }) {
                  hint="{revisions} and {renders} in a clause are replaced with the counts below.">
           <div className="grid grid-cols-2 gap-3 max-w-sm">
             <Field label="Extra revisions included">
-              <input type="number" min="0" max="20" className="input-flat" value={p.revisions_included ?? 1} disabled={readOnly}
+              <input placeholder="0" type="number" min="0" max="20" className="input-flat" value={p.revisions_included ?? 1} disabled={readOnly}
                      onChange={(e) => setP({ revisions_included: Number(e.target.value) || 0 })} data-testid="proposal-revisions" />
             </Field>
             <Field label="Final renders included">
-              <input type="number" min="0" max="50" className="input-flat" value={p.renders_included ?? 1} disabled={readOnly}
+              <input placeholder="0" type="number" min="0" max="50" className="input-flat" value={p.renders_included ?? 1} disabled={readOnly}
                      onChange={(e) => setP({ renders_included: Number(e.target.value) || 0 })} />
             </Field>
           </div>
@@ -110,15 +110,15 @@ export function ProposalDetails({ q, update, tpl, readOnly }) {
 
         <Section title="Procurement & communication">
           <Field label="Material procurement">
-            <textarea rows={2} className="input-flat" value={p.procurement_note || ""} disabled={readOnly}
+            <textarea placeholder="Procurement note" rows={2} className="input-flat" value={p.procurement_note || ""} disabled={readOnly}
                       onChange={(e) => setP({ procurement_note: e.target.value })} />
           </Field>
           <Field label="Communication">
-            <textarea rows={3} className="input-flat" value={p.communication_note || ""} disabled={readOnly}
+            <textarea placeholder="Communication note" rows={3} className="input-flat" value={p.communication_note || ""} disabled={readOnly}
                       onChange={(e) => setP({ communication_note: e.target.value })} />
           </Field>
           <Field label="Office number">
-            <input className="input-flat max-w-xs" inputMode="tel" value={p.office_phone || ""} disabled={readOnly}
+            <input placeholder="Office phone" className="input-flat max-w-xs" inputMode="tel" value={p.office_phone || ""} disabled={readOnly}
                    onChange={(e) => setP({ office_phone: e.target.value })} data-testid="proposal-phone" />
           </Field>
         </Section>
@@ -132,14 +132,14 @@ export function ProposalDetails({ q, update, tpl, readOnly }) {
           {sc.enabled && (
             <div className="space-y-3 pl-6 border-l-2 border-[var(--line)]">
               <Field label="Charge per month (Rs.)">
-                <input type="number" min="0" className="input-flat max-w-[200px]" value={sc.monthly_fee || ""} disabled={readOnly}
+                <input placeholder="0.00" type="number" min="0" className="input-flat max-w-[200px]" value={sc.monthly_fee || ""} disabled={readOnly}
                        onChange={(e) => setSC({ monthly_fee: Number(e.target.value) || 0 })} data-testid="proposal-sc-fee" />
               </Field>
               <div className="text-xs font-semibold text-[var(--ink-2)]">Responsibilities</div>
               <ListEditor items={sc.duties || []} onChange={(items) => setSC({ duties: items })}
                           placeholder="Add a responsibility" readOnly={readOnly} testid="duties" />
               <Field label="Note on limits of the role">
-                <textarea rows={3} className="input-flat" value={sc.note || ""} disabled={readOnly}
+                <textarea placeholder="Note" rows={3} className="input-flat" value={sc.note || ""} disabled={readOnly}
                           onChange={(e) => setSC({ note: e.target.value })} />
               </Field>
             </div>
@@ -150,15 +150,15 @@ export function ProposalDetails({ q, update, tpl, readOnly }) {
       <div className="space-y-6">
         <Section title="Closing & signatory">
           <Field label="Closing line">
-            <input className="input-flat" value={p.closing || ""} disabled={readOnly}
+            <input placeholder="Closing" className="input-flat" value={p.closing || ""} disabled={readOnly}
                    onChange={(e) => setP({ closing: e.target.value })} />
           </Field>
           <Field label="Signed by">
-            <input className="input-flat" value={p.signatory_name || ""} disabled={readOnly}
+            <input placeholder="Signatory name" className="input-flat" value={p.signatory_name || ""} disabled={readOnly}
                    onChange={(e) => setP({ signatory_name: e.target.value })} data-testid="proposal-signatory" />
           </Field>
           <Field label="Designation">
-            <input className="input-flat" value={p.signatory_title || ""} disabled={readOnly}
+            <input placeholder="Signatory title" className="input-flat" value={p.signatory_title || ""} disabled={readOnly}
                    onChange={(e) => setP({ signatory_title: e.target.value })} />
           </Field>
         </Section>
@@ -226,11 +226,11 @@ export function ProposalFees({ q, update, readOnly }) {
                      onChange={(e) => setFee({ total_fee: e.target.value === "" ? "" : Number(e.target.value) })} data-testid="fee-total" />
             </Field>
             <Field label="Advance on confirmation (Rs.)">
-              <input type="number" min="0" className="input-flat" value={fee.advance_amount || ""} disabled={readOnly}
+              <input placeholder="0.00" type="number" min="0" className="input-flat" value={fee.advance_amount || ""} disabled={readOnly}
                      onChange={(e) => setFee({ advance_amount: Number(e.target.value) || 0 })} data-testid="fee-advance" />
             </Field>
             <Field label="Then pay (Rs.)">
-              <input type="number" min="0" className="input-flat" value={fee.instalment_amount || ""} disabled={readOnly}
+              <input placeholder="0.00" type="number" min="0" className="input-flat" value={fee.instalment_amount || ""} disabled={readOnly}
                      onChange={(e) => setFee({ instalment_amount: Number(e.target.value) || 0 })} data-testid="fee-instalment" />
             </Field>
             <Field label="Every">
@@ -241,11 +241,11 @@ export function ProposalFees({ q, update, readOnly }) {
             </Field>
           </div>
           <Field label="Extra work note">
-            <input className="input-flat" value={fee.extra_work_note || ""} disabled={readOnly}
+            <input placeholder="Extra work note" className="input-flat" value={fee.extra_work_note || ""} disabled={readOnly}
                    onChange={(e) => setFee({ extra_work_note: e.target.value })} />
           </Field>
-          <Field label="GST % (leave 0 if not charged)">
-            <input type="number" min="0" max="28" className="input-flat max-w-[140px]" value={cost.tax_pct ?? 0} disabled={readOnly}
+          <Field label="GST % (leave blank if not charged)">
+            <input type="number" min="0" max="28" placeholder="0" className="input-flat max-w-[140px]" value={cost.tax_pct || ""} disabled={readOnly}
                    onChange={(e) => update({ cost: { ...cost, tax_pct: Number(e.target.value) || 0 } })} data-testid="fee-gst" />
           </Field>
           {problems.length > 0 && (

@@ -199,7 +199,7 @@ function CreatePO({ vendors, onClose, onCreated }) {
             </SearchSelect>
           </F>
           <F label="Expected delivery"><input type="date" className="input-flat w-full" value={f.expected_delivery} onChange={(e) => setF({...f, expected_delivery: e.target.value})} /></F>
-          <F label="Payment terms"><input className="input-flat w-full" value={f.payment_terms} onChange={(e) => setF({...f, payment_terms: e.target.value})} /></F>
+          <F label="Payment terms"><input placeholder="Payment terms" className="input-flat w-full" value={f.payment_terms} onChange={(e) => setF({...f, payment_terms: e.target.value})} /></F>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <F label="Project">
@@ -209,7 +209,7 @@ function CreatePO({ vendors, onClose, onCreated }) {
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </SearchSelect>
           </F>
-          <F label="Delivery address"><input className="input-flat w-full" value={f.delivery_address} onChange={(e) => setF({...f, delivery_address: e.target.value})} /></F>
+          <F label="Delivery address"><input placeholder="Delivery address" className="input-flat w-full" value={f.delivery_address} onChange={(e) => setF({...f, delivery_address: e.target.value})} /></F>
         </div>
         {f.project_id && selections && (notApproved.length > 0 || approved.length > 0) && (
           <div className={`border-l-4 pl-3 py-1 text-sm ${notApproved.length ? "border-[var(--warning)]" : "border-[var(--success)]"}`} role="status" data-testid="po-selection-check">
@@ -361,11 +361,11 @@ function PODetail({ poId, canUpdate, canReceive, canReverseGrn, canBill, onClose
           </div>
           {po.status === "draft" && <div className="space-y-2">
             {editForm.lines.map((line, index) => <div key={index} className="grid grid-cols-12 gap-2">
-              <input required className="input-flat col-span-3" value={line.item_name} onChange={(e) => setEditLine(index, "item_name", e.target.value)}/>
+              <input placeholder="Item name" required className="input-flat col-span-3" value={line.item_name} onChange={(e) => setEditLine(index, "item_name", e.target.value)}/>
               <input className="input-flat col-span-2" placeholder="Unit" value={line.unit} onChange={(e) => setEditLine(index, "unit", e.target.value)}/>
-              <input required type="number" min="0.001" step="0.001" className="input-flat col-span-2" value={line.quantity} onChange={(e) => setEditLine(index, "quantity", Number(e.target.value))}/>
-              <input required type="number" min="0" step="0.01" className="input-flat col-span-2" value={line.unit_price} onChange={(e) => setEditLine(index, "unit_price", Number(e.target.value))}/>
-              <input type="number" min="0" max="100" step="0.01" className="input-flat col-span-2" value={line.tax_rate} onChange={(e) => setEditLine(index, "tax_rate", Number(e.target.value))}/>
+              <input placeholder="0" required type="number" min="0.001" step="0.001" className="input-flat col-span-2" value={line.quantity} onChange={(e) => setEditLine(index, "quantity", Number(e.target.value))}/>
+              <input placeholder="0.00" required type="number" min="0" step="0.01" className="input-flat col-span-2" value={line.unit_price} onChange={(e) => setEditLine(index, "unit_price", Number(e.target.value))}/>
+              <input placeholder="0.00" type="number" min="0" max="100" step="0.01" className="input-flat col-span-2" value={line.tax_rate} onChange={(e) => setEditLine(index, "tax_rate", Number(e.target.value))}/>
               <button type="button" className="btn-ghost col-span-1 text-[var(--danger)]" disabled={editForm.lines.length === 1} onClick={() => setEditForm({...editForm, lines: editForm.lines.filter((_, i) => i !== index)})}><Trash size={12}/></button>
             </div>)}
             <button type="button" className="btn-ghost text-xs" onClick={() => setEditForm({...editForm, lines: [...editForm.lines, {item_name:"", description:"", quantity:1, unit:"nos", unit_price:0, tax_rate:0}]})}><Plus size={11}/> Add line</button>
@@ -473,7 +473,7 @@ function RecordGRN({ po, onClose, onSaved }) {
   return (
     <Modal onClose={onClose} title="Record Goods Receipt" eyebrow={`GRN · ${po.po_number}`} wide>
       <form onSubmit={submit} className="space-y-3" data-testid="grn-form">
-        <F label="Delivery Challan No."><input className="input-flat w-full font-mono" value={challan} onChange={(e) => setChallan(e.target.value)} /></F>
+        <F label="Delivery Challan No."><input placeholder="Challan" className="input-flat w-full font-mono" value={challan} onChange={(e) => setChallan(e.target.value)} /></F>
         <div className="border border-[var(--line)] overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-[var(--surface-2)] border-b border-[var(--line)]"><tr className="text-left">
@@ -485,9 +485,9 @@ function RecordGRN({ po, onClose, onSaved }) {
                   <Td>{l.item_name}</Td>
                   <Td className="font-mono text-xs">{l.ordered}</Td>
                   <Td className="font-mono text-xs">{l.already}</Td>
-                  <Td><input type="number" min="0" step="0.01" className="input-flat w-24 font-mono" value={l.received_qty} onChange={(e) => setLines((s) => s.map((x, j) => j === i ? {...x, received_qty: Number(e.target.value)} : x))} data-testid={`grn-recv-${i}`} /></Td>
-                  <Td><input type="number" min="0" step="0.01" className="input-flat w-20 font-mono" value={l.rejected_qty} onChange={(e) => setLines((s) => s.map((x, j) => j === i ? {...x, rejected_qty: Number(e.target.value)} : x))} /></Td>
-                  <Td><input className="input-flat w-full" value={l.remarks} onChange={(e) => setLines((s) => s.map((x, j) => j === i ? {...x, remarks: e.target.value} : x))} /></Td>
+                  <Td><input placeholder="0" type="number" min="0" step="0.01" className="input-flat w-24 font-mono" value={l.received_qty} onChange={(e) => setLines((s) => s.map((x, j) => j === i ? {...x, received_qty: Number(e.target.value)} : x))} data-testid={`grn-recv-${i}`} /></Td>
+                  <Td><input placeholder="0" type="number" min="0" step="0.01" className="input-flat w-20 font-mono" value={l.rejected_qty} onChange={(e) => setLines((s) => s.map((x, j) => j === i ? {...x, rejected_qty: Number(e.target.value)} : x))} /></Td>
+                  <Td><input placeholder="Remarks" className="input-flat w-full" value={l.remarks} onChange={(e) => setLines((s) => s.map((x, j) => j === i ? {...x, remarks: e.target.value} : x))} /></Td>
                 </tr>
               ))}
             </tbody>

@@ -677,7 +677,7 @@ function InlineNumber({ value, onChange }) {
   const [v, setV] = useState(value ?? "");
   useEffect(() => setV(value ?? ""), [value]);
   return (
-    <input
+    <input placeholder="0"
       type="number" min="0" value={v}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => { if (String(v) !== String(value ?? "")) onChange(v === "" ? null : Number(v)); }}

@@ -183,8 +183,10 @@ def test_scan_reuses_finance_notifications_for_planned_collections(monkeypatch):
 
     monkeypatch.setattr(notification_routes, "business_today", lambda: date(2026, 10, 26))
     monkeypatch.setattr(notification_routes, "emit_finance", emit_finance)
+    monkeypatch.setattr(notification_routes, "close_stale_asks", lambda _org: _zero())
     monkeypatch.setattr(notification_routes, "sdb", SimpleNamespace(
         vendor_bills=_Rows(), invoices=_Rows(), payment_milestones=_Rows(), tasks=_Rows(),
+        rfis=_Rows(),
         vendor_commissions=_Rows([{
             "id": "vcom_1", "vendor_name": "Dhrumil Bhai", "status": "pending",
             "amount": 5000, "received_amount": 1000, "due_date": "2026-10-26",

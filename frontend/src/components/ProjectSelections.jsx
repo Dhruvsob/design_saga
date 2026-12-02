@@ -65,14 +65,14 @@ function SelectionForm({ initial, products, vendors, onCancel, onSave }) {
       </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs text-[var(--ink-2)]">Quantity
-          <input className="input-flat w-full mt-1" type="number" min="0" step="any" value={f.quantity} onChange={set("quantity")} />
+          <input placeholder="0" className="input-flat w-full mt-1" type="number" min="0" step="any" value={f.quantity} onChange={set("quantity")} />
         </label>
         <label className="text-xs text-[var(--ink-2)]">Unit
           <input className="input-flat w-full mt-1" value={f.unit} onChange={set("unit")} placeholder="sqft" />
         </label>
       </div>
       <label className="text-xs text-[var(--ink-2)] md:col-span-2">Notes for the team (not sent to the client)
-        <input className="input-flat w-full mt-1" value={f.notes} onChange={set("notes")} />
+        <input placeholder="Notes" className="input-flat w-full mt-1" value={f.notes} onChange={set("notes")} />
       </label>
       <div className="md:col-span-2 flex justify-end gap-2">
         <button type="button" className="btn-ghost" onClick={onCancel}><X size={14} /> Cancel</button>

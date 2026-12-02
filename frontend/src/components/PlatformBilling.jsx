@@ -73,26 +73,26 @@ function SettingsDialog({ onClose }) {
             CGST + SGST for studios in your state and IGST otherwise. Have the first invoices checked by your accountant.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Business name"><input required minLength={2} className="input-flat w-full" value={f.seller_name} onChange={(e) => set("seller_name", e.target.value)} /></Field>
+            <Field label="Business name"><input placeholder="Seller name" required minLength={2} className="input-flat w-full" value={f.seller_name} onChange={(e) => set("seller_name", e.target.value)} /></Field>
             <Field label="State"><input className="input-flat w-full" value={f.state} placeholder="e.g. Gujarat" onChange={(e) => set("state", e.target.value)} /></Field>
-            <Field label="Address" className="sm:col-span-2"><input className="input-flat w-full" value={f.address} onChange={(e) => set("address", e.target.value)} /></Field>
-            <Field label="GSTIN"><input className="input-flat w-full font-mono uppercase" maxLength={15} value={f.gstin} onChange={(e) => set("gstin", e.target.value.toUpperCase())} /></Field>
-            <Field label="PAN"><input className="input-flat w-full font-mono uppercase" maxLength={10} value={f.pan} onChange={(e) => set("pan", e.target.value.toUpperCase())} /></Field>
-            <Field label="GST rate %"><input type="number" min="0" max="28" step="0.01" className="input-flat w-full" value={f.tax_rate} onChange={(e) => set("tax_rate", e.target.value)} /></Field>
-            <Field label="SAC code"><input className="input-flat w-full font-mono" maxLength={8} value={f.sac} onChange={(e) => set("sac", e.target.value)} /></Field>
-            <Field label="Email"><input type="email" className="input-flat w-full" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
-            <Field label="Phone"><input className="input-flat w-full" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
-            <Field label="Invoice prefix"><input required maxLength={12} className="input-flat w-full font-mono" value={f.invoice_prefix} onChange={(e) => set("invoice_prefix", e.target.value)} /></Field>
-            <Field label="Payment terms (days)"><input type="number" min="0" max="90" className="input-flat w-full" value={f.payment_terms_days} onChange={(e) => set("payment_terms_days", e.target.value)} /></Field>
+            <Field label="Address" className="sm:col-span-2"><input placeholder="Address" className="input-flat w-full" value={f.address} onChange={(e) => set("address", e.target.value)} /></Field>
+            <Field label="GSTIN"><input placeholder="GSTIN" className="input-flat w-full font-mono uppercase" maxLength={15} value={f.gstin} onChange={(e) => set("gstin", e.target.value.toUpperCase())} /></Field>
+            <Field label="PAN"><input placeholder="PAN" className="input-flat w-full font-mono uppercase" maxLength={10} value={f.pan} onChange={(e) => set("pan", e.target.value.toUpperCase())} /></Field>
+            <Field label="GST rate %"><input placeholder="0.00" type="number" min="0" max="28" step="0.01" className="input-flat w-full" value={f.tax_rate} onChange={(e) => set("tax_rate", e.target.value)} /></Field>
+            <Field label="SAC code"><input placeholder="SAC" className="input-flat w-full font-mono" maxLength={8} value={f.sac} onChange={(e) => set("sac", e.target.value)} /></Field>
+            <Field label="Email"><input type="email" className="input-flat w-full" placeholder="billing@company.com" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
+            <Field label="Phone"><input placeholder="Phone" className="input-flat w-full" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
+            <Field label="Invoice prefix"><input placeholder="Invoice prefix" required maxLength={12} className="input-flat w-full font-mono" value={f.invoice_prefix} onChange={(e) => set("invoice_prefix", e.target.value)} /></Field>
+            <Field label="Payment terms (days)"><input placeholder="0" type="number" min="0" max="90" className="input-flat w-full" value={f.payment_terms_days} onChange={(e) => set("payment_terms_days", e.target.value)} /></Field>
           </div>
           <div className="overline">PAYMENT DETAILS ON INVOICES</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Account name"><input className="input-flat w-full" value={f.bank.account_name} onChange={(e) => setBank("account_name", e.target.value)} /></Field>
-            <Field label="Bank"><input className="input-flat w-full" value={f.bank.bank} onChange={(e) => setBank("bank", e.target.value)} /></Field>
-            <Field label="Account number"><input className="input-flat w-full font-mono" value={f.bank.account} onChange={(e) => setBank("account", e.target.value)} /></Field>
-            <Field label="IFSC"><input className="input-flat w-full font-mono uppercase" value={f.bank.ifsc} onChange={(e) => setBank("ifsc", e.target.value.toUpperCase())} /></Field>
-            <Field label="UPI ID" className="sm:col-span-2"><input className="input-flat w-full font-mono" value={f.bank.upi} onChange={(e) => setBank("upi", e.target.value)} /></Field>
-            <Field label="Note on every invoice" className="sm:col-span-2"><textarea rows={2} maxLength={600} className="input-flat w-full" value={f.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
+            <Field label="Account name"><input placeholder="Account name" className="input-flat w-full" value={f.bank.account_name} onChange={(e) => setBank("account_name", e.target.value)} /></Field>
+            <Field label="Bank"><input placeholder="Bank" className="input-flat w-full" value={f.bank.bank} onChange={(e) => setBank("bank", e.target.value)} /></Field>
+            <Field label="Account number"><input placeholder="Account" className="input-flat w-full font-mono" value={f.bank.account} onChange={(e) => setBank("account", e.target.value)} /></Field>
+            <Field label="IFSC"><input placeholder="IFSC" className="input-flat w-full font-mono uppercase" value={f.bank.ifsc} onChange={(e) => setBank("ifsc", e.target.value.toUpperCase())} /></Field>
+            <Field label="UPI ID" className="sm:col-span-2"><input placeholder="UPI" className="input-flat w-full font-mono" value={f.bank.upi} onChange={(e) => setBank("upi", e.target.value)} /></Field>
+            <Field label="Note on every invoice" className="sm:col-span-2"><textarea placeholder="Notes" rows={2} maxLength={600} className="input-flat w-full" value={f.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
           </div>
           {err && <div className="text-xs text-[var(--danger)]">{err}</div>}
           <div className="flex justify-end gap-2">
@@ -149,11 +149,11 @@ function NewInvoiceDialog({ orgs, onClose, onDone }) {
             {f.lines.map((l, i) => (
               <div key={i} className="flex gap-2 items-end">
                 <Field label={i === 0 ? "Description" : ""} className="flex-1">
-                  <input className="input-flat w-full" maxLength={200} value={l.description} aria-label={`Line ${i + 1} description`}
+                  <input placeholder="Description" className="input-flat w-full" maxLength={200} value={l.description} aria-label={`Line ${i + 1} description`}
                          onChange={(e) => setLine(i, "description", e.target.value)} />
                 </Field>
                 <Field label={i === 0 ? "Amount (Rs.)" : ""} className="w-36">
-                  <input type="number" min="0" step="0.01" className="input-flat w-full" value={l.amount} aria-label={`Line ${i + 1} amount`}
+                  <input placeholder="0.00" type="number" min="0" step="0.01" className="input-flat w-full" value={l.amount} aria-label={`Line ${i + 1} amount`}
                          onChange={(e) => setLine(i, "amount", e.target.value)} data-testid={`invoice-amount-${i}`} />
                 </Field>
                 {f.lines.length > 1 && (
@@ -166,7 +166,7 @@ function NewInvoiceDialog({ orgs, onClose, onDone }) {
               <Plus size={12} /> Add line
             </button>
           </div>
-          <Field label="Note (optional)"><input className="input-flat w-full" maxLength={600} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
+          <Field label="Note (optional)"><input placeholder="Notes" className="input-flat w-full" maxLength={600} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
           <div className="text-sm text-right">Before GST: <b className="font-mono">{inr(total)}</b></div>
         </div>
       )}
@@ -203,14 +203,14 @@ function PaymentDialog({ invoice, onClose, onDone }) {
           grace or read-only state at once.
         </p>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Amount (Rs.)"><input required type="number" min="0.01" step="0.01" max={invoice.balance} className="input-flat w-full" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} data-testid="payment-amount" /></Field>
+          <Field label="Amount (Rs.)"><input placeholder="0.00" required type="number" min="0.01" step="0.01" max={invoice.balance} className="input-flat w-full" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} data-testid="payment-amount" /></Field>
           <Field label="Received on"><input required type="date" max={dateForInput(new Date())} className="input-flat w-full" value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} /></Field>
           <Field label="Method">
             <select className="input-flat w-full" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
               {METHODS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </Field>
-          <Field label="Reference (UTR / cheque no.)"><input className="input-flat w-full font-mono" maxLength={120} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></Field>
+          <Field label="Reference (UTR / cheque no.)"><input placeholder="Reference" className="input-flat w-full font-mono" maxLength={120} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></Field>
         </div>
         {err && <div className="text-xs text-[var(--danger)]">{err}</div>}
         <div className="flex justify-end gap-2">
@@ -239,7 +239,7 @@ function VoidDialog({ invoice, onClose, onDone }) {
       <form onSubmit={submit} className="space-y-3">
         <p className="text-xs text-[var(--ink-2)]">The invoice keeps its number and is marked VOID with this reason. Issue a new one if needed.</p>
         <Field label="Reason (printed on the invoice)">
-          <input required minLength={3} maxLength={200} className="input-flat w-full" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <input placeholder="Reason" required minLength={3} maxLength={200} className="input-flat w-full" value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {err && <div className="text-xs text-[var(--danger)]">{err}</div>}
         <div className="flex justify-end gap-2">

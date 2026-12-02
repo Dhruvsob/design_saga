@@ -176,7 +176,7 @@ async def run_scan(caller_org):
         "milestone_due": 0, "milestone_overdue": 0,
         "collection_reminder": 0, "collection_due": 0,
         "collection_overdue": 0,
-        "task_overdue": 0,
+        "task_overdue": 0, "rfi_overdue": 0,
     }
 
     # ---- Vendor bills ---------------------------------------------------
@@ -356,7 +356,46 @@ async def run_scan(caller_org):
             dedup_key=k,
         )
 
+    # ---- RFIs still waiting for an answer past their due date --------------
+    # One reminder per RFI per day to the person asked, like overdue tasks.
+    async for r in sdb.rfis.find(
+        {"status": "open", "due_date": {"$lt": today}, "assignee_user_id": {"$ne": None}},
+        {"_id": 0, "id": 1, "number": 1, "subject": 1, "project_id": 1,
+         "assignee_user_id": 1, "due_date": 1},
+    ):
+        counts["rfi_overdue"] += await emit(
+            [r["assignee_user_id"]], "rfi_overdue",
+            f"RFI overdue · {r.get('number', 'RFI')}",
+            f"{(r.get('subject') or '')[:80]} · was due {_dmy(r.get('due_date'))}",
+            link=f"/projects/{r['project_id']}?tab=RFIs",
+            priority="high",
+            meta={"rfi_id": r["id"]},
+            dedup_key=f"rfi_overdue:{r['id']}:{today}",
+        )
+
+    counts["asks_closed"] = await close_stale_asks(caller_org)
+
     return {"ok": True, "date": today, "emitted": counts}
+
+
+async def close_stale_asks(org_id) -> int:
+    """Close unread approval asks (leave, check-in, correction) whose item is no
+    longer waiting, plus yesterday's check-out reminders. Runs in the daily scan
+    and when an approver refreshes the bell."""
+    from core.notifications import reconcile_approval_notices
+    pending_leaves = [r["id"] async for r in sdb.leaves.find(
+        {"status": "pending"}, {"_id": 0, "id": 1})]
+    pending_attendance = [r["id"] async for r in sdb.attendance.find(
+        {"approval_status": "pending"}, {"_id": 0, "id": 1})]
+    pending_corrections = [r["id"] async for r in sdb.attendance_corrections.find(
+        {"status": "pending"}, {"_id": 0, "id": 1})]
+    return await reconcile_approval_notices(
+        org_id,
+        pending_leave_ids=pending_leaves,
+        pending_attendance_ids=pending_attendance,
+        pending_correction_ids=pending_corrections,
+        today=business_today().isoformat(),
+    )
 
 
 @router.post("/notifications/scan")
@@ -367,6 +406,18 @@ async def scan_and_emit(request: Request,
     user = await require_user(request, session_token, authorization)
     _require_scan_permission(user)
     return await run_scan(user_org_id(user))
+
+
+@router.post("/notifications/reconcile-asks")
+async def reconcile_asks(request: Request,
+                         session_token: Optional[str] = Cookie(default=None),
+                         authorization: Optional[str] = Header(default=None)):
+    """Clear approval asks that are no longer waiting. The bell's refresh calls
+    this for approvers, so a backlog clears without waiting for the daily scan."""
+    user = await require_user(request, session_token, authorization)
+    if not has_any_permission(user, "employees.update", "attendance.update", "attendance.approve"):
+        raise HTTPException(status_code=403, detail="Missing permission")
+    return {"ok": True, "closed": await close_stale_asks(user_org_id(user))}
 
 
 async def scheduled_scan_all_orgs():

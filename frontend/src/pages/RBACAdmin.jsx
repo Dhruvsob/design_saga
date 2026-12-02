@@ -604,7 +604,7 @@ function ResetPasswordModal({ userId, user, onClose }) {
             <div data-testid="reset-link-panel">
               <div className="text-xs text-[var(--ink-2)] mb-2">Send this one-time link to {user?.name || "the user"}:</div>
               <div className="flex gap-2">
-                <input readOnly value={link} onFocus={(e) => e.target.select()} aria-label="One-time link"
+                <input placeholder="One-time link" readOnly value={link} onFocus={(e) => e.target.select()} aria-label="One-time link"
                        className="input-flat flex-1 min-w-0 font-mono text-xs" />
                 <button type="button" onClick={copyLink} className="btn-primary text-xs"><Copy size={12} /> Copy</button>
               </div>

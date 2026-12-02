@@ -4,6 +4,7 @@ import api from "../lib/api";
 import { formatDate } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
 import { Bell, Check, X, ArrowClockwise, SlidersHorizontal, CaretLeft } from "@phosphor-icons/react";
+import ApprovalInbox from "./ApprovalInbox";
 
 const PREFERENCE_LABELS = [
   ["tasks", "Tasks"],
@@ -24,6 +25,14 @@ const KIND_COLOR = {
   milestone_overdue: "bg-[var(--danger-soft)] text-[var(--danger)]",
   leave_request: "bg-[#F5EEF7] text-[#5B2A83]",
   leave_decided: "bg-[var(--success-soft)] text-[var(--success)]",
+  attendance_pending: "bg-[#F5EEF7] text-[#5B2A83]",
+  attendance_correction: "bg-[var(--info-soft)] text-[var(--accent-strong)]",
+  late_decided: "bg-[var(--warning-soft)] text-[var(--warning)]",
+  checkout_reminder: "bg-[var(--warning-soft)] text-[var(--warning)]",
+  rfi_assigned: "bg-[var(--info-soft)] text-[var(--accent-strong)]",
+  rfi_answered: "bg-[var(--success-soft)] text-[var(--success)]",
+  rfi_overdue: "bg-[var(--danger-soft)] text-[var(--danger)]",
+  meeting: "bg-[var(--info-soft)] text-[var(--accent-strong)]",
   account_approved: "bg-[var(--success-soft)] text-[var(--success)]",
   account_rejected: "bg-[var(--danger-soft)] text-[var(--danger)]",
   client_decision: "bg-[var(--info-soft)] text-[var(--accent-strong)]",
@@ -55,6 +64,9 @@ export default function NotificationBell() {
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [preferences, setPreferences] = useState(null);
+  // Items waiting for this user's decision (leave, late arrival, correction,
+  // site check-in). Empty for anyone who cannot decide.
+  const [approvals, setApprovals] = useState({ items: [], counts: { total: 0 }, can_decide: false });
   const boxRef = useRef(null);
   const timerRef = useRef(null);
 
@@ -63,9 +75,13 @@ export default function NotificationBell() {
     // A hidden tab skips the 30 s refresh; it catches up as soon as it is shown.
     if (!force && typeof document !== "undefined" && document.visibilityState === "hidden") return;
     try {
-      const { data } = await api.get("/notifications", { params: { limit: 30 } });
+      const [{ data }, inbox] = await Promise.all([
+        api.get("/notifications", { params: { limit: 30 } }),
+        api.get("/attendance/approval-inbox").catch(() => null),
+      ]);
       setItems(data.notifications || []);
       setUnread(data.unread_count || 0);
+      if (inbox) setApprovals(inbox.data);
     } catch {
       /* silently ignore — polling shouldn't spam errors */
     }
@@ -119,7 +135,9 @@ export default function NotificationBell() {
   const scan = async () => {
     setBusy(true);
     try {
-      await load();
+      // Approvers also clear asks whose item was decided elsewhere.
+      if (approvals.can_decide) await api.post("/notifications/reconcile-asks").catch(() => null);
+      await load({ force: true });
     } finally { setBusy(false); }
   };
 
@@ -157,6 +175,15 @@ export default function NotificationBell() {
         aria-label="Notifications"
       >
         <Bell size={16} />
+        {approvals.counts?.total > 0 && (
+          <span
+            data-testid="approval-badge"
+            title="Waiting for your decision"
+            className="absolute -top-1 -left-1 min-w-[16px] h-4 px-1 bg-[var(--warning)] text-white text-[10px] font-mono font-bold flex items-center justify-center rounded-full"
+          >
+            {approvals.counts.total > 99 ? "99+" : approvals.counts.total}
+          </span>
+        )}
         {unread > 0 && (
           <span
             data-testid="notif-badge"
@@ -237,7 +264,20 @@ export default function NotificationBell() {
               >Save preferences</button>
             </div>
           ) : <div className="overflow-y-auto flex-1">
-            {sorted.length === 0 && (
+            {!settingsOpen && approvals.items?.length > 0 && (
+              <div className="p-3 border-b border-[var(--line)] bg-[var(--surface-2)]" data-testid="notif-approvals">
+                <div className="overline mb-1">WAITING FOR YOUR DECISION · {approvals.counts.total}</div>
+                <div className="text-xs text-[var(--ink-2)] mb-1">The employee is told the outcome.</div>
+                <ApprovalInbox items={approvals.items} limit={8} onDecided={() => load({ force: true })} />
+                {approvals.counts.total > 8 && (
+                  <Link to="/attendance" onClick={() => setOpen(false)}
+                    className="block text-xs mt-2 overline hover:text-[var(--accent-strong)]">
+                    OPEN ATTENDANCE FOR ALL {approvals.counts.total} →
+                  </Link>
+                )}
+              </div>
+            )}
+            {sorted.length === 0 && !approvals.items?.length && (
               <div className="p-10 text-center">
                 <Bell size={24} className="mx-auto text-[var(--ink-3)] mb-2" />
                 <div className="overline mb-1">EMPTY</div>

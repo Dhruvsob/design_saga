@@ -93,7 +93,7 @@ function WeekGrid({ data, rows, setRows, locked }) {
                 </td>
                 {data.days.map((d, di) => (
                   <td key={d} className="py-1.5 px-1">
-                    <input type="number" min="0" max="24" step="0.25" inputMode="decimal" disabled={locked}
+                    <input placeholder="0" type="number" min="0" max="24" step="0.25" inputMode="decimal" disabled={locked}
                            className="input-flat w-full !px-1 !py-1 text-center font-mono !text-xs" value={r.hours[d]}
                            aria-label={`Row ${i + 1} ${DAY_NAMES[di]} hours`}
                            onChange={(e) => set(i, { hours: { ...r.hours, [d]: e.target.value } })} />

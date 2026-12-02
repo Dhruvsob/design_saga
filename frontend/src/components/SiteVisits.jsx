@@ -494,7 +494,7 @@ export default function ProjectSiteVisits({ projectId, projectName }) {
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               <span className="font-semibold">Radius (m)</span>
-              <input type="number" min="10" max="5000" className="input-flat mt-1 w-28 block" value={fence.radius_m}
+              <input placeholder="0" type="number" min="10" max="5000" className="input-flat mt-1 w-28 block" value={fence.radius_m}
                      onChange={(e) => setFence((f) => ({ ...f, radius_m: e.target.value }))} data-testid="site-fence-radius" />
             </label>
             <button type="button" className="btn-primary" onClick={saveFence} disabled={!!busy} data-testid="site-fence-save">
@@ -588,7 +588,7 @@ function VisitCard({ v, busy, maxPhotos, isPhone, isOpenHere, onFocus, onPhoto, 
       {editing ? (
         <div className="space-y-2">
           <label htmlFor={`notes-${v.id}`} className="sr-only">Visit notes</label>
-          <textarea id={`notes-${v.id}`} className="input-flat w-full" rows={3} maxLength={2000}
+          <textarea placeholder="Draft" id={`notes-${v.id}`} className="input-flat w-full" rows={3} maxLength={2000}
                     value={draft} onChange={(e) => setDraft(e.target.value)} />
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost text-xs" onClick={() => { setEditing(false); setDraft(v.notes || ""); }}>Cancel</button>

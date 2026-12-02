@@ -189,7 +189,7 @@ export default function QuotationBuilder() {
             {q.number} · {TYPE_LABELS[q.type]} · {q.version_label}
             <span className={`status-chip chip-${q.status === "approved" || q.status === "converted" ? "paid" : q.status === "rejected" ? "overdue" : q.status === "sent" || q.status === "under_review" ? "sent" : "draft"}`}>{q.status}</span>
           </div>
-          <input
+          <input placeholder="Quotation title"
             value={q.project_title || ""}
             onChange={(e) => update({ project_title: e.target.value })}
             aria-label="Quotation title"
@@ -298,17 +298,17 @@ function Overview({ q, update, isConsult }) {
       <div className="lg:col-span-2 space-y-6">
         <Card title="EXECUTIVE SUMMARY">
           <Field label="Client requirement">
-            <textarea rows={3} className="input-flat" value={q.client_requirement || ""} onChange={(e) => update({ client_requirement: e.target.value })} />
+            <textarea placeholder="Client requirement" rows={3} className="input-flat" value={q.client_requirement || ""} onChange={(e) => update({ client_requirement: e.target.value })} />
           </Field>
           <Field label="Design intent">
-            <textarea rows={3} className="input-flat" value={q.design_intent || ""} onChange={(e) => update({ design_intent: e.target.value })} />
+            <textarea placeholder="Design intent" rows={3} className="input-flat" value={q.design_intent || ""} onChange={(e) => update({ design_intent: e.target.value })} />
           </Field>
           <div className="grid grid-cols-3 gap-3">
             <Field label="Budget range">
-              <input className="input-flat" value={q.highlights?.budget_range || ""} onChange={(e) => setHL("budget_range", e.target.value)} />
+              <input placeholder="Budget range" className="input-flat" value={q.highlights?.budget_range || ""} onChange={(e) => setHL("budget_range", e.target.value)} />
             </Field>
             <Field label="Timeline">
-              <input className="input-flat" value={q.highlights?.timeline || ""} onChange={(e) => setHL("timeline", e.target.value)} />
+              <input placeholder="Timeline" className="input-flat" value={q.highlights?.timeline || ""} onChange={(e) => setHL("timeline", e.target.value)} />
             </Field>
             <Field label="Quality level">
               <select aria-label="Quality level" className="input-flat" value={q.highlights?.quality_level || "Premium"} onChange={(e) => setHL("quality_level", e.target.value)}>
@@ -346,7 +346,7 @@ function Overview({ q, update, isConsult }) {
               ["revision_limit", "Revision limit"],
             ].map(([k, l]) => (
               <Field key={k} label={l}>
-                <input type="number" min="0" className="input-flat" value={q.deliverables?.[k] ?? 0} onChange={(e) => setDel(k, e.target.value)} />
+                <input type="number" min="0" className="input-flat" value={q.deliverables?.[k] || ""} placeholder="0" onChange={(e) => setDel(k, e.target.value)} />
               </Field>
             ))}
           </div>
@@ -356,10 +356,10 @@ function Overview({ q, update, isConsult }) {
       <div className="space-y-6">
         <Card title="META">
           <Field label="Client name">
-            <input className="input-flat" value={q.client_name || ""} onChange={(e) => update({ client_name: e.target.value })} />
+            <input placeholder="Client name" className="input-flat" value={q.client_name || ""} onChange={(e) => update({ client_name: e.target.value })} />
           </Field>
           <Field label="Location">
-            <input className="input-flat" value={q.project_location || ""} onChange={(e) => update({ project_location: e.target.value })} />
+            <input placeholder="Project location" className="input-flat" value={q.project_location || ""} onChange={(e) => update({ project_location: e.target.value })} />
           </Field>
           <Field label="Area (sq.ft)">
             <input type="number" min="0" className="input-flat" placeholder="Enter area (sq ft)" value={q.area_sqft ?? ""} onChange={(e) => update({ area_sqft: e.target.value === "" ? "" : Number(e.target.value) })} />
@@ -481,19 +481,19 @@ function BoqBuilder({ q, update, tpl, isConsult }) {
                   const amt = (Number(it.quantity) || 0) * (Number(it.rate) || 0) * (1 + (Number(it.margin_pct) || 0) / 100);
                   return (
                     <tr key={ii} className="border-b border-[var(--line-soft)]">
-                      <td><input className="input-flat" style={{ padding: "6px 8px" }} value={it.code || ""} onChange={(e) => updateItem(ci, ii, "code", e.target.value)} /></td>
+                      <td><input placeholder="Code" className="input-flat" style={{ padding: "6px 8px" }} value={it.code || ""} onChange={(e) => updateItem(ci, ii, "code", e.target.value)} /></td>
                       <td>
-                        <input className="input-flat" style={{ padding: "6px 8px" }} value={it.description || ""} onChange={(e) => updateItem(ci, ii, "description", e.target.value)} />
+                        <input placeholder="Description" className="input-flat" style={{ padding: "6px 8px" }} value={it.description || ""} onChange={(e) => updateItem(ci, ii, "description", e.target.value)} />
                         {it.product_snapshot && (
                           <div className="text-[10px] text-[var(--ink-3)] mt-0.5" data-testid="boq-library-note">
                             From library{it.product_snapshot.price != null ? ` · price ${formatINR(it.product_snapshot.price)}` : ""}{it.product_snapshot.price_valid_from ? ` from ${it.product_snapshot.price_valid_from}` : ""}
                           </div>
                         )}
                       </td>
-                      <td><input className="input-flat" style={{ padding: "6px 8px", width: 70 }} value={it.unit || ""} onChange={(e) => updateItem(ci, ii, "unit", e.target.value)} /></td>
-                      <td><input type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} value={it.quantity} onChange={(e) => updateItem(ci, ii, "quantity", Number(e.target.value) || 0)} /></td>
-                      <td><input type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 100 }} value={it.rate} onChange={(e) => updateItem(ci, ii, "rate", Number(e.target.value) || 0)} /></td>
-                      {!isConsult && <td><input type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 70 }} value={it.margin_pct} onChange={(e) => updateItem(ci, ii, "margin_pct", Number(e.target.value) || 0)} /></td>}
+                      <td><input placeholder="Unit" className="input-flat" style={{ padding: "6px 8px", width: 70 }} value={it.unit || ""} onChange={(e) => updateItem(ci, ii, "unit", e.target.value)} /></td>
+                      <td><input placeholder="0" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} value={it.quantity} onChange={(e) => updateItem(ci, ii, "quantity", Number(e.target.value) || 0)} /></td>
+                      <td><input placeholder="0.00" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 100 }} value={it.rate} onChange={(e) => updateItem(ci, ii, "rate", Number(e.target.value) || 0)} /></td>
+                      {!isConsult && <td><input placeholder="0.00" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 70 }} value={it.margin_pct} onChange={(e) => updateItem(ci, ii, "margin_pct", Number(e.target.value) || 0)} /></td>}
                       <td className="font-mono text-right">{fmt(amt)}</td>
                       {!isConsult && (
                       <td>
@@ -627,16 +627,16 @@ function Materials({ q, update, tpl }) {
           <tbody>
             {(q.materials || []).map((m, i) => (
               <tr key={i} className="border-b border-[var(--line-soft)]">
-                <td><input className="input-flat" style={{ padding: "6px 8px" }} value={m.category || ""} onChange={(e) => setRow(i, "category", e.target.value)} /></td>
-                <td><input className="input-flat" style={{ padding: "6px 8px" }} value={m.brand_premium || ""} onChange={(e) => setRow(i, "brand_premium", e.target.value)} /></td>
-                <td><input className="input-flat" style={{ padding: "6px 8px" }} value={m.brand_standard || ""} onChange={(e) => setRow(i, "brand_standard", e.target.value)} /></td>
-                <td><input className="input-flat" style={{ padding: "6px 8px" }} value={m.brand_budget || ""} onChange={(e) => setRow(i, "brand_budget", e.target.value)} /></td>
+                <td><input placeholder="Category" className="input-flat" style={{ padding: "6px 8px" }} value={m.category || ""} onChange={(e) => setRow(i, "category", e.target.value)} /></td>
+                <td><input placeholder="Brand premium" className="input-flat" style={{ padding: "6px 8px" }} value={m.brand_premium || ""} onChange={(e) => setRow(i, "brand_premium", e.target.value)} /></td>
+                <td><input placeholder="Brand standard" className="input-flat" style={{ padding: "6px 8px" }} value={m.brand_standard || ""} onChange={(e) => setRow(i, "brand_standard", e.target.value)} /></td>
+                <td><input placeholder="Brand budget" className="input-flat" style={{ padding: "6px 8px" }} value={m.brand_budget || ""} onChange={(e) => setRow(i, "brand_budget", e.target.value)} /></td>
                 <td>
                   <select aria-label="Selected tier" className="input-flat" style={{ padding: "6px 8px" }} value={m.selected_tier || "Standard"} onChange={(e) => setRow(i, "selected_tier", e.target.value)}>
                     {tpl.brand_tiers.map((b) => <option key={b}>{b}</option>)}
                   </select>
                 </td>
-                <td><input className="input-flat" style={{ padding: "6px 8px" }} value={m.notes || ""} onChange={(e) => setRow(i, "notes", e.target.value)} /></td>
+                <td><input placeholder="Notes" className="input-flat" style={{ padding: "6px 8px" }} value={m.notes || ""} onChange={(e) => setRow(i, "notes", e.target.value)} /></td>
                 <td><button onClick={() => removeRow(i)} className="text-[var(--danger)]"><Trash size={14} /></button></td>
               </tr>
             ))}
@@ -657,7 +657,7 @@ function Costing({ q, update }) {
       <Card title="ADJUST COMMERCIALS">
         <Field label="Discount %"><input type="number" min="0" className="input-flat" placeholder="Enter discount %" value={c.discount_pct ?? ""} onChange={(e) => setC("discount_pct", e.target.value)} /></Field>
         <Field label="Contingency %"><input type="number" min="0" className="input-flat" placeholder="Enter contingency %" value={c.contingency_pct ?? ""} onChange={(e) => setC("contingency_pct", e.target.value)} /></Field>
-        <Field label="GST %"><input type="number" min="0" className="input-flat" value={c.tax_pct || 18} onChange={(e) => setC("tax_pct", e.target.value)} /></Field>
+        <Field label="GST %"><input placeholder="0.00" type="number" min="0" className="input-flat" value={c.tax_pct || 18} onChange={(e) => setC("tax_pct", e.target.value)} /></Field>
         <p className="text-xs text-[var(--ink-2)] mt-2">Save to recompute totals on the server.</p>
       </Card>
 
@@ -727,7 +727,7 @@ function PaymentPlan({ q, update, tpl }) {
           <tbody>
             {(q.payment_plan || []).map((p, i) => (
               <tr key={i} className="border-b border-[var(--line-soft)]">
-                <td><input className="input-flat" style={{ padding: "6px 8px" }} value={p.label || ""} onChange={(e) => setRow(i, "label", e.target.value)} /></td>
+                <td><input placeholder="Label" className="input-flat" style={{ padding: "6px 8px" }} value={p.label || ""} onChange={(e) => setRow(i, "label", e.target.value)} /></td>
                 <td>
                   <select aria-label="Milestone type" className="input-flat" style={{ padding: "6px 8px" }} value={p.type || "milestone"} onChange={(e) => setRow(i, "type", e.target.value)}>
                     <option value="milestone">milestone</option>
@@ -735,10 +735,10 @@ function PaymentPlan({ q, update, tpl }) {
                     <option value="custom">custom</option>
                   </select>
                 </td>
-                <td><input type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} value={p.percentage} onChange={(e) => setRow(i, "percentage", e.target.value)} /></td>
+                <td><input placeholder="0.00" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} value={p.percentage} onChange={(e) => setRow(i, "percentage", e.target.value)} /></td>
                 <td><input type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} placeholder="Days" value={p.due_after_days ?? ""} onChange={(e) => setRow(i, "due_after_days", e.target.value)} /></td>
                 <td className="font-mono text-right">{fmt(p.amount)}</td>
-                <td><input className="input-flat" style={{ padding: "6px 8px" }} value={p.notes || ""} onChange={(e) => setRow(i, "notes", e.target.value)} /></td>
+                <td><input placeholder="Notes" className="input-flat" style={{ padding: "6px 8px" }} value={p.notes || ""} onChange={(e) => setRow(i, "notes", e.target.value)} /></td>
                 <td><button onClick={() => removeRow(i)} className="text-[var(--danger)]"><Trash size={14} /></button></td>
               </tr>
             ))}
@@ -782,8 +782,8 @@ function Timeline({ q, update, tpl }) {
         {(q.timeline || []).map((p, i) => (
           <div key={i} className="grid grid-cols-12 gap-3 items-center">
             <input className="input-flat col-span-5" value={p.phase || ""} onChange={(e) => setRow(i, "phase", e.target.value)} placeholder="Phase name" />
-            <div className="col-span-2"><input type="number" min="0" className="input-flat" value={p.start_offset_weeks || 0} onChange={(e) => setRow(i, "start_offset_weeks", e.target.value)} placeholder="Start (wk)" /></div>
-            <div className="col-span-2"><input type="number" min="0" className="input-flat" value={p.duration_weeks || 0} onChange={(e) => setRow(i, "duration_weeks", e.target.value)} placeholder="Duration" /></div>
+            <div className="col-span-2"><input type="number" min="0" className="input-flat" value={p.start_offset_weeks ?? ""} onChange={(e) => setRow(i, "start_offset_weeks", e.target.value)} placeholder="Start (wk)" /></div>
+            <div className="col-span-2"><input type="number" min="0" className="input-flat" value={p.duration_weeks ?? ""} onChange={(e) => setRow(i, "duration_weeks", e.target.value)} placeholder="Duration" /></div>
             <div className="col-span-2 h-6 bg-[var(--line-soft)] relative">
               <div className="absolute top-0 h-6 bg-[var(--accent)]" style={{ left: `${(p.start_offset_weeks / Math.max(total, 1)) * 100}%`, width: `${(p.duration_weeks / Math.max(total, 1)) * 100}%` }} />
             </div>
@@ -825,10 +825,10 @@ function Terms({ q, update, tpl }) {
         {(q.terms || []).map((t, i) => (
           <div key={i} className="border border-[var(--line)] rounded-lg p-4">
             <div className="flex items-center justify-between mb-2">
-              <input className="font-display font-bold text-lg bg-transparent outline-none border-b border-transparent focus:border-[var(--accent)]" value={t.section || ""} onChange={(e) => setRow(i, "section", e.target.value)} />
+              <input placeholder="Section" className="font-display font-bold text-lg bg-transparent outline-none border-b border-transparent focus:border-[var(--accent)]" value={t.section || ""} onChange={(e) => setRow(i, "section", e.target.value)} />
               <button onClick={() => removeRow(i)} className="text-[var(--danger)]"><Trash size={14} /></button>
             </div>
-            <textarea rows={3} className="input-flat" value={t.content || ""} onChange={(e) => setRow(i, "content", e.target.value)} />
+            <textarea placeholder="Content" rows={3} className="input-flat" value={t.content || ""} onChange={(e) => setRow(i, "content", e.target.value)} />
           </div>
         ))}
       </div>

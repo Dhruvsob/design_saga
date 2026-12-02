@@ -124,7 +124,7 @@ function NewTransmittal({ projectId, drawings, purposes, people, onClose, onDone
           </label>
         </div>
         <label className="block text-xs text-[var(--ink-2)]">Note (optional)
-          <textarea className="input-flat w-full mt-1" rows={2} maxLength={1000} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+          <textarea placeholder="Note" className="input-flat w-full mt-1" rows={2} maxLength={1000} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.share_in_portal} onChange={(e) => setForm({ ...form, share_in_portal: e.target.checked })} />

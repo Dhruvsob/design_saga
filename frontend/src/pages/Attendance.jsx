@@ -1358,9 +1358,9 @@ function EmployeeSetupCard() {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Shift start"><input type="time" className="input-flat w-full" value={cfg.shift_start} onChange={(e) => setCfg({ ...cfg, shift_start: e.target.value })} data-testid="setup-shift-start" /></Field>
             <Field label="Shift end"><input type="time" className="input-flat w-full" value={cfg.shift_end} onChange={(e) => setCfg({ ...cfg, shift_end: e.target.value })} /></Field>
-            <Field label="Grace (min · blank = policy)"><input type="number" min="0" className="input-flat w-full" value={cfg.grace_minutes} onChange={(e) => setCfg({ ...cfg, grace_minutes: e.target.value })} data-testid="setup-grace" /></Field>
-            {canPayroll && <Field label="Payroll basis days"><input type="number" min="0" className="input-flat w-full" value={cfg.payroll_basis_days} onChange={(e) => setCfg({ ...cfg, payroll_basis_days: e.target.value })} data-testid="setup-basis" /></Field>}
-            {canPayroll && <Field label="Flat monthly salary (₹)"><input type="number" min="0" className="input-flat w-full" value={cfg.monthly_salary} onChange={(e) => setCfg({ ...cfg, monthly_salary: e.target.value })} data-testid="setup-monthly-salary" /></Field>}
+            <Field label="Grace (min · blank = policy)"><input placeholder="0" type="number" min="0" className="input-flat w-full" value={cfg.grace_minutes} onChange={(e) => setCfg({ ...cfg, grace_minutes: e.target.value })} data-testid="setup-grace" /></Field>
+            {canPayroll && <Field label="Payroll basis days"><input placeholder="0" type="number" min="0" className="input-flat w-full" value={cfg.payroll_basis_days} onChange={(e) => setCfg({ ...cfg, payroll_basis_days: e.target.value })} data-testid="setup-basis" /></Field>}
+            {canPayroll && <Field label="Flat monthly salary (₹)"><input placeholder="0.00" type="number" min="0" className="input-flat w-full" value={cfg.monthly_salary} onChange={(e) => setCfg({ ...cfg, monthly_salary: e.target.value })} data-testid="setup-monthly-salary" /></Field>}
             {canPayroll && <Field label="Effective salary used">
               <div className="input-flat w-full bg-[var(--surface-2)] font-mono text-sm">{inr(cfg.net_monthly_structure > 0 ? cfg.net_monthly_structure : cfg.monthly_salary)}</div>
             </Field>}
@@ -1430,7 +1430,7 @@ function ShortLeaveCard() {
       </SearchSelect>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date"><input type="date" className="input-flat w-full" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="sl-date" /></Field>
-        <Field label="Hours"><input type="number" min="0.5" step="0.5" className="input-flat w-full" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} data-testid="sl-hours" /></Field>
+        <Field label="Hours"><input placeholder="0" type="number" min="0.5" step="0.5" className="input-flat w-full" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} data-testid="sl-hours" /></Field>
       </div>
       <input className="input-flat w-full" placeholder="Reason (optional) — e.g. doctor visit" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} data-testid="sl-reason" />
       <button onClick={save} disabled={busy} className="btn-primary text-xs" data-testid="sl-save">
@@ -1489,9 +1489,9 @@ function LateConfigCard({ policy, onSaved }) {
         </div>
         {p.late_fine_enabled && (
           <div className="grid grid-cols-3 gap-2">
-            <Field label="Fine / occurrence (₹)"><input type="number" min="0" className="input-flat w-full" value={p.late_fine_amount ?? 100} onChange={(e) => setP({ ...p, late_fine_amount: e.target.value })} data-testid="late-fine-amount" /></Field>
-            <Field label="Max / day (₹, 0=∞)"><input type="number" min="0" className="input-flat w-full" value={p.late_fine_daily_cap ?? 500} onChange={(e) => setP({ ...p, late_fine_daily_cap: e.target.value })} data-testid="late-fine-cap" /></Field>
-            <Field label="Grace (min)"><input type="number" min="0" className="input-flat w-full" value={p.grace_minutes ?? 15} onChange={(e) => setP({ ...p, grace_minutes: e.target.value })} data-testid="late-grace" /></Field>
+            <Field label="Fine / occurrence (₹)"><input placeholder="0.00" type="number" min="0" className="input-flat w-full" value={p.late_fine_amount ?? 100} onChange={(e) => setP({ ...p, late_fine_amount: e.target.value })} data-testid="late-fine-amount" /></Field>
+            <Field label="Max / day (₹, 0=∞)"><input placeholder="0" type="number" min="0" className="input-flat w-full" value={p.late_fine_daily_cap ?? 500} onChange={(e) => setP({ ...p, late_fine_daily_cap: e.target.value })} data-testid="late-fine-cap" /></Field>
+            <Field label="Grace (min)"><input placeholder="0" type="number" min="0" className="input-flat w-full" value={p.grace_minutes ?? 15} onChange={(e) => setP({ ...p, grace_minutes: e.target.value })} data-testid="late-grace" /></Field>
           </div>
         )}
       </div>
@@ -1759,12 +1759,12 @@ function GeoPolicyTab({ projects }) {
           </div>
           <div>
             <label className="block text-[10px] font-mono uppercase text-[var(--ink-2)] mb-1">Grace (minutes)</label>
-            <input type="number" min="0" className="input-flat w-full" value={policy.grace_minutes ?? 15}
+            <input placeholder="0" type="number" min="0" className="input-flat w-full" value={policy.grace_minutes ?? 15}
                    onChange={(e) => setP({ grace_minutes: e.target.value })} data-testid="policy-grace" />
           </div>
           <div>
             <label className="block text-[10px] font-mono uppercase text-[var(--ink-2)] mb-1">Max GPS accuracy (m)</label>
-            <input type="number" min="0" className="input-flat w-full" value={policy.max_gps_accuracy_m ?? 100}
+            <input placeholder="0" type="number" min="0" className="input-flat w-full" value={policy.max_gps_accuracy_m ?? 100}
                    onChange={(e) => setP({ max_gps_accuracy_m: e.target.value })} data-testid="policy-accuracy" />
           </div>
         </div>
@@ -1898,7 +1898,7 @@ function MonthPicker({ ym, setYm }) {
       <select aria-label="M" className="input-flat" value={ym.m} onChange={(e) => setYm({ ...ym, m: Number(e.target.value) })}>
         {months.map((mn, i) => <option key={mn} value={i+1}>{mn}</option>)}
       </select>
-      <input type="number" aria-label="Year" min="2000" max="2100" className="input-flat w-24" value={ym.y} onChange={(e) => setYm({ ...ym, y: Number(e.target.value) })} />
+      <input placeholder="0" type="number" aria-label="Year" min="2000" max="2100" className="input-flat w-24" value={ym.y} onChange={(e) => setYm({ ...ym, y: Number(e.target.value) })} />
     </div>
   );
 }
@@ -1956,7 +1956,7 @@ function LeaveAllowance({ value, onChange }) {
         <h3 className="font-display font-bold text-lg mr-auto">Leave policy</h3>
         <label className="flex items-center gap-2 text-sm">
           Every employee gets
-          <input type="number" min="0" max="31" step="1" className="input-flat !w-16 text-center font-semibold"
+          <input placeholder="0" type="number" min="0" max="31" step="1" className="input-flat !w-16 text-center font-semibold"
                  value={value} onChange={(e) => onChange(e.target.value)} aria-label="Paid leaves per month"
                  data-testid="policy-paid-leave-allowance" />
           paid leave{allowance === 1 ? "" : "s"} per month

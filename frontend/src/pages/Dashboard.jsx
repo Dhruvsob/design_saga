@@ -4,6 +4,7 @@ import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import GettingStarted from "../components/GettingStarted";
 import MyDay from "../components/MyDay";
+import ApprovalInbox from "../components/ApprovalInbox";
 import { formatDate, statusLabel } from "../lib/format";
 import {
   ArrowUpRight, Clock, Briefcase, Lightning, CheckCircle,
@@ -22,6 +23,19 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { hasPerm, user } = useAuth();
   const canStats = hasPerm("dashboard.read");
+  // Items this user can decide right now (empty for everyone else).
+  const [inbox, setInbox] = useState({ items: [], counts: { total: 0 } });
+
+  const loadInbox = async () => {
+    try {
+      const { data } = await api.get("/attendance/approval-inbox");
+      setInbox(data);
+    } catch {
+      /* keep the last list; the counts above still show */
+    }
+  };
+
+  useEffect(() => { if (canStats) loadInbox(); }, [canStats]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = async () => {
     if (!canStats) { setLoading(false); return; }
@@ -199,7 +213,7 @@ export default function Dashboard() {
             <div className="overline">WAITING FOR YOU</div>
             <Stack size={16} className="text-[var(--ink-3)]" />
           </div>
-          {approvals.length === 0 ? (
+          {approvals.length === 0 && inbox.items.length === 0 ? (
             <div className="text-sm text-[var(--ink-2)] py-6 flex items-center gap-2"><CheckCircle size={16} className="text-[var(--success)]" /> Nothing waiting for approval.</div>
           ) : (
             <div className="space-y-2">
@@ -213,6 +227,19 @@ export default function Dashboard() {
                   <span className="font-display font-bold text-lg tabular-nums">{a.count}</span>
                 </button>
               ))}
+            </div>
+          )}
+          {inbox.items.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-[var(--line-soft)]" data-testid="dashboard-approve-list">
+              <div className="overline mb-1">DECIDE HERE · {inbox.counts.total}</div>
+              <ApprovalInbox items={inbox.items} limit={6}
+                onDecided={() => { loadInbox(); load(); }} />
+              {inbox.counts.total > 6 && (
+                <button type="button" onClick={() => navigate("/attendance")}
+                  className="mt-2 overline hover:text-[var(--accent-strong)]">
+                  OPEN ATTENDANCE FOR ALL {inbox.counts.total} →
+                </button>
+              )}
             </div>
           )}
         </div>}

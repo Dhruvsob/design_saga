@@ -17,7 +17,9 @@ Notification schema
                          # invoice_due | invoice_overdue |
                          # milestone_due | milestone_overdue |
                          # leave_request | leave_decided |
-                         # attendance_pending | payroll_due | account_approved | account_rejected
+                         # attendance_pending | attendance_correction |
+                         # late_decided | checkout_reminder | payroll_due |
+                         # account_approved | account_rejected
   title, body,           # short user-facing strings
   link,                  # relative frontend path e.g. "/tasks/tsk_xxx"
   priority,              # low | normal | high | urgent
@@ -26,6 +28,14 @@ Notification schema
   dedup_key,             # optional; unique per (org_id, user_id, dedup_key)
   created_at, expires_at (optional)
 }
+
+Approval asks
+-------------
+A notice that asks someone to decide (leave_request, attendance_pending,
+attendance_correction) carries the id of the item it is about in `meta`.
+Those notices are closed as soon as the item is decided, and the daily scan
+closes any whose item is no longer waiting, so the bell only keeps asks that
+still need an answer.
 """
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
@@ -40,7 +50,9 @@ VALID_KINDS = {
     "invoice_due", "invoice_overdue",
     "milestone_due", "milestone_overdue",
     "leave_request", "leave_decided",
-    "attendance_pending", "attendance_decided", "payroll_due",
+    "attendance_pending", "attendance_decided", "attendance_correction",
+    "late_decided", "checkout_reminder", "payroll_due",
+    "rfi_assigned", "rfi_answered", "rfi_overdue",
     "account_approved", "account_rejected",
     "meeting", "reminder",
     "collection_reminder", "collection_due", "collection_overdue",
@@ -57,6 +69,9 @@ NOTIFICATION_CATEGORY_BY_KIND = {
     "payroll_due": "finance",
     "leave_request": "attendance", "leave_decided": "attendance",
     "attendance_pending": "attendance", "attendance_decided": "attendance",
+    "attendance_correction": "attendance", "late_decided": "attendance",
+    "checkout_reminder": "attendance",
+    "rfi_assigned": "tasks", "rfi_answered": "tasks", "rfi_overdue": "tasks",
     "meeting": "calendar", "reminder": "calendar", "calendar_sync": "calendar",
     "collection_reminder": "finance", "collection_due": "finance", "collection_overdue": "finance",
 }
@@ -193,3 +208,64 @@ async def emit_hr(kind: str, title: str, body: str = "",
     async for u in db.users.find(q, {"_id": 0, "user_id": 1}):
         ids.append(u["user_id"])
     return await emit(ids, kind, title, body, link, priority, meta, dedup_key)
+
+
+# ---------------------------------------------------------------- closing asks
+def _closed() -> dict:
+    return {"$set": {"read": True, "read_at": iso_now(), "resolved": True}}
+
+
+async def close_approval_notices(org_id: Optional[str], *, leave_id: Optional[str] = None,
+                                 attendance_id: Optional[str] = None,
+                                 correction_id: Optional[str] = None) -> int:
+    """Close the unread asks about one decided item, for every approver in the
+    workspace. Only ask kinds are touched, so e.g. `leave_decided` stays."""
+    clauses = []
+    if leave_id:
+        clauses.append({"kind": "leave_request", "meta.leave_id": leave_id})
+    if attendance_id:
+        clauses.append({"kind": "attendance_pending", "meta.attendance_id": attendance_id})
+    if correction_id:
+        clauses.append({"kind": "attendance_correction", "meta.correction_id": correction_id})
+    if not clauses or not org_id:
+        return 0
+    res = await db.notifications.update_many(
+        {"org_id": org_id, "read": False, "$or": clauses}, _closed())
+    return res.modified_count
+
+
+async def close_user_notice(org_id: Optional[str], user_id: Optional[str],
+                            dedup_key: Optional[str]) -> int:
+    """Close one person's reminder, e.g. the check-out reminder once they punch out."""
+    if not (org_id and user_id and dedup_key):
+        return 0
+    res = await db.notifications.update_many(
+        {"org_id": org_id, "user_id": user_id, "dedup_key": dedup_key, "read": False},
+        _closed())
+    return res.modified_count
+
+
+async def reconcile_approval_notices(org_id: Optional[str], *, pending_leave_ids,
+                                     pending_attendance_ids, pending_correction_ids,
+                                     today: str) -> int:
+    """Close unread asks whose item is no longer waiting, and yesterday's
+    check-out reminders. Idempotent; run by the daily scan."""
+    if not org_id:
+        return 0
+    closed = 0
+    for kind, field, live in (
+        ("leave_request", "meta.leave_id", pending_leave_ids),
+        ("attendance_pending", "meta.attendance_id", pending_attendance_ids),
+        ("attendance_correction", "meta.correction_id", pending_correction_ids),
+    ):
+        res = await db.notifications.update_many(
+            {"org_id": org_id, "read": False, "kind": kind,
+             field: {"$exists": True, "$nin": sorted(set(live))}},
+            _closed())
+        closed += res.modified_count
+    res = await db.notifications.update_many(
+        {"org_id": org_id, "read": False,
+         "dedup_key": {"$regex": "^checkout-reminder:"},
+         "meta.date": {"$ne": today}},
+        _closed())
+    return closed + res.modified_count

@@ -93,7 +93,7 @@ export default function AcceptInvite() {
               Only you will know it.
             </p>
             <form onSubmit={submit} className="space-y-3">
-              <input type="email" value={invite.email || ""} autoComplete="username" readOnly hidden />
+              <input placeholder="name@company.com" type="email" value={invite.email || ""} autoComplete="username" readOnly hidden />
               <label className="block">
                 <span className="sr-only">New password</span>
                 <div className="relative">

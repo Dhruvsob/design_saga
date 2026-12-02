@@ -42,7 +42,7 @@ function LinkModal({ person, onClose }) {
             Send this link to {person.name} by WhatsApp or email. They can view the project and approve or send back what you ask them to.
             For safety it is shown only now. If it gets lost, make a new link (the old one stops working).
           </p>
-          <input readOnly className="input-flat w-full font-mono text-xs" value={url} onFocus={(e) => e.target.select()} aria-label="Personal client link" data-testid="portal-link-value" />
+          <input placeholder="Personal client link" readOnly className="input-flat w-full font-mono text-xs" value={url} onFocus={(e) => e.target.select()} aria-label="Personal client link" data-testid="portal-link-value" />
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={onClose}>Done</button>
             <button type="button" className="btn-primary" onClick={copy} data-testid="portal-link-copy"><Copy size={14} /> Copy link</button>

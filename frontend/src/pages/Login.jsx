@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../lib/api";
 import { forgetWorkspace, isWorkspaceSlug, rememberedWorkspace, rememberWorkspace } from "../lib/workspace";
-import { GoogleLogo, LockKey, User, Warning } from "@phosphor-icons/react";
+import { Eye, EyeSlash, GoogleLogo, LockKey, User, Warning } from "@phosphor-icons/react";
 
 /** The studio this device last signed in to (or `?workspace=<short-name>`),
  *  shown so staff recognise their own workspace on the shared Gamaa sign-in. */
@@ -42,17 +42,46 @@ function extractError(detail, fallback = "Something went wrong.") {
   return typeof detail === "object" ? (detail.msg || fallback) : String(detail);
 }
 
+// Only the email or Employee ID is remembered on this device, never the password.
+// Storage can be blocked (private mode), so every access is guarded.
+const LAST_ID_KEY = "gamaa.login.identifier";
+function rememberedIdentifier() {
+  try { return window.localStorage.getItem(LAST_ID_KEY) || ""; } catch { return ""; }
+}
+function storeIdentifier(value) {
+  try {
+    if (value) window.localStorage.setItem(LAST_ID_KEY, value);
+    else window.localStorage.removeItem(LAST_ID_KEY);
+  } catch { /* storage unavailable: the field just starts empty next time */ }
+}
+
+// Turn a failed sign-in into a sentence the person can act on.
+function loginFailure(ex) {
+  if (!ex?.response) return "Can't reach the server. Check your internet connection and try again.";
+  const status = ex.response.status;
+  const detail = ex.response.data?.detail;
+  if (status === 401) return "Those details don't match. Check the email or ID and the password, then try again.";
+  if (status === 429 || status === 409) return extractError(detail, "Too many attempts. Wait a few minutes and try again.");
+  if (status >= 500) return "The server had a problem. Please try again in a moment.";
+  return extractError(detail, "Sign-in failed. Please try again.");
+}
+
 // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
 export default function Login() {
   const { loading, user, loginWithPassword } = useAuth();
-  const [identifier, setIdentifier] = useState("");
+  const [remembered] = useState(() => rememberedIdentifier());
+  const [identifier, setIdentifier] = useState(remembered);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [capsOn, setCapsOn] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [ws, clearWs] = useWorkspaceBrand();
   const [logoFailed, setLogoFailed] = useState(false);
   const wsName = ws?.display_name || ws?.name || "";
   const wsLogo = !logoFailed && ws?.branding?.logo_url;
+  // "Not you?" only when the ID on screen came from this device's memory.
+  const hasRemembered = Boolean(remembered) && identifier === remembered;
 
   const handleGoogle = () => {
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
@@ -62,16 +91,24 @@ export default function Login() {
 
   const handlePasswordLogin = async (e) => {
     e.preventDefault();
+    const id = identifier.trim();
     setErr("");
     setBusy(true);
     try {
-      await loginWithPassword(identifier.trim(), password, ws?.slug);
+      await loginWithPassword(id, password, ws?.slug);
+      storeIdentifier(id);
       window.location.href = "/dashboard";
     } catch (ex) {
-      setErr(extractError(ex?.response?.data?.detail, "Login failed"));
+      setErr(loginFailure(ex));
     } finally {
       setBusy(false);
     }
+  };
+
+  const useAnotherId = () => {
+    storeIdentifier("");
+    setIdentifier("");
+    setErr("");
   };
 
   if (loading) {
@@ -146,72 +183,126 @@ export default function Login() {
             ) : "Projects, clients, finances and team — a single calm workspace for architecture & interior design firms."}
           </p>
 
-          {/* Google SSO */}
+          {/* ID + Password form: the main way in */}
+          <form onSubmit={handlePasswordLogin} className="space-y-3" data-testid="password-login-form">
+            <label className="block">
+              <span className="sr-only">Email or Employee ID</span>
+              <div className="relative">
+                <User size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)] pointer-events-none" />
+                <input
+                  required
+                  data-testid="login-identifier"
+                  className="input-flat w-full pl-9"
+                  placeholder="Email or Employee ID"
+                  value={identifier}
+                  onChange={(e) => { setErr(""); setIdentifier(e.target.value); }}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  inputMode="email"
+                  enterKeyHint="next"
+                  autoFocus={!identifier}
+                  disabled={busy}
+                />
+              </div>
+            </label>
+
+            <label className="block">
+              <span className="sr-only">Password</span>
+              <div className="relative">
+                <LockKey size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)] pointer-events-none" />
+                <input
+                  required
+                  type={showPassword ? "text" : "password"}
+                  data-testid="login-password"
+                  className="input-flat w-full pl-9 pr-10"
+                  placeholder="Password"
+                  value={password}
+                  onChange={(e) => { setErr(""); setPassword(e.target.value); }}
+                  onKeyDown={(e) => setCapsOn(e.getModifierState?.("CapsLock") ?? false)}
+                  onKeyUp={(e) => setCapsOn(e.getModifierState?.("CapsLock") ?? false)}
+                  onBlur={() => setCapsOn(false)}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  autoFocus={Boolean(identifier)}
+                  enterKeyHint="go"
+                  disabled={busy}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  title={showPassword ? "Hide password" : "Show password"}
+                  data-testid="login-toggle-password"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[var(--ink-3)] hover:text-[var(--ink)]"
+                >
+                  {showPassword ? <EyeSlash size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </label>
+
+            {capsOn && (
+              <div className="text-xs text-[var(--warning)] flex items-center gap-1.5" role="status" data-testid="login-caps-warning">
+                <Warning size={12} /> Caps Lock is on. Passwords are case-sensitive.
+              </div>
+            )}
+
+            {err && (
+              <div
+                className="border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-2 rounded-lg flex items-start gap-2"
+                data-testid="login-error"
+                role="alert"
+              >
+                <Warning size={13} className="mt-px shrink-0" />
+                <span>{err}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              data-testid="login-password-btn"
+              className="btn-primary w-full justify-center py-3"
+              style={{ fontSize: 14 }}
+            >
+              {busy ? "Signing in…" : "Sign in"}
+            </button>
+
+            <div className="flex items-center justify-between gap-3 text-xs text-[var(--ink-3)] pt-1">
+              <span>
+                Forgot your password? Ask your studio administrator for a reset link.
+              </span>
+              {hasRemembered && (
+                <button type="button" onClick={useAnotherId}
+                  className="shrink-0 underline underline-offset-4 hover:text-[var(--ink)]"
+                  data-testid="login-use-other-id">
+                  Not you?
+                </button>
+              )}
+            </div>
+          </form>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3 my-6">
+            <div className="h-px flex-1 bg-[var(--line)]" />
+            <span className="text-[10px] font-mono uppercase tracking-widest text-[var(--ink-3)]">or</span>
+            <div className="h-px flex-1 bg-[var(--line)]" />
+          </div>
+
+          {/* Google SSO: secondary, for accounts that sign in with Google */}
           <button
             data-testid="login-google-btn"
             type="button"
             onClick={handleGoogle}
-            className="btn-primary w-full justify-center gap-2.5 py-3 mb-5"
+            disabled={busy}
+            className="btn-ghost w-full justify-center gap-2.5 py-3"
             style={{ fontSize: 14 }}
           >
             <GoogleLogo size={17} weight="bold" />
             Continue with Google
           </button>
-
-          {/* Divider */}
-          <div className="flex items-center gap-3 mb-5">
-            <div className="h-px flex-1 bg-[var(--line)]" />
-            <span className="text-[10px] font-mono uppercase tracking-widest text-[var(--ink-3)]">or Studio ID</span>
-            <div className="h-px flex-1 bg-[var(--line)]" />
-          </div>
-
-          {/* ID + Password form */}
-          <form onSubmit={handlePasswordLogin} className="space-y-3" data-testid="password-login-form">
-            <div className="relative">
-              <User size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)] pointer-events-none" />
-              <input
-                required
-                data-testid="login-identifier"
-                className="input-flat w-full pl-9"
-                placeholder="Email or Employee ID"
-                aria-label="Email or Employee ID"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                autoComplete="username"
-              />
-            </div>
-            <div className="relative">
-              <LockKey size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)] pointer-events-none" />
-              <input
-                required
-                type="password"
-                data-testid="login-password"
-                className="input-flat w-full pl-9"
-                placeholder="Password"
-                aria-label="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-            </div>
-            {err && (
-              <div
-                className="border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-2 rounded-lg flex items-center gap-2"
-                data-testid="login-error"
-                role="alert"
-              >
-                <Warning size={13} /> {err}
-              </div>
-            )}
-            <button
-              type="submit"
-              disabled={busy}
-              data-testid="login-password-btn"
-              className="btn-ghost w-full justify-center py-2.5"
-            >
-              {busy ? "Signing in…" : "Sign in with password"}
-            </button>
-          </form>
         </div>
 
         {/* Footer */}

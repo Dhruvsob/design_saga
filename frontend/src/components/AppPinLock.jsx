@@ -43,12 +43,12 @@ export function MandatoryPinSetupOverlay() {
           <input type="password" inputMode="numeric" maxLength={6} autoComplete="new-password"
             className="input-flat w-full mt-1 text-center font-mono text-xl" value={pin}
             onChange={(event) => { setError(""); setPin(cleanPin(event.target.value)); }}
-            data-testid="mandatory-pin-new" autoFocus /></label>
+            data-testid="mandatory-pin-new" autoFocus placeholder="4 or 6 digits" /></label>
         <label className="block mt-3"><span className="text-xs text-[var(--ink-2)]">Confirm PIN</span>
           <input type="password" inputMode="numeric" maxLength={6} autoComplete="new-password"
             className="input-flat w-full mt-1 text-center font-mono text-xl" value={confirmPin}
             onChange={(event) => { setError(""); setConfirmPin(cleanPin(event.target.value)); }}
-            data-testid="mandatory-pin-confirm" /></label>
+            data-testid="mandatory-pin-confirm" placeholder="Type the PIN again" /></label>
         {error && <div className="text-xs text-[var(--danger)] text-center mt-3" role="alert">{error}</div>}
         <button className="btn-primary w-full justify-center mt-4" disabled={busy || !validPin(pin)}>
           <ShieldCheck size={15} /> {busy ? "Saving..." : "Save personal PIN"}
@@ -210,14 +210,14 @@ export function PinSecurityDialog({ onClose }) {
             {mode === "change" && (
               <label className="block"><span className="text-xs text-[var(--ink-2)]">Current PIN</span>
                 <input type="password" inputMode="numeric" maxLength={6} autoComplete="off" className="input-flat w-full mt-1"
-                  value={currentPin} onChange={(event) => setCurrentPin(cleanPin(event.target.value))} /></label>
+                  value={currentPin} onChange={(event) => setCurrentPin(cleanPin(event.target.value))} placeholder="Your current PIN" /></label>
             )}
             <label className="block"><span className="text-xs text-[var(--ink-2)]">New 4- or 6-digit PIN</span>
               <input type="password" inputMode="numeric" maxLength={6} autoComplete="off" className="input-flat w-full mt-1"
-                value={pin} onChange={(event) => setPin(cleanPin(event.target.value))} data-testid="pin-setup-new" /></label>
+                value={pin} onChange={(event) => setPin(cleanPin(event.target.value))} data-testid="pin-setup-new" placeholder="4 or 6 digits" /></label>
             <label className="block"><span className="text-xs text-[var(--ink-2)]">Confirm PIN</span>
               <input type="password" inputMode="numeric" maxLength={6} autoComplete="off" className="input-flat w-full mt-1"
-                value={confirmPin} onChange={(event) => setConfirmPin(cleanPin(event.target.value))} data-testid="pin-setup-confirm" /></label>
+                value={confirmPin} onChange={(event) => setConfirmPin(cleanPin(event.target.value))} data-testid="pin-setup-confirm" placeholder="Type the PIN again" /></label>
             {error && <div className="text-xs text-[var(--danger)]" role="alert">{error}</div>}
             <div className="flex justify-end gap-2 pt-2">
               {enabled && <button type="button" className="btn-ghost" onClick={() => setMode("summary")}>Back</button>}

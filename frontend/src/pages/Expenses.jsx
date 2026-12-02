@@ -326,7 +326,7 @@ function CreateExpense({ onClose, onCreated, initial = null, expenseId = null })
   return (
     <Modal onClose={close} title={expenseId ? "Correct Expense Claim" : "Submit Expense Claim"} eyebrow={expenseId ? "EDIT CLAIM" : "NEW CLAIM"} wide>
       <form onSubmit={submit} className="space-y-4" data-testid="exp-create-form">
-        <F label="Title *"><input required data-testid="exp-title" className="input-flat w-full" value={f.title} onChange={(e) => setF({...f, title: e.target.value})} /></F>
+        <F label="Title *"><input placeholder="Title" required data-testid="exp-title" className="input-flat w-full" value={f.title} onChange={(e) => setF({...f, title: e.target.value})} /></F>
         <F label="Payment mode">
           <select aria-label="Payment mode" className="input-flat w-full" value={f.payment_mode} onChange={(e) => setF({...f, payment_mode: e.target.value})}>
             <option value="personal">Paid personally (reimburse me)</option>
@@ -388,7 +388,7 @@ function CreateExpense({ onClose, onCreated, initial = null, expenseId = null })
           )}
         </div>
 
-        <F label="Notes"><textarea className="input-flat w-full h-16" value={f.notes} onChange={(e) => setF({...f, notes: e.target.value})} /></F>
+        <F label="Notes"><textarea placeholder="Notes" className="input-flat w-full h-16" value={f.notes} onChange={(e) => setF({...f, notes: e.target.value})} /></F>
         <div className="flex items-baseline justify-end gap-3 border-t border-[var(--line)] pt-3">
           <span className="text-sm text-[var(--ink-2)]">Total claim</span>
           <span className="font-display font-bold text-2xl tabular-nums" data-testid="exp-total">{fmtMoney(total)}</span>

@@ -301,12 +301,12 @@ function FollowUps({ task, reload }) {
           </label>
           <label className="text-xs md:col-span-2">
             <div className="overline mb-1">Assigned employee</div>
-            <input className="input-flat w-full" value={draft.assigned_employee_name}
+            <input placeholder="Assigned employee name" className="input-flat w-full" value={draft.assigned_employee_name}
               onChange={(e) => setDraft({ ...draft, assigned_employee_name: e.target.value })} />
           </label>
           <label className="text-xs md:col-span-2">
             <div className="overline mb-1">Notes</div>
-            <input className="input-flat w-full" value={draft.notes}
+            <input placeholder="Notes" className="input-flat w-full" value={draft.notes}
               onChange={(e) => setDraft({ ...draft, notes: e.target.value })} data-testid="fu-notes" />
           </label>
         </div>

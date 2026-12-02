@@ -187,7 +187,7 @@ export default function MasterDataManager() {
                   <td className="px-4 py-2 text-sm">
                     {editingId === item.id ? (
                       <div className="flex items-center gap-2">
-                        <input className="input-flat py-1 text-sm" value={editLabel}
+                        <input placeholder="Edit label" className="input-flat py-1 text-sm" value={editLabel}
                           onChange={(e) => setEditLabel(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && saveEdit(item.id)}
                           autoFocus data-testid="md-edit-input" />

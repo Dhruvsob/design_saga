@@ -1001,7 +1001,7 @@ function InviteLinkPanel({ path }) {
   return (
     <div>
       <div className="flex items-stretch gap-2">
-        <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="One-time link"
+        <input placeholder="One-time link" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="One-time link"
                className="input-flat flex-1 min-w-0 font-mono text-xs" data-testid="invite-link" />
         <button type="button" onClick={copy} className="btn-primary text-xs" data-testid="invite-copy">
           <Copy size={12} /> Copy
@@ -1066,7 +1066,7 @@ function ConfirmDeleteModal({ org, onClose, onConfirm }) {
           <label className="block text-xs text-[var(--ink-2)] mb-1" htmlFor="purge-confirm">
             Type the workspace&apos;s short name <code className="font-mono bg-[var(--line-soft)] px-1">{slug}</code> to confirm
           </label>
-          <input id="purge-confirm" className="input-flat w-full mb-3" value={confirmText} disabled={active || !exported}
+          <input placeholder="Confirm text" id="purge-confirm" className="input-flat w-full mb-3" value={confirmText} disabled={active || !exported}
                  onChange={(e) => setConfirmText(e.target.value)} data-testid="delete-confirm-input" />
           <button disabled={!canPurge} onClick={() => onConfirm(org, true, confirmText.trim())}
                   className="btn-primary bg-[var(--danger)]" data-testid="delete-confirm-btn">
@@ -1446,7 +1446,7 @@ function PlanEditModal({ plan, onClose, onSaved }) {
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-xs space-y-1"><span className="font-mono uppercase text-[var(--ink-3)]">Name</span>
-            <input required minLength={2} maxLength={40} className="input-flat w-full" value={f.name}
+            <input placeholder="Name" required minLength={2} maxLength={40} className="input-flat w-full" value={f.name}
                    onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
           <label className="text-xs space-y-1"><span className="font-mono uppercase text-[var(--ink-3)]">Support</span>
             <input maxLength={80} className="input-flat w-full" value={f.support} placeholder="e.g. Priority"
@@ -1455,7 +1455,7 @@ function PlanEditModal({ plan, onClose, onSaved }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[["max_users", "Users"], ["max_projects", "Projects"], ["storage_mb", "Storage (MB)"]].map(([k, label]) => (
             <label key={k} className="text-xs space-y-1"><span className="font-mono uppercase text-[var(--ink-3)]">{label}</span>
-              <input required type="number" min="1" className="input-flat w-full" value={f[k]}
+              <input placeholder="0" required type="number" min="1" className="input-flat w-full" value={f[k]}
                      onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
           ))}
           <label className="text-xs space-y-1"><span className="font-mono uppercase text-[var(--ink-3)]">AI / month</span>
