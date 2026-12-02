@@ -1895,10 +1895,10 @@ function MonthPicker({ ym, setYm }) {
   const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   return (
     <div className="flex items-center gap-2">
-      <select aria-label="M" className="input-flat" value={ym.m} onChange={(e) => setYm({ ...ym, m: Number(e.target.value) })}>
+      <select aria-label="Month" className="input-flat" value={ym.m} onChange={(e) => setYm({ ...ym, m: Number(e.target.value) })}>
         {months.map((mn, i) => <option key={mn} value={i+1}>{mn}</option>)}
       </select>
-      <input placeholder="0" type="number" aria-label="Year" min="2000" max="2100" className="input-flat w-24" value={ym.y} onChange={(e) => setYm({ ...ym, y: Number(e.target.value) })} />
+      <input placeholder="YYYY" type="number" aria-label="Year" min="2000" max="2100" className="input-flat w-24" value={ym.y} onChange={(e) => setYm({ ...ym, y: Number(e.target.value) })} />
     </div>
   );
 }
