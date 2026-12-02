@@ -451,9 +451,9 @@ It was booked as ₹${Number(row.total || 0).toLocaleString("en-IN")} of income 
                 </Td>
                 <Td>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setPreview(r)} className="text-[var(--accent-strong)]" title="Preview"><Eye size={16} /></button>
+                    <button onClick={() => setPreview(r)} className="text-[var(--accent-strong)]" title="Preview" aria-label={`Preview ${r.number}`}><Eye size={16} /></button>
                     {docType === "invoice" && canRecordPayment && legacyMoney(r) && ["sent", "overdue", "partially_paid"].includes(r.status) && accounts.length > 0 && (
-                      <button onClick={() => openPayment(r)} className="text-[var(--success)]" title="Record payment" data-testid={`invoice-pay-${r.id}`}><Money size={16} /></button>
+                      <button onClick={() => openPayment(r)} className="text-[var(--success)]" title="Record payment" aria-label={`Record payment for ${r.number}`} data-testid={`invoice-pay-${r.id}`}><Money size={16} /></button>
                     )}
                     <RowActions label={`${docType} ${r.number}`} testid={`${docType}-actions-${r.id}`} actions={[
                       { label: "Download PDF", icon: FilePdf, onSelect: () => download(r.id) },
@@ -500,7 +500,7 @@ It was booked as ₹${Number(row.total || 0).toLocaleString("en-IN")} of income 
       {paying && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <form onSubmit={recordPayment} className="bg-white border border-[var(--line)] rounded-xl w-full max-w-xl p-5 space-y-4">
-            <div className="flex items-start justify-between gap-3"><div><div className="overline">RECORD PAYMENT</div><h2 className="font-display font-bold text-2xl">{paying.number}</h2><div className="text-xs text-[var(--ink-2)]">Outstanding ₹{roundPaise(Math.max(0, Number(paying.total || 0) - Number(paying.paid_amount || 0))).toLocaleString("en-IN")}</div></div><button type="button" className="btn-ghost" onClick={() => setPaying(null)}><X size={16}/></button></div>
+            <div className="flex items-start justify-between gap-3"><div><div className="overline">RECORD PAYMENT</div><h2 className="font-display font-bold text-2xl">{paying.number}</h2><div className="text-xs text-[var(--ink-2)]">Outstanding ₹{roundPaise(Math.max(0, Number(paying.total || 0) - Number(paying.paid_amount || 0))).toLocaleString("en-IN")}</div></div><button type="button" className="btn-ghost" onClick={() => setPaying(null)} aria-label="Close payment form"><X size={16}/></button></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-xs">Amount<input placeholder="0.00" required min="0.01" max={roundPaise(Math.max(0, Number(paying.total || 0) - Number(paying.paid_amount || 0)))} step="0.01" type="number" className="input-flat mt-1 w-full" value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })}/></label>
               <label className="text-xs">Payment date<input required type="date" className="input-flat mt-1 w-full" value={payment.date} onChange={(e) => setPayment({ ...payment, date: e.target.value })}/></label>

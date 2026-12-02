@@ -201,7 +201,7 @@ export const TransactionDetail = ({ entry, onClose, onChanged }) => {
               </span>
             )}
           </div>
-          <button onClick={onClose} className="btn-ghost" data-testid="txn-detail-close"><X size={16} /></button>
+          <button onClick={onClose} aria-label="Close" className="btn-ghost" data-testid="txn-detail-close"><X size={16} /></button>
         </div>
 
         {/* EDIT MODE */}

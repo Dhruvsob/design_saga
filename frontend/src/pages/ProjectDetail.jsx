@@ -740,7 +740,7 @@ export default function ProjectDetail() {
           <form onSubmit={saveEdit} className="bg-white border border-[var(--ink)] w-full max-w-lg p-6 space-y-3 max-h-[85vh] overflow-y-auto" data-testid="project-edit-modal">
             <div className="flex items-center justify-between">
               <div className="overline">EDIT PROJECT</div>
-              <button type="button" onClick={() => setEditOpen(false)} className="btn-ghost p-1"><X size={14} /></button>
+              <button type="button" onClick={() => setEditOpen(false)} aria-label="Close edit form" className="btn-ghost p-1"><X size={14} /></button>
             </div>
             <input required className="input-flat w-full" placeholder="Project name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="edit-project-name" />
             <div className="grid grid-cols-2 gap-3">
@@ -818,7 +818,7 @@ export default function ProjectDetail() {
           <form onSubmit={saveTeam} className="bg-white border border-[var(--ink)] w-full max-w-lg p-6 space-y-4 max-h-[85vh] overflow-y-auto" data-testid="team-modal">
             <div className="flex items-center justify-between">
               <div className="overline">ASSIGN TEAM</div>
-              <button type="button" onClick={() => setTeamOpen(false)} className="btn-ghost p-1"><X size={14} /></button>
+              <button type="button" onClick={() => setTeamOpen(false)} aria-label="Close team panel" className="btn-ghost p-1"><X size={14} /></button>
             </div>
             <label className="block">
               <div className="overline text-[10px] mb-1">PROJECT MANAGER</div>

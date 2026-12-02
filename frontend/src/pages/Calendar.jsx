@@ -333,7 +333,7 @@ export default function CalendarPage() {
           <div className="font-display font-bold text-lg ml-2" data-testid="cal-header-label">{headerLabel}</div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={toggleSound} className="btn-ghost px-2"
+          <button onClick={toggleSound} aria-label="Reminder sound" aria-pressed={soundOn} className="btn-ghost px-2"
                   title={soundOn ? "Reminder sound on — click to mute" : "Reminder sound muted — click to enable"}
                   data-testid="cal-sound-toggle">
             {soundOn ? <SpeakerHigh size={16} /> : <SpeakerSlash size={16} className="text-[var(--ink-3)]" />}
@@ -428,7 +428,7 @@ export default function CalendarPage() {
                 <div className="flex items-center gap-2">
                   {canAddEvent && <button className="btn-ghost text-xs" onClick={() => setModal({ mode: "create", data: { kind: "meeting", date: selectedDay } })}
                           data-testid="day-add-event"><Plus size={12} /> Add event</button>}
-                  <button className="btn-ghost text-xs" onClick={() => setSelectedDay(null)}><X size={12} /></button>
+                  <button className="btn-ghost text-xs" onClick={() => setSelectedDay(null)} aria-label="Close day details"><X size={12} /></button>
                 </div>
               </div>
               {(byDate[selectedDay] || []).length === 0 && (
@@ -630,7 +630,7 @@ function EventModal({ mode, initial, me, onClose, onSaved }) {
             data-testid="event-modal">
         <div className="flex items-center justify-between">
           <div className="overline">{isEdit ? "EDIT EVENT" : "NEW EVENT"}</div>
-          <button type="button" onClick={onClose} className="btn-ghost px-1" data-testid="event-modal-close"><X size={16} /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="btn-ghost px-1" data-testid="event-modal-close"><X size={16} /></button>
         </div>
 
         <div className="flex gap-2">

@@ -454,7 +454,7 @@ function Modal({ children, onClose, title, eyebrow, wide }) {
             {eyebrow && <div className="overline mb-1">{eyebrow}</div>}
             <div className="font-display font-bold tracking-tighter text-3xl">{title}</div>
           </div>
-          <button onClick={onClose} className="btn-ghost"><X size={13}/></button>
+          <button onClick={onClose} aria-label="Close" className="btn-ghost"><X size={13}/></button>
         </div>
         {children}
       </div>

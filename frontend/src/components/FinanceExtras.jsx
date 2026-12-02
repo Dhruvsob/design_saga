@@ -210,7 +210,7 @@ const RuleForm = ({ initial, expenseAccs, banks, vendors, projects, clients, onC
     <form onSubmit={submit} className="card-flat space-y-3" data-testid="rec-form">
       <div className="flex items-center justify-between">
         <div className="overline">{initial ? "EDIT RULE" : "NEW RECURRING RULE"}</div>
-        <button type="button" onClick={onCancel} className="btn-ghost text-xs"><X size={12} /></button>
+        <button type="button" onClick={onCancel} aria-label="Cancel" className="btn-ghost text-xs"><X size={12} /></button>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <input required className="input-flat" placeholder="Name (e.g. Office Rent)" value={form.name}
@@ -526,7 +526,7 @@ export const BankReconciliation = ({ accounts = [] }) => {
                       </>
                     )}
                     {r.status !== "ignored" && (
-                      <button onClick={() => act(r.id, "ignore")} className="btn-ghost text-[11px] text-[var(--ink-2)]" title="Ignore">
+                      <button onClick={() => act(r.id, "ignore")} className="btn-ghost text-[11px] text-[var(--ink-2)]" title="Ignore" aria-label="Ignore">
                         <X size={11} />
                       </button>
                     )}
@@ -608,7 +608,7 @@ const LinkJEDialog = ({ row, accountId, onClose, onLinked }) => {
             <div className="font-semibold mt-1">{row.description}</div>
             <div className="text-xs text-[var(--ink-2)] mt-0.5">{formatDate(row.date)} · {CURRENCY(row.amount)}</div>
           </div>
-          <button onClick={onClose} className="btn-ghost"><X size={14} /></button>
+          <button onClick={onClose} aria-label="Close" className="btn-ghost"><X size={14} /></button>
         </div>
         <div className="flex-1 overflow-auto">
           {loading && <div className="p-8 text-center overline">LOADING…</div>}
@@ -660,7 +660,7 @@ const CreateJEDialog = ({ row, accounts, onClose, onCreated }) => {
             <div className="font-semibold mt-1">{row.description}</div>
             <div className="text-xs text-[var(--ink-2)] mt-0.5">{formatDate(row.date)} · {CURRENCY(row.amount)} · {wantType.toUpperCase()}</div>
           </div>
-          <button onClick={onClose} className="btn-ghost"><X size={14} /></button>
+          <button onClick={onClose} aria-label="Close" className="btn-ghost"><X size={14} /></button>
         </div>
         <div className="p-4 space-y-3">
           <div>

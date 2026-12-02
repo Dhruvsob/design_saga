@@ -152,7 +152,7 @@ export const AccountLedgerPanel = ({ account, accounts = [], onClose, clients = 
           <div className="flex items-center gap-2">
             <button onClick={exportCsv} className="btn-ghost text-xs" data-testid="ledger-export-csv"><DownloadSimple size={12} /> CSV</button>
             <button onClick={() => window.print()} className="btn-ghost text-xs" data-testid="ledger-print"><Printer size={12} /> Print</button>
-            <button onClick={onClose} className="btn-ghost" data-testid="ledger-close-btn"><X size={16} /></button>
+            <button onClick={onClose} aria-label="Close ledger" className="btn-ghost" data-testid="ledger-close-btn"><X size={16} /></button>
           </div>
         </div>
 

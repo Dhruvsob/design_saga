@@ -1185,7 +1185,7 @@ function Commercial({ ledger, vendor, canEdit, onSave, busy }) {
                     <input type="number" min="0" step="0.01" className="input-flat col-span-3"
                       placeholder="Rate %" value={s.percentage}
                       onChange={(e) => setSlab(i, "percentage", parseFloat(e.target.value) || 0)} />
-                    <button type="button" onClick={() => rmSlab(i)} className="btn-ghost col-span-1"><Trash size={12} /></button>
+                    <button type="button" onClick={() => rmSlab(i)} aria-label="Remove slab" className="btn-ghost col-span-1"><Trash size={12} /></button>
                   </div>
                 ))}
                 <button type="button" onClick={addSlab} className="btn-ghost text-xs">

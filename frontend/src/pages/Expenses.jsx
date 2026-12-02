@@ -650,7 +650,7 @@ function Modal({ children, onClose, title, eyebrow, wide }) {
       <div onClick={(e) => e.stopPropagation()} className={`bg-white p-6 w-full border border-[var(--line)] rounded-xl max-h-[92vh] overflow-y-auto ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
         <div className="flex items-start justify-between mb-4">
           <div>{eyebrow && <div className="overline mb-1">{eyebrow}</div>}<div className="font-display font-bold tracking-tighter text-3xl">{title}</div></div>
-          <button onClick={onClose} className="btn-ghost"><X size={13}/></button>
+          <button onClick={onClose} aria-label="Close" className="btn-ghost"><X size={13}/></button>
         </div>
         {children}
       </div>

@@ -366,7 +366,7 @@ function PODetail({ poId, canUpdate, canReceive, canReverseGrn, canBill, onClose
               <input placeholder="0" required type="number" min="0.001" step="0.001" className="input-flat col-span-2" value={line.quantity} onChange={(e) => setEditLine(index, "quantity", Number(e.target.value))}/>
               <input placeholder="0.00" required type="number" min="0" step="0.01" className="input-flat col-span-2" value={line.unit_price} onChange={(e) => setEditLine(index, "unit_price", Number(e.target.value))}/>
               <input placeholder="0.00" type="number" min="0" max="100" step="0.01" className="input-flat col-span-2" value={line.tax_rate} onChange={(e) => setEditLine(index, "tax_rate", Number(e.target.value))}/>
-              <button type="button" className="btn-ghost col-span-1 text-[var(--danger)]" disabled={editForm.lines.length === 1} onClick={() => setEditForm({...editForm, lines: editForm.lines.filter((_, i) => i !== index)})}><Trash size={12}/></button>
+              <button type="button" aria-label={`Remove line ${index + 1}`} className="btn-ghost col-span-1 text-[var(--danger)]" disabled={editForm.lines.length === 1} onClick={() => setEditForm({...editForm, lines: editForm.lines.filter((_, i) => i !== index)})}><Trash size={12}/></button>
             </div>)}
             <button type="button" className="btn-ghost text-xs" onClick={() => setEditForm({...editForm, lines: [...editForm.lines, {item_name:"", description:"", quantity:1, unit:"nos", unit_price:0, tax_rate:0}]})}><Plus size={11}/> Add line</button>
           </div>}
@@ -512,7 +512,7 @@ function Modal({ children, onClose, title, eyebrow, wide }) {
       <div onClick={(e) => e.stopPropagation()} className={`bg-white p-6 w-full border border-[var(--line)] rounded-xl max-h-[92vh] overflow-y-auto ${wide ? "max-w-6xl" : "max-w-2xl"}`}>
         <div className="flex items-start justify-between mb-4">
           <div>{eyebrow && <div className="overline mb-1">{eyebrow}</div>}<div className="font-display font-bold tracking-tighter text-3xl">{title}</div></div>
-          <button onClick={onClose} className="btn-ghost"><X size={13}/></button>
+          <button onClick={onClose} aria-label="Close" className="btn-ghost"><X size={13}/></button>
         </div>
         {children}
       </div>

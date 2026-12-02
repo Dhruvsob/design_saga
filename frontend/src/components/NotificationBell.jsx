@@ -220,12 +220,12 @@ export default function NotificationBell() {
               ) : (<>
                 <button
                   onClick={openSettings} disabled={busy}
-                  title="Notification settings"
+                  title="Notification settings" aria-label="Notification settings"
                   className="btn-ghost text-xs" data-testid="notif-settings-btn"
                 ><SlidersHorizontal size={12} /></button>
                 <button
                   onClick={scan} disabled={busy}
-                  title="Refresh notifications"
+                  title="Refresh notifications" aria-label="Refresh notifications"
                   className="btn-ghost text-xs" data-testid="notif-scan-btn"
                 ><ArrowClockwise size={12} /></button>
                 {unread > 0 && (
@@ -311,12 +311,12 @@ export default function NotificationBell() {
                   <div className="flex items-center gap-1">
                     {!n.read && (
                       <button
-                        onClick={() => markRead(n.id)} title="Mark read"
+                        onClick={() => markRead(n.id)} title="Mark read" aria-label="Mark as read"
                         className="btn-ghost p-1" data-testid={`notif-read-${n.id}`}
                       ><Check size={11} /></button>
                     )}
                     <button
-                      onClick={() => dismiss(n.id)} title="Dismiss"
+                      onClick={() => dismiss(n.id)} title="Dismiss" aria-label="Dismiss notification"
                       className="btn-ghost p-1" data-testid={`notif-dismiss-${n.id}`}
                     ><X size={11} /></button>
                   </div>

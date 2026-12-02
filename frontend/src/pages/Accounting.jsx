@@ -2211,7 +2211,7 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
                     <td className="p-2 w-8">
                       <button onClick={(e) => toggleFav(a, e)}
                         className={`transition-colors ${isFav ? "text-[var(--accent)]" : "text-[var(--line-strong)] hover:text-[var(--accent-strong)]"}`}
-                        title={isFav ? "Unpin from Favourites" : "Pin to Favourites"}
+                        title={isFav ? "Unpin from Favourites" : "Pin to Favourites"} aria-label={isFav ? "Unpin from Favourites" : "Pin to Favourites"}
                         data-testid={`fav-toggle-${a.id}`}>
                         <Star size={14} weight={isFav ? "fill" : "regular"} />
                       </button>

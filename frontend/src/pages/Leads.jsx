@@ -315,7 +315,7 @@ export default function Leads() {
           <form onSubmit={saveEdit} className="bg-white border border-[var(--ink)] rounded-xl w-full max-w-2xl p-6 space-y-3 max-h-[90vh] overflow-y-auto" data-testid="lead-edit-modal">
             <div className="flex items-center justify-between">
               <div className="overline">{canUpdate ? "EDIT LEAD" : "LEAD DETAILS"}</div>
-              <button type="button" onClick={() => setEditing(null)} className="btn-ghost p-1"><X size={14} /></button>
+              <button type="button" onClick={() => setEditing(null)} aria-label="Close edit form" className="btn-ghost p-1"><X size={14} /></button>
             </div>
             <fieldset disabled={!canUpdate} className="space-y-3">
             <input required className="input-flat w-full" placeholder="Name" value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} data-testid="edit-lead-name" />
@@ -400,15 +400,15 @@ export default function Leads() {
                           <div className="flex items-center gap-2 shrink-0">
                             {n.history && n.history.length > 0 && (
                               <button type="button" onClick={() => setShowHistory((s) => ({ ...s, [n.id]: !s[n.id] }))}
-                                      className="text-[var(--ink-2)] hover:text-[var(--ink)] transition" title="View edit history"
+                                      className="text-[var(--ink-2)] hover:text-[var(--ink)] transition" title="View edit history" aria-label="View edit history"
                                       data-testid={`lead-note-history-toggle-${n.id}`}>
                                 <ClockCounterClockwise size={13} />
                               </button>
                             )}
-                            {canUpdate && <button type="button" onClick={() => startNoteEdit(n)} className="text-[var(--ink-2)] hover:text-[var(--ink)] transition" title="Edit note" data-testid={`lead-note-edit-${n.id}`}>
+                            {canUpdate && <button type="button" onClick={() => startNoteEdit(n)} className="text-[var(--ink-2)] hover:text-[var(--ink)] transition" title="Edit note" aria-label="Edit note" data-testid={`lead-note-edit-${n.id}`}>
                               <PencilSimple size={12} />
                             </button>}
-                            {canUpdate && <button type="button" onClick={() => deleteNote(n.id)} className="text-[var(--danger)] hover:scale-110 transition" title="Delete note" data-testid={`lead-note-delete-${n.id}`}>
+                            {canUpdate && <button type="button" onClick={() => deleteNote(n.id)} className="text-[var(--danger)] hover:scale-110 transition" title="Delete note" aria-label="Delete note" data-testid={`lead-note-delete-${n.id}`}>
                               <Trash size={12} />
                             </button>}
                           </div>

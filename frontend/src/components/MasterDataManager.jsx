@@ -191,8 +191,8 @@ export default function MasterDataManager() {
                           onChange={(e) => setEditLabel(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && saveEdit(item.id)}
                           autoFocus data-testid="md-edit-input" />
-                        <button onClick={() => saveEdit(item.id)} className="btn-ghost p-1" data-testid="md-edit-save"><Check size={13} /></button>
-                        <button onClick={() => setEditingId(null)} className="btn-ghost p-1"><X size={13} /></button>
+                        <button onClick={() => saveEdit(item.id)} aria-label="Save edit" className="btn-ghost p-1" data-testid="md-edit-save"><Check size={13} /></button>
+                        <button onClick={() => setEditingId(null)} aria-label="Cancel edit" className="btn-ghost p-1"><X size={13} /></button>
                       </div>
                     ) : (
                       <span className="font-semibold">{item.label}</span>
@@ -205,9 +205,9 @@ export default function MasterDataManager() {
                   </td>
                   <td className="px-4 py-2">
                     <div className="flex items-center justify-end gap-1">
-                      <button onClick={() => move(item, -1)} disabled={i === 0 || busy} title="Move up"
+                      <button onClick={() => move(item, -1)} disabled={i === 0 || busy} title="Move up" aria-label={`Move ${item.label} up`}
                         className="btn-ghost p-1 disabled:opacity-30"><CaretUp size={12} /></button>
-                      <button onClick={() => move(item, 1)} disabled={i === rows.length - 1 || busy} title="Move down"
+                      <button onClick={() => move(item, 1)} disabled={i === rows.length - 1 || busy} title="Move down" aria-label={`Move ${item.label} down`}
                         className="btn-ghost p-1 disabled:opacity-30"><CaretDown size={12} /></button>
                       <RowActions label={item.label} testid={`md-actions-${item.id}`} actions={[
                         { label: "Rename", icon: PencilSimple, onSelect: () => { setEditingId(item.id); setEditLabel(item.label); }, testid: `md-rename-${item.id}` },

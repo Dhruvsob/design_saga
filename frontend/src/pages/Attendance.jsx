@@ -1502,7 +1502,7 @@ function LateConfigCard({ policy, onSaved }) {
             <span key={c} className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-[var(--hover)] text-[#5F5A4B] font-mono">
               {capWords(c)}
               <button onClick={() => setP({ ...p, late_reason_categories: cats.filter((x) => x !== c) })}
-                className="text-[var(--ink-3)] hover:text-[var(--danger)]"><X size={11} /></button>
+                className="text-[var(--ink-3)] hover:text-[var(--danger)]" aria-label={`Remove ${capWords(c)}`}><X size={11} /></button>
             </span>
           ))}
         </div>
@@ -1866,7 +1866,7 @@ function GeoPolicyTab({ projects }) {
                     {Number(l.lat).toFixed(4)}, {Number(l.lng).toFixed(4)} · {l.radius_m}m radius
                   </div>
                 </div>
-                <button onClick={() => deleteLocation(l.id)} className="btn-ghost text-[var(--danger)] px-2"
+                <button onClick={() => deleteLocation(l.id)} aria-label={`Delete ${l.name}`} className="btn-ghost text-[var(--danger)] px-2"
                         data-testid={`loc-delete-${l.id}`}>
                   <X size={14} />
                 </button>
