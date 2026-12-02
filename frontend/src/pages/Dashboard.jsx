@@ -162,7 +162,7 @@ export default function Dashboard() {
         {sec.people && <div className="card-flat lg:col-span-2" data-testid="team-today">
           <div className="flex items-center justify-between mb-4">
             <div className="overline">TEAM / TODAY</div>
-            <button onClick={() => navigate("/attendance")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1">
+            <button onClick={() => navigate("/attendance")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1 py-2.5 -my-2.5">
               ATTENDANCE <CaretRight size={10} weight="bold" />
             </button>
           </div>
@@ -182,7 +182,7 @@ export default function Dashboard() {
         {sec.tasks && <div className="card-flat" data-testid="pending-tasks">
           <div className="flex items-center justify-between mb-4">
             <div className="overline">PENDING WORK / OVERDUE TASKS · {tasks?.overdue ?? 0}</div>
-            <button onClick={() => navigate("/tasks")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1">
+            <button onClick={() => navigate("/tasks")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1 py-2.5 -my-2.5">
               TASK BOARD <CaretRight size={10} weight="bold" />
             </button>
           </div>
@@ -236,7 +236,7 @@ export default function Dashboard() {
                 onDecided={() => { loadInbox(); load(); }} />
               {inbox.counts.total > 6 && (
                 <button type="button" onClick={() => navigate("/attendance")}
-                  className="mt-2 overline hover:text-[var(--accent-strong)]">
+                  className="-mt-0.5 -mb-2.5 py-2.5 overline hover:text-[var(--accent-strong)]">
                   OPEN ATTENDANCE FOR ALL {inbox.counts.total} →
                 </button>
               )}
@@ -250,7 +250,7 @@ export default function Dashboard() {
         {sec.projects && <div className="card-flat" data-testid="projects-summary">
           <div className="flex items-center justify-between mb-4">
             <div className="overline">PROJECTS / BY STAGE · {projects?.active ?? 0} ACTIVE</div>
-            <button onClick={() => navigate("/projects")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1">
+            <button onClick={() => navigate("/projects")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1 py-2.5 -my-2.5">
               ALL PROJECTS <CaretRight size={10} weight="bold" />
             </button>
           </div>
