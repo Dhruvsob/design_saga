@@ -60,6 +60,7 @@ export default function ProjectDetail() {
   const [tab, setTab] = useState(() => (TABS.includes(searchParams.get("tab")) ? searchParams.get("tab") : "Overview"));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [slow, setSlow] = useState(false);
   const [fileForm, setFileForm] = useState({ name: "", url: "", stage: "", doc_type: "", client_visible: false, file: null });
   const [showFileForm, setShowFileForm] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -88,11 +89,15 @@ export default function ProjectDetail() {
   const load = async () => {
     setLoading(true);
     setLoadError("");
+    setSlow(false);
+    // Still waiting after 10 s: keep waiting (a slow project is still a valid answer),
+    // but offer Try again so the page is never stuck on LOADING… with no way out.
+    const slowTimer = setTimeout(() => setSlow(true), 10000);
     try {
       setP(await fetchProject());
     } catch (ex) {
       setLoadError(projectLoadMessage(ex));
-    } finally { setLoading(false); }
+    } finally { clearTimeout(slowTimer); setSlow(false); setLoading(false); }
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (["Snags", "RFIs", "Meetings"].includes(tab) && !employees.length) loadEmployees(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -278,7 +283,17 @@ export default function ProjectDetail() {
         </div>
       );
     }
-    return <div className="overline">LOADING…</div>;
+    return (
+      <div>
+        <div className="overline">LOADING…</div>
+        {slow && (
+          <p className="mt-4 text-sm text-[var(--ink-2)]" role="status" data-testid="project-load-slow">
+            This is taking longer than usual.{" "}
+            <button type="button" className="underline hover:text-[var(--ink)]" onClick={load} data-testid="project-load-retry-slow">Try again</button>
+          </p>
+        )}
+      </div>
+    );
   }
 
   const currentIdx = STAGES.indexOf(p.stage || STAGES[0]);
