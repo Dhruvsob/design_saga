@@ -352,11 +352,11 @@ export default function Accounting() {
             type="date" value={fromDate}
             onChange={(e) => { setFromDate(e.target.value); setFy(""); }}
             className="border border-[var(--line)] rounded-md px-2 py-1 text-xs"
-            data-testid="from-date"
+            aria-label="From date" data-testid="from-date"
           />
           <span className="text-[var(--ink-3)]">→</span>
           <input
-            type="date" value={toDate}
+            type="date" aria-label="To date" value={toDate}
             onChange={(e) => { setToDate(e.target.value); setFy(""); }}
             className="border border-[var(--line)] rounded-md px-2 py-1 text-xs"
             data-testid="to-date"
@@ -1847,7 +1847,7 @@ function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txn
 
       {showForm && showForm.kind === kind && (
         <form onSubmit={submit} className="card-flat grid grid-cols-1 md:grid-cols-3 gap-3" data-testid={`${kind}-form`}>
-          <input type="date" required className="input-flat" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+          <input type="date" aria-label="Date" required className="input-flat" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
           <input type="number" min="0" required step="0.01" className="input-flat" placeholder="Amount"
             value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid={`${kind}-amount`} />
           <SearchSelect className="input-flat" value={kind === "income" ? form.income_account_id : form.expense_account_id}

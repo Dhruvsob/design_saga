@@ -209,7 +209,7 @@ export const TransactionDetail = ({ entry, onClose, onChanged }) => {
           <div className="p-5 space-y-3" data-testid="txn-edit-form">
             <div>
               <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Date</label>
-              <input type="date" className="input-flat w-full" value={form.date}
+              <input type="date" aria-label="Date" className="input-flat w-full" value={form.date}
                 disabled={!canCorrect}
                 onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="txn-edit-date" />
             </div>

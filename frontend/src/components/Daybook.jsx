@@ -223,9 +223,9 @@ export const Daybook = ({ accounts = [], clients = [], vendors = [], projects = 
         </div>
         {preset === "custom" && (
           <div className="flex items-center gap-2 text-xs">
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-flat" data-testid="daybook-from" />
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-flat" aria-label="From date" data-testid="daybook-from" />
             <span className="text-[var(--ink-3)]">→</span>
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input-flat" data-testid="daybook-to" />
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input-flat" aria-label="To date" data-testid="daybook-to" />
           </div>
         )}
         {showFilters && (

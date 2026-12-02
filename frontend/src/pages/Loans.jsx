@@ -228,7 +228,7 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
           <F label="Principal amount *"><input placeholder="0" required type="number" min="1" data-testid="l-principal" className="input-flat w-full font-mono" value={f.principal} onChange={(e) => setF({...f, principal: Number(e.target.value)})} /></F>
           <F label="Interest rate (% p.a.) *"><input placeholder="0.00" required type="number" min="0" step="0.01" data-testid="l-rate" className="input-flat w-full font-mono" value={f.interest_rate_pa} onChange={(e) => setF({...f, interest_rate_pa: Number(e.target.value)})} /></F>
           <F label="Tenure (months) *"><input placeholder="0" required type="number" min="1" data-testid="l-tenure" className="input-flat w-full font-mono" value={f.tenure_months} onChange={(e) => setF({...f, tenure_months: Number(e.target.value)})} /></F>
-          <F label="Start date *"><input required type="date" className="input-flat w-full" value={f.start_date} onChange={(e) => setF({...f, start_date: e.target.value})} /></F>
+          <F label="Start date *"><input aria-label="Start date" required type="date" className="input-flat w-full" value={f.start_date} onChange={(e) => setF({...f, start_date: e.target.value})} /></F>
           <F label="EMI day of month"><input type="number" min="1" max="31" required className="input-flat w-full" placeholder="e.g. 5" value={f.emi_day} onChange={(e) => setF({...f, emi_day: e.target.value === "" ? "" : Number(e.target.value)})} /></F>
           <F label="Disburse into (Bank) *">
             <SearchSelect required data-testid="l-bank" className="input-flat w-full" value={f.disbursement_account_id} onChange={(e) => setF({...f, disbursement_account_id: e.target.value})}>

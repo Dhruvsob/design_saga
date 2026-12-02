@@ -328,7 +328,7 @@ export default function EmployeeDetail() {
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <Row label="Date of birth">
-                    <input type="date" className="input-flat" value={emp.dob || ""} onChange={(e) => patch(() => ({ dob: e.target.value }))} />
+                    <input type="date" aria-label="Date of birth" className="input-flat" value={emp.dob || ""} onChange={(e) => patch(() => ({ dob: e.target.value }))} />
                   </Row>
                   <Row label="Gender">
                     <select aria-label="Gender" className="input-flat" value={emp.gender || ""} onChange={(e) => patch(() => ({ gender: e.target.value }))}>
@@ -414,10 +414,10 @@ export default function EmployeeDetail() {
           <Card title="DATES & SHIFT">
             <div className="grid grid-cols-2 gap-3">
               <Row label="Joining date">
-                <input disabled={!canEdit} type="date" className="input-flat" value={emp.joining_date || ""} onChange={(e) => patch(() => ({ joining_date: e.target.value }))} />
+                <input aria-label="Joining date" disabled={!canEdit} type="date" className="input-flat" value={emp.joining_date || ""} onChange={(e) => patch(() => ({ joining_date: e.target.value }))} />
               </Row>
               <Row label="Probation ends">
-                <input disabled={!canEdit} type="date" className="input-flat" value={emp.probation_end_date || ""} onChange={(e) => patch(() => ({ probation_end_date: e.target.value }))} />
+                <input aria-label="Probation ends" disabled={!canEdit} type="date" className="input-flat" value={emp.probation_end_date || ""} onChange={(e) => patch(() => ({ probation_end_date: e.target.value }))} />
               </Row>
               <Row label="Notice period (days)">
                 <input disabled={!canEdit} type="number" min="0" className="input-flat" placeholder="Enter days" value={emp.notice_period_days ?? ""} onChange={(e) => patch(() => ({ notice_period_days: e.target.value === "" ? "" : Number(e.target.value) }))} />
@@ -426,10 +426,10 @@ export default function EmployeeDetail() {
                 <input disabled={!canEdit} type="number" min="0" className="input-flat" placeholder="Enter hours" value={emp.weekly_hours ?? ""} onChange={(e) => patch(() => ({ weekly_hours: e.target.value === "" ? "" : Number(e.target.value) }))} />
               </Row>
               <Row label="Shift start">
-                <input disabled={!canEdit} type="time" className="input-flat" value={emp.shift_start || ""} onChange={(e) => patch(() => ({ shift_start: e.target.value }))} />
+                <input aria-label="Shift start" disabled={!canEdit} type="time" className="input-flat" value={emp.shift_start || ""} onChange={(e) => patch(() => ({ shift_start: e.target.value }))} />
               </Row>
               <Row label="Shift end">
-                <input disabled={!canEdit} type="time" className="input-flat" value={emp.shift_end || ""} onChange={(e) => patch(() => ({ shift_end: e.target.value }))} />
+                <input aria-label="Shift end" disabled={!canEdit} type="time" className="input-flat" value={emp.shift_end || ""} onChange={(e) => patch(() => ({ shift_end: e.target.value }))} />
               </Row>
             </div>
           </Card>

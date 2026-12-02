@@ -652,9 +652,9 @@ export default function Attendance() {
           )}
           {showCorrForm && (
             <form onSubmit={submitCorrection} className="card-flat grid grid-cols-1 md:grid-cols-4 gap-3" data-testid="correction-form">
-              <input type="date" required className="input-flat" value={corrForm.date} onChange={(e) => setCorrForm({ ...corrForm, date: e.target.value })} data-testid="corr-date" />
-              <input type="time" className="input-flat" title="Requested check-in" value={corrForm.in_time} onChange={(e) => setCorrForm({ ...corrForm, in_time: e.target.value })} data-testid="corr-in" />
-              <input type="time" className="input-flat" title="Requested check-out" value={corrForm.out_time} onChange={(e) => setCorrForm({ ...corrForm, out_time: e.target.value })} data-testid="corr-out" />
+              <label className="text-xs text-[var(--ink-2)]">Date<input type="date" required className="input-flat w-full mt-1" value={corrForm.date} onChange={(e) => setCorrForm({ ...corrForm, date: e.target.value })} data-testid="corr-date" /></label>
+              <label className="text-xs text-[var(--ink-2)]">Requested check-in<input type="time" className="input-flat w-full mt-1" value={corrForm.in_time} onChange={(e) => setCorrForm({ ...corrForm, in_time: e.target.value })} data-testid="corr-in" /></label>
+              <label className="text-xs text-[var(--ink-2)]">Requested check-out<input type="time" className="input-flat w-full mt-1" value={corrForm.out_time} onChange={(e) => setCorrForm({ ...corrForm, out_time: e.target.value })} data-testid="corr-out" /></label>
               <input required className="input-flat" placeholder="Reason — forgot to punch…" value={corrForm.reason} onChange={(e) => setCorrForm({ ...corrForm, reason: e.target.value })} data-testid="corr-reason" />
               <button className="btn-primary md:col-span-4" data-testid="corr-submit"><PaperPlaneRight size={14} /> Submit correction</button>
             </form>
@@ -1356,8 +1356,8 @@ function EmployeeSetupCard() {
       {cfg && (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Shift start"><input type="time" className="input-flat w-full" value={cfg.shift_start} onChange={(e) => setCfg({ ...cfg, shift_start: e.target.value })} data-testid="setup-shift-start" /></Field>
-            <Field label="Shift end"><input type="time" className="input-flat w-full" value={cfg.shift_end} onChange={(e) => setCfg({ ...cfg, shift_end: e.target.value })} /></Field>
+            <Field label="Shift start"><input type="time" className="input-flat w-full" value={cfg.shift_start} onChange={(e) => setCfg({ ...cfg, shift_start: e.target.value })} aria-label="Shift start" data-testid="setup-shift-start" /></Field>
+            <Field label="Shift end"><input type="time" aria-label="Shift end" className="input-flat w-full" value={cfg.shift_end} onChange={(e) => setCfg({ ...cfg, shift_end: e.target.value })} /></Field>
             <Field label="Grace (min · blank = policy)"><input placeholder="0" type="number" min="0" className="input-flat w-full" value={cfg.grace_minutes} onChange={(e) => setCfg({ ...cfg, grace_minutes: e.target.value })} data-testid="setup-grace" /></Field>
             {canPayroll && <Field label="Payroll basis days"><input placeholder="0" type="number" min="0" className="input-flat w-full" value={cfg.payroll_basis_days} onChange={(e) => setCfg({ ...cfg, payroll_basis_days: e.target.value })} data-testid="setup-basis" /></Field>}
             {canPayroll && <Field label="Flat monthly salary (₹)"><input placeholder="0.00" type="number" min="0" className="input-flat w-full" value={cfg.monthly_salary} onChange={(e) => setCfg({ ...cfg, monthly_salary: e.target.value })} data-testid="setup-monthly-salary" /></Field>}
@@ -1429,7 +1429,7 @@ function ShortLeaveCard() {
         {emps.map((e) => <option key={e.id} value={e.id}>{empLabel(e)} — {e.department || "Staff"}</option>)}
       </SearchSelect>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Date"><input type="date" className="input-flat w-full" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="sl-date" /></Field>
+        <Field label="Date"><input type="date" className="input-flat w-full" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} aria-label="Date" data-testid="sl-date" /></Field>
         <Field label="Hours"><input placeholder="0" type="number" min="0.5" step="0.5" className="input-flat w-full" value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} data-testid="sl-hours" /></Field>
       </div>
       <input className="input-flat w-full" placeholder="Reason (optional) — e.g. doctor visit" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} data-testid="sl-reason" />
@@ -1567,14 +1567,14 @@ function ManualAttendanceCard() {
         {emps.map((e) => <option key={e.id} value={e.id}>{empLabel(e)} — {e.department || "Staff"}</option>)}
       </SearchSelect>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Date"><input type="date" className="input-flat w-full" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="manual-date" /></Field>
+        <Field label="Date"><input type="date" className="input-flat w-full" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} aria-label="Date" data-testid="manual-date" /></Field>
         <Field label="Status">
           <select aria-label="Status" className="input-flat w-full" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} data-testid="manual-status">
             {(meta?.statuses || ["present", "absent", "half_day", "leave"]).map((s) => <option key={s} value={s}>{capWords(s)}</option>)}
           </select>
         </Field>
-        <Field label="Check-in (optional)"><input type="time" className="input-flat w-full" value={form.in_time} onChange={(e) => setForm({ ...form, in_time: e.target.value })} /></Field>
-        <Field label="Check-out (optional)"><input type="time" className="input-flat w-full" value={form.out_time} onChange={(e) => setForm({ ...form, out_time: e.target.value })} /></Field>
+        <Field label="Check-in (optional)"><input type="time" aria-label="Check-in time (optional)" className="input-flat w-full" value={form.in_time} onChange={(e) => setForm({ ...form, in_time: e.target.value })} /></Field>
+        <Field label="Check-out (optional)"><input type="time" aria-label="Check-out time (optional)" className="input-flat w-full" value={form.out_time} onChange={(e) => setForm({ ...form, out_time: e.target.value })} /></Field>
       </div>
       <input className="input-flat w-full" placeholder="Notes (optional)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
       <button onClick={save} disabled={busy} className="btn-primary text-xs" data-testid="manual-save">
@@ -1749,12 +1749,12 @@ function GeoPolicyTab({ projects }) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[10px] font-mono uppercase text-[var(--ink-2)] mb-1">Office start</label>
-            <input type="time" className="input-flat w-full" value={policy.office_start || "10:00"}
+            <input type="time" aria-label="Office start" className="input-flat w-full" value={policy.office_start || "10:00"}
                    onChange={(e) => setP({ office_start: e.target.value })} data-testid="policy-office-start" />
           </div>
           <div>
             <label className="block text-[10px] font-mono uppercase text-[var(--ink-2)] mb-1">Office end</label>
-            <input type="time" className="input-flat w-full" value={policy.office_end || "19:00"}
+            <input type="time" aria-label="Office end" className="input-flat w-full" value={policy.office_end || "19:00"}
                    onChange={(e) => setP({ office_end: e.target.value })} />
           </div>
           <div>

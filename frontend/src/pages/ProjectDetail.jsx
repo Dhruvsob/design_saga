@@ -569,7 +569,7 @@ export default function ProjectDetail() {
                   placeholder={msForm.kind === "percent" ? "e.g. 10 (%)" : "Amount (₹)"} required value={msForm.amount}
                   onChange={(e) => setMsForm({ ...msForm, amount: e.target.value })} data-testid="ms-amount" />
               </div>
-              <input className="input-flat" type="date" value={msForm.due_date} onChange={(e) => setMsForm({ ...msForm, due_date: e.target.value })} />
+              <input className="input-flat" type="date" aria-label="Milestone due date" value={msForm.due_date} onChange={(e) => setMsForm({ ...msForm, due_date: e.target.value })} />
               <button className="btn-primary" data-testid="ms-submit">Save</button>
             </form>
           )}

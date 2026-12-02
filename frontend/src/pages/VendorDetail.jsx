@@ -844,7 +844,7 @@ function Payments({ v, accounts, canBill, canEdit, canDelete, onCreate, onUpdate
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <input required type="number" min="0" step="0.01" className="input-flat" placeholder="Amount *"
               value={f.amount} onChange={(e) => setF({ ...f, amount: parseFloat(e.target.value) || 0 })} data-testid="pf-amount" />
-            <input required type="date" className="input-flat" value={f.payment_date}
+            <input required type="date" aria-label="Payment date" className="input-flat" value={f.payment_date}
               onChange={(e) => setF({ ...f, payment_date: e.target.value })} />
             <SearchSelect required className="input-flat" value={f.paid_from_account_id}
               onChange={(e) => {
@@ -1345,7 +1345,7 @@ function Commissions({ ledger, accounts, projects, canReceive, canPlan, canEdit,
             <input required type="number" min="0" step="0.01" className="input-flat" placeholder="Amount *"
               data-testid="rcm-amount"
               value={f.amount} onChange={(e) => setF({ ...f, amount: parseFloat(e.target.value) || 0 })} />
-            <input required type="date" className="input-flat" value={f.received_date}
+            <input required type="date" aria-label="Received date" className="input-flat" value={f.received_date}
               onChange={(e) => setF({ ...f, received_date: e.target.value })} />
             <SearchSelect required className="input-flat" value={f.bank_account_id}
               data-testid="rcm-bank"

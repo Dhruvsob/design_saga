@@ -648,17 +648,17 @@ function EventModal({ mode, initial, me, onClose, onSaved }) {
         <div className="grid grid-cols-3 gap-2">
           <div className="col-span-1">
             <label className="block text-[10px] font-mono uppercase text-[var(--ink-2)] mb-1">Date</label>
-            <input type="date" required className="input-flat w-full" value={f.date}
+            <input type="date" aria-label="Date" required className="input-flat w-full" value={f.date}
                    onChange={(e) => setF({ ...f, date: e.target.value })} data-testid="event-date-input" />
           </div>
           <div>
             <label className="block text-[10px] font-mono uppercase text-[var(--ink-2)] mb-1">Start</label>
-            <input type="time" className="input-flat w-full" value={f.start_time}
+            <input type="time" aria-label="Start time" className="input-flat w-full" value={f.start_time}
                    onChange={(e) => setF({ ...f, start_time: e.target.value })} data-testid="event-start-input" />
           </div>
           <div>
             <label className="block text-[10px] font-mono uppercase text-[var(--ink-2)] mb-1">End</label>
-            <input type="time" className="input-flat w-full" value={f.end_time}
+            <input type="time" aria-label="End time" className="input-flat w-full" value={f.end_time}
                    onChange={(e) => setF({ ...f, end_time: e.target.value })} />
           </div>
         </div>

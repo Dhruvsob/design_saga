@@ -134,7 +134,7 @@ function NewInvoiceDialog({ orgs, onClose, onDone }) {
   return (
     <Dialog title="New invoice" eyebrow="GAMAA BILLING" onClose={onClose} testid="new-platform-invoice">
       <Field label="Workspace">
-        <select className="input-flat w-full" value={orgId} onChange={(e) => setOrgId(e.target.value)} data-testid="invoice-org">
+        <select aria-label="Workspace" className="input-flat w-full" value={orgId} onChange={(e) => setOrgId(e.target.value)} data-testid="invoice-org">
           <option value="">Choose a workspace…</option>
           {choices.map((o) => <option key={o.org_id} value={o.org_id}>{o.name}</option>)}
         </select>
@@ -142,8 +142,8 @@ function NewInvoiceDialog({ orgs, onClose, onDone }) {
       {f && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Service from"><input type="date" className="input-flat w-full" value={f.period_start} onChange={(e) => setF({ ...f, period_start: e.target.value })} /></Field>
-            <Field label="Service to"><input type="date" className="input-flat w-full" value={f.period_end} onChange={(e) => setF({ ...f, period_end: e.target.value })} /></Field>
+            <Field label="Service from"><input type="date" aria-label="Service from" className="input-flat w-full" value={f.period_start} onChange={(e) => setF({ ...f, period_start: e.target.value })} /></Field>
+            <Field label="Service to"><input type="date" aria-label="Service to" className="input-flat w-full" value={f.period_end} onChange={(e) => setF({ ...f, period_end: e.target.value })} /></Field>
           </div>
           <div className="space-y-2">
             {f.lines.map((l, i) => (
@@ -204,9 +204,9 @@ function PaymentDialog({ invoice, onClose, onDone }) {
         </p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount (Rs.)"><input placeholder="0.00" required type="number" min="0.01" step="0.01" max={invoice.balance} className="input-flat w-full" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} data-testid="payment-amount" /></Field>
-          <Field label="Received on"><input required type="date" max={dateForInput(new Date())} className="input-flat w-full" value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} /></Field>
+          <Field label="Received on"><input aria-label="Received on" required type="date" max={dateForInput(new Date())} className="input-flat w-full" value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} /></Field>
           <Field label="Method">
-            <select className="input-flat w-full" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
+            <select aria-label="Method" className="input-flat w-full" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
               {METHODS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </Field>
