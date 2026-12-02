@@ -675,7 +675,7 @@ export default function Attendance() {
                     <td className="p-2"><LeaveStatus s={l.status} /></td>
                   </tr>
                 ))}
-                {leaves.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-[var(--ink-3)] text-sm">No leaves yet.</td></tr>}
+                {leaves.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-[var(--ink-3)] text-sm">No leave requests yet. Use Apply leave above to ask for time off; each request and its status shows here.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -979,14 +979,14 @@ function TeamTodayTab() {
                 </div>
               );
             })}
-            {live && live.people.length === 0 && <div className="col-span-full text-center text-[var(--ink-3)] py-10">No employees yet.</div>}
+            {live && live.people.length === 0 && <div className="col-span-full text-center text-[var(--ink-3)] py-10">No employees to show yet. Add people on the Employees page and they appear here with their check-in status.</div>}
           </div>
         )}
 
         {mode === "list" && (
           <div data-testid="today-punches">
             {recs.length === 0 ? (
-              <div className="text-sm text-[var(--ink-3)] py-6 text-center">No employee has marked attendance today yet.</div>
+              <div className="text-sm text-[var(--ink-3)] py-6 text-center">Nobody has checked in today yet. Check-ins appear here as people punch in. Use Refresh to pull the latest.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -1138,7 +1138,7 @@ function RequestsTab({ canWrite }) {
       {/* Late arrival approvals */}
       <div className="card-flat" data-testid="late-approvals-card">
         <div className="overline mb-3">LATE ARRIVAL APPROVALS · {lates.length} PENDING</div>
-        {lates.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">No late arrivals awaiting approval.</div>}
+        {lates.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">No late arrivals waiting for a decision. A late check-in appears here, and approving it waives its fine.</div>}
         <div className="space-y-2">
           {lates.map((l) => (
             <div key={l.id} className="flex flex-wrap items-center gap-3 border border-[var(--line-soft)] p-3" data-testid={`late-row-${l.id}`}>
@@ -1172,7 +1172,7 @@ function RequestsTab({ canWrite }) {
         {/* Leave permissions — employee name MUST be prominent */}
         <div className="card-flat" data-testid="pending-leaves-card">
           <div className="overline mb-3">LEAVE PERMISSIONS · {pendingLeaves.length} PENDING</div>
-          {pendingLeaves.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">Nothing to review.</div>}
+          {pendingLeaves.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">No leave requests waiting for a decision. Requests appear here until someone approves or rejects them.</div>}
           <div className="space-y-2">
             {pendingLeaves.map((l) => (
               <div key={l.id} className="border border-[var(--line-soft)] p-3" data-testid={`pending-${l.id}`}>
@@ -1206,7 +1206,7 @@ function RequestsTab({ canWrite }) {
         {/* Corrections */}
         <div className="card-flat" data-testid="corrections-card">
           <div className="overline mb-3">ATTENDANCE CORRECTIONS · {corrections.length} PENDING</div>
-          {corrections.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">No correction requests.</div>}
+          {corrections.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">No correction requests waiting for a decision. When someone asks to change a check-in or check-out time, the request appears here.</div>}
           <div className="space-y-2">
             {corrections.map((c) => (
               <div key={c.id} className="border border-[var(--line-soft)] p-3" data-testid={`corr-${c.id}`}>
@@ -1235,7 +1235,7 @@ function RequestsTab({ canWrite }) {
       {/* Site visit approvals (existing flow, preserved) */}
       <div className="card-flat" data-testid="site-approvals-card">
         <div className="overline mb-3">SITE VISIT / OUT-OF-FENCE APPROVALS · {pendingSite.length} PENDING</div>
-        {pendingSite.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">All clear.</div>}
+        {pendingSite.length === 0 && <div className="text-sm text-[var(--ink-3)] py-4 text-center">Nothing waiting. Site visits and check-ins made outside the site geofence appear here for approval.</div>}
         <div className="space-y-2">
           {pendingSite.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center gap-3 border border-[var(--line-soft)] p-3" data-testid={`site-req-${r.id}`}>
