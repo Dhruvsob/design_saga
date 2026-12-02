@@ -1502,7 +1502,7 @@ function LateConfigCard({ policy, onSaved }) {
             <span key={c} className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-[var(--hover)] text-[#5F5A4B] font-mono">
               {capWords(c)}
               <button onClick={() => setP({ ...p, late_reason_categories: cats.filter((x) => x !== c) })}
-                className="-my-2 -mr-1.5 p-2 text-[var(--ink-3)] hover:text-[var(--danger)]" aria-label={`Remove ${capWords(c)}`}><X size={11} /></button>
+                className="-my-2 -mr-1.5 p-2 sm:m-0 sm:p-0 text-[var(--ink-3)] hover:text-[var(--danger)]" aria-label={`Remove ${capWords(c)}`}><X size={11} /></button>
             </span>
           ))}
         </div>
