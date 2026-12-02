@@ -497,8 +497,23 @@ export default function Library() {
 
       {!data && <div className="overline p-4">LOADING…</div>}
       {data && data.items.length === 0 && (
-        <div className="border border-[var(--line)] p-10 text-center text-sm text-[var(--ink-3)]">
-          {activeFilters ? "No products match these filters." : "The library is empty. Add the products you use most (a fan, a fitting, a laminate) and reuse them in every quotation."}
+        <div className="border border-[var(--line)] p-10 text-center" data-testid="library-empty">
+          {activeFilters ? (
+            <>
+              <div className="font-semibold text-[var(--ink)]">No products match these filters</div>
+              <p className="mt-1 text-sm text-[var(--ink-3)]">Clear the filters to see the whole library.</p>
+            </>
+          ) : (
+            <>
+              <div className="font-semibold text-[var(--ink)]">The library is empty</div>
+              <p className="mt-1 text-sm text-[var(--ink-3)] max-w-md mx-auto">Add the products you use most, such as a fan, a fitting or a laminate, and reuse them in every quotation. Paste a product page link in the form to fill its empty boxes from the page.</p>
+              {data.can_manage && (
+                <button type="button" className="btn-primary mt-4" onClick={() => setCreating(true)} data-testid="library-empty-add">
+                  <Plus size={14} /> Add product
+                </button>
+              )}
+            </>
+          )}
         </div>
       )}
       {data && data.items.length > 0 && (
