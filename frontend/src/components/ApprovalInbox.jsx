@@ -62,7 +62,14 @@ export default function ApprovalInbox({ items = [], onDecided, limit = Infinity 
     }
   };
 
-  if (!shown.length) return null;
+  if (!shown.length) {
+    return (
+      <div className="py-6 text-center text-sm text-[var(--ink-3)]" data-testid="approval-inbox-empty">
+        <div className="font-semibold text-[var(--ink)]">Nothing waiting for your decision</div>
+        <p className="mt-1 max-w-md mx-auto">Leave requests, late arrivals, site check-ins and attendance corrections appear here when someone sends one for you to approve.</p>
+      </div>
+    );
+  }
 
   return (
     <ul className="divide-y divide-[var(--line-soft)]" data-testid="approval-inbox">

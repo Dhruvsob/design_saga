@@ -214,7 +214,7 @@ export default function Dashboard() {
             <Stack size={16} className="text-[var(--ink-3)]" />
           </div>
           {approvals.length === 0 && inbox.items.length === 0 ? (
-            <div className="text-sm text-[var(--ink-2)] py-6 flex items-center gap-2"><CheckCircle size={16} className="text-[var(--success)]" /> Nothing waiting for approval.</div>
+            <div className="text-sm text-[var(--ink-2)] py-6 flex items-center gap-2"><CheckCircle size={16} className="text-[var(--success)] shrink-0" /> <span>Nothing waiting for you. Leave requests, late arrivals, site check-ins and corrections appear here for a decision.</span></div>
           ) : (
             <div className="space-y-2">
               {approvals.map((a) => (
