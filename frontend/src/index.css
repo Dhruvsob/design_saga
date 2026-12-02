@@ -438,6 +438,8 @@ textarea:focus-visible {
   .table-mobile-compact td { padding: 8px !important; font-size: 12px; }
   /* Reduce hero padding on phones */
   .btn-primary, .btn-ghost { padding: 0 14px; font-size: 12.5px; }
+  /* A checkbox or radio is 13-16px; its label is the tap target and is only one text line (~20px) tall. */
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 32px; }
 }
 
 /* ============================================================
