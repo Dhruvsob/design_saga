@@ -15,6 +15,14 @@ const STATUS = {
 };
 const PRIORITY = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
 const DISCIPLINES = ["Architecture", "Interior", "Structure", "MEP", "Landscape", "Client", "Other"];
+// What belongs in each view when it is empty, and what to do next.
+const RFI_EMPTY = {
+  active: ["No open questions", "Raise an RFI when the design team needs a written answer. The person asked replies here, the person who raised it is told, and a manager closes it."],
+  mine: ["Nothing is waiting on you", "RFIs asked of you appear here until a manager closes them."],
+  overdue: ["No overdue RFIs", "An RFI is overdue when it is still unanswered past its needed-by date. Overdue ones also remind the person asked."],
+  closed: ["No closed RFIs yet", "Closed RFIs keep the question, the answer and the history, so nothing is lost."],
+  all: ["No RFIs on this project yet", "Use Raise RFI to ask the design team, a consultant or the client a written question."],
+};
 
 function Modal({ title, children, onClose }) {
   return createPortal(
@@ -104,10 +112,14 @@ export default function ProjectRFIs({ projectId, employees = [] }) {
       <div className="space-y-2">
         {data === null && <div className="overline">LOADING…</div>}
         {data && rows.length === 0 && (
-          <div className="border border-dashed border-[var(--line)] rounded-md p-8 text-center text-sm text-[var(--ink-3)]">
-            {filter === "active"
-              ? "No open questions. Raise an RFI when the design team needs a written answer: the person asked replies here, the person who raised it is told, and a manager closes it."
-              : "Nothing in this view."}
+          <div className="border border-dashed border-[var(--line)] rounded-md p-8 text-center" data-testid="rfi-empty">
+            <div className="font-semibold text-[var(--ink)]">{(RFI_EMPTY[filter] || RFI_EMPTY.all)[0]}</div>
+            <p className="mt-1 text-sm text-[var(--ink-3)] max-w-md mx-auto">{(RFI_EMPTY[filter] || RFI_EMPTY.all)[1]}</p>
+            {data.can_raise && (filter === "active" || filter === "all") && (
+              <button type="button" className="btn-primary mt-4" onClick={() => setEditing({})} data-testid="rfi-empty-add">
+                <Plus size={14} /> Raise RFI
+              </button>
+            )}
           </div>
         )}
         {rows.map((r) => {

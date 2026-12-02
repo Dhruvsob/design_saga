@@ -12,6 +12,13 @@ import RowActions from "./RowActions";
 const MEETING_TYPES = ["Client review", "Design coordination", "Consultant coordination", "Site meeting", "Internal review", "Other"];
 const STATUS = { draft: ["Draft", "chip-draft"], issued: ["Issued", "chip-paid"] };
 const lines = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean);
+// What belongs in each view when it is empty, and what to do next.
+const MOM_EMPTY = {
+  all: ["No meetings recorded yet", "Record who attended, what was decided and the action items. Issuing the minutes turns each owned action item into a task."],
+  draft: ["No draft minutes", "Minutes stay in draft until they are issued. Issuing locks them and tells attendees who use the app."],
+  issued: ["No issued minutes yet", "Issued minutes are locked and listed here with their action items."],
+  mine: ["No open actions for you", "Action items you own on this project appear here until they are done."],
+};
 
 function Modal({ title, children, onClose, wide = false }) {
   return createPortal(
@@ -87,10 +94,14 @@ export default function ProjectMeetings({ projectId, employees = [] }) {
       <div className="space-y-3">
         {data === null && <div className="overline">LOADING…</div>}
         {data && rows.length === 0 && (
-          <div className="border border-dashed border-[var(--line)] rounded-md p-8 text-center text-sm text-[var(--ink-3)]">
-            {filter === "all"
-              ? "No meetings recorded yet. Record who attended, what was decided and the action items. Issuing the minutes turns each owned action item into a task."
-              : "Nothing in this view."}
+          <div className="border border-dashed border-[var(--line)] rounded-md p-8 text-center" data-testid="mom-empty">
+            <div className="font-semibold text-[var(--ink)]">{(MOM_EMPTY[filter] || MOM_EMPTY.all)[0]}</div>
+            <p className="mt-1 text-sm text-[var(--ink-3)] max-w-md mx-auto">{(MOM_EMPTY[filter] || MOM_EMPTY.all)[1]}</p>
+            {data.can_create && filter === "all" && (
+              <button type="button" className="btn-primary mt-4" onClick={() => setEditing({})} data-testid="mom-empty-add">
+                <Plus size={14} /> Record meeting
+              </button>
+            )}
           </div>
         )}
         {rows.map((m) => {
