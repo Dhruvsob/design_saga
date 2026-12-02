@@ -177,7 +177,7 @@ export default function ClientDetail() {
                 <div className="text-xs text-[var(--ink-2)] mt-0.5">{p.project_type} · {p.stage}</div>
               </div>
               <div className="flex items-center gap-3">
-                <span className="font-mono text-sm font-semibold">{inr(p.budget)}</span>
+                <span className="text-right"><span className="block font-mono text-sm font-semibold">{inr(p.budget)}</span><span className="block text-[10px] text-[var(--ink-3)]">Budget</span></span>
                 <CaretRight size={12} />
               </div>
             </button>

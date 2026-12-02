@@ -18,7 +18,7 @@ import ProjectApprovals from "../components/ProjectApprovals";
 import ProjectSelections from "../components/ProjectSelections";
 import ProjectAttention, { ProjectFacts } from "../components/ProjectHub";
 import { empName, formatDate, formatINR, statusLabel } from "../lib/format";
-import { feeCalc, collectionBasis, projectFeeDisplay } from "../lib/fees";
+import { entered, feeCalc, collectionBasis, projectFeeDisplay } from "../lib/fees";
 import { safeFileUrl } from "../lib/url";
 import {
   ArrowLeft, Copy, Plus, PencilSimple, Archive, ArrowCounterClockwise, ArrowsClockwise,
@@ -700,10 +700,14 @@ export default function ProjectDetail() {
             </div>
             <input required className="input-flat w-full" placeholder="Project name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="edit-project-name" />
             <div className="grid grid-cols-2 gap-3">
-              <select aria-label="Project type" className="input-flat" value={form.project_type} onChange={(e) => setForm({ ...form, project_type: e.target.value })}>
-                {TYPES.map((t) => <option key={t}>{t}</option>)}
-              </select>
-              <input className="input-flat" type="number" min="0" placeholder="Enter Budget (₹)" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} data-testid="edit-project-budget" />
+              <label className="text-xs text-[var(--ink-2)]">Project type
+                <select aria-label="Project type" className="input-flat w-full mt-1" value={form.project_type} onChange={(e) => setForm({ ...form, project_type: e.target.value })}>
+                  {TYPES.map((t) => <option key={t}>{t}</option>)}
+                </select>
+              </label>
+              <label className="text-xs text-[var(--ink-2)]">Budget (₹)
+                <input className="input-flat w-full mt-1" type="number" min="0" placeholder="Enter Budget (₹)" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} data-testid="edit-project-budget" />
+              </label>
               <label className="text-xs text-[var(--ink-2)]">Start date
                 <input className="input-flat w-full mt-1" type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
               </label>
@@ -712,7 +716,9 @@ export default function ProjectDetail() {
               </label>
             </div>
             <input className="input-flat w-full" placeholder="Site address" value={form.site_address} onChange={(e) => setForm({ ...form, site_address: e.target.value })} />
-            <input className="input-flat w-full" type="number" min="0" placeholder="Enter site area (sq ft)" value={form.site_area_sqft} onChange={(e) => setForm({ ...form, site_area_sqft: e.target.value })} />
+            <label className="text-xs text-[var(--ink-2)]">Site area (sq ft)
+              <input className="input-flat w-full mt-1" type="number" min="0" placeholder="Enter site area (sq ft)" value={form.site_area_sqft} onChange={(e) => setForm({ ...form, site_area_sqft: e.target.value })} />
+            </label>
 
             {/* Fee structure */}
             <div className="border-t border-[var(--line-soft)] pt-3 space-y-2">
@@ -727,35 +733,45 @@ export default function ProjectDetail() {
                 <option value="per_sqft">Per Sq Ft (rate × area)</option>
               </select>
               {form.fee_structure_type === "lump_sum" && (
-                <input className="input-flat w-full" type="number" min="0" placeholder="Fixed fee amount (₹)"
+                <label className="text-xs text-[var(--ink-2)]">Fixed fee (₹)
+                <input className="input-flat w-full mt-1" type="number" min="0" placeholder="Fixed fee amount (₹)"
                   value={form.fee_lump_sum_amount}
                   onChange={(e) => setForm({ ...form, fee_lump_sum_amount: e.target.value })} />
+              </label>
               )}
               {form.fee_structure_type === "percentage_consultancy" && (
                 <div className="grid grid-cols-2 gap-2">
-                  <input className="input-flat" type="number" min="0" placeholder="Total project value (₹)"
+                  <label className="text-xs text-[var(--ink-2)]">Project value for fee % (₹)
+                    <input className="input-flat w-full mt-1" type="number" min="0" placeholder="Total project value (₹)"
                     value={form.fee_project_value}
                     onChange={(e) => setForm({ ...form, fee_project_value: e.target.value })} />
-                  <input className="input-flat" type="number" min="0" max="100" step="0.01" placeholder="Fee % (e.g. 8.5)"
+                  </label>
+                  <label className="text-xs text-[var(--ink-2)]">Fee %
+                    <input className="input-flat w-full mt-1" type="number" min="0" max="100" step="0.01" placeholder="Fee % (e.g. 8.5)"
                     value={form.fee_percentage}
                     onChange={(e) => setForm({ ...form, fee_percentage: e.target.value })} />
+                  </label>
                 </div>
               )}
               {form.fee_structure_type === "turnkey" && (
-                <input className="input-flat w-full" type="number" min="0" placeholder="Turnkey contract value (₹)"
+                <label className="text-xs text-[var(--ink-2)]">Contract value (₹)
+                <input className="input-flat w-full mt-1" type="number" min="0" placeholder="Turnkey contract value (₹)"
                   value={form.fee_contract_value}
                   onChange={(e) => setForm({ ...form, fee_contract_value: e.target.value })} />
+              </label>
               )}
               {form.fee_structure_type === "per_sqft" && (
-                <input className="input-flat w-full" type="number" min="0" placeholder="Rate per sq ft (₹/sq ft)"
+                <label className="text-xs text-[var(--ink-2)]">Rate per sq ft (₹)
+                <input className="input-flat w-full mt-1" type="number" min="0" placeholder="Rate per sq ft (₹/sq ft)"
                   value={form.fee_rate_per_sqft}
                   onChange={(e) => setForm({ ...form, fee_rate_per_sqft: e.target.value })} />
+              </label>
               )}
               {feeCalc(form) !== null && (
                 <div className="text-xs text-[var(--ink-2)] font-mono bg-[var(--surface-2)] px-3 py-1.5 rounded">
                   Calculated fee: <span className="text-[var(--ink)] font-semibold">{inr(feeCalc(form))}</span>
-                  {form.fee_structure_type === "per_sqft" && form.site_area_sqft && ` (${Number(form.site_area_sqft).toLocaleString()} sq ft × ₹${Number(form.fee_rate_per_sqft).toLocaleString()}/sq ft)`}
-                  {form.fee_structure_type === "percentage_consultancy" && form.fee_percentage && ` (${form.fee_percentage}% of ${inr(Number(form.fee_project_value))})`}
+                  {form.fee_structure_type === "per_sqft" && entered(form.site_area_sqft) &&` (${Number(form.site_area_sqft).toLocaleString()} sq ft × ₹${Number(form.fee_rate_per_sqft).toLocaleString()}/sq ft)`}
+                  {form.fee_structure_type === "percentage_consultancy" && entered(form.fee_percentage) &&` (${form.fee_percentage}% of ${inr(Number(form.fee_project_value))})`}
                 </div>
               )}
             </div>

@@ -332,7 +332,7 @@ export default function Projects() {
           <table className="w-full text-sm">
             <thead className="bg-[var(--surface-2)] text-[10px] uppercase tracking-wider text-[var(--ink-2)]">
               <tr><th className="p-3 text-left">Project</th><th className="p-3 text-left">Client</th>
-                <th className="p-3 text-left">Stage</th><th className="p-3 text-right">Budget</th><th className="p-3" /></tr>
+                <th className="p-3 text-left">Stage</th><th className="p-3 text-right">Fee</th><th className="p-3 text-right">Budget</th><th className="p-3" /></tr>
             </thead>
             <tbody>
               {shown.map((p) => (
@@ -341,9 +341,10 @@ export default function Projects() {
                   <td className="p-3">{p.client_name || "—"}</td>
                   <td className="p-3"><span className="status-chip chip-medium">{p.stage || "Requirement"}</span></td>
                   <td className="p-3 text-right font-mono">
-                    {feeCalc(p) ? formatINR(feeCalc(p)) : formatINR(p.budget)}
+                    {feeCalc(p) !== null ? formatINR(feeCalc(p)) : <span className="font-sans text-xs text-[var(--ink-3)]">Fee not set</span>}
                     {projectFeeDisplay(p) && <div className="text-[10px] text-[var(--ink-3)] font-sans">{projectFeeDisplay(p)}</div>}
                   </td>
+                  <td className="p-3 text-right font-mono">{Number(p.budget) > 0 ? formatINR(p.budget) : "—"}</td>
                   <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}>{menuFor(p)}</td>
                 </tr>
               ))}
@@ -395,10 +396,14 @@ export default function Projects() {
 
               <div className="mt-5 flex items-center justify-between">
                 <div className="font-mono text-sm font-semibold tabular-nums">
-                  {feeCalc(p) ? (
+                  {feeCalc(p) !== null ? (
                     <>{formatINR(feeCalc(p))} <span className="font-sans font-normal text-[10px] text-[var(--ink-3)]">{FEE_LABELS[p.fee_structure_type]}</span></>
-                  ) : Number(p.budget) > 0 ? formatINR(p.budget)
-                    : <span className="font-sans font-normal text-xs text-[var(--ink-3)]">Fee not set</span>}
+                  ) : (
+                    <>
+                      <span className="font-sans font-normal text-xs text-[var(--ink-3)]">Fee not set</span>
+                      {p.fee_structure_type && <span className="ml-1.5 font-sans font-normal text-[10px] text-[var(--ink-3)]">{FEE_LABELS[p.fee_structure_type]}</span>}
+                    </>
+                  )}
                 </div>
                 <div className="overline flex items-center gap-1 group-hover:text-[var(--accent-strong)] transition-colors">
                   OPEN <CaretRight size={10} weight="bold" className="transition-transform group-hover:translate-x-0.5" />

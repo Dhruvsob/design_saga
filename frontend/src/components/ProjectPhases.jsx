@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { CheckSquare, Square, Warning } from "@phosphor-icons/react";
 import api from "../lib/api";
 import { dateForInput, formatDate, formatINR, roundPaise } from "../lib/format";
+import { feeCalc } from "../lib/fees";
 
 const STATUS = [
   { value: "not_started", label: "Not started" },
@@ -84,7 +85,10 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
   }
   if (!data) return <div className="card-flat text-sm text-[var(--ink-3)]" aria-busy="true">Loading phase plan…</div>;
 
-  const budget = Number(project?.budget || 0);
+  // Milestone fees use the same base as the server: the agreed fee when one is
+  // set, otherwise the project value. A zero agreed fee leaves nothing to split.
+  const agreedFee = feeCalc(project || {});
+  const feeBase = agreedFee !== null ? agreedFee : Number(project?.budget || 0);
 
   if (!data.phases.length) {
     const selected = templates.find((t) => t.key === choice);
@@ -132,11 +136,13 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
               </label>
               {canSeeFinancials && (
                 <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={withMilestones} disabled={budget <= 0}
+                  <input type="checkbox" checked={withMilestones} disabled={feeBase <= 0}
                          onChange={(e) => setWithMilestones(e.target.checked)} data-testid="phase-milestones" />
                   Create fee milestones from phases
                   <span className="text-xs text-[var(--ink-3)]">
-                    {budget > 0 ? `(fee ${formatINR(budget)})` : "(set a project fee first)"}
+                    {feeBase > 0
+                      ? `(${agreedFee !== null ? "agreed fee" : "project value"} ${formatINR(feeBase)})`
+                      : agreedFee === 0 ? "(agreed fee is ₹0)" : "(set a project fee first)"}
                   </span>
                 </label>
               )}
@@ -186,7 +192,7 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
                   {ph.actual_start && <> · Started {formatDate(ph.actual_start)}</>}
                   {ph.actual_end && <> · Finished {formatDate(ph.actual_end)}</>}
                   {canSeeFinancials && (
-                    <> · {ph.fee_pct}% fee{budget > 0 && <> ({formatINR(roundPaise(budget * ph.fee_pct / 100))})</>}</>
+                    <> · {ph.fee_pct}% fee{feeBase > 0 && <> ({formatINR(roundPaise(feeBase * ph.fee_pct / 100))})</>}</>
                   )}
                 </div>
               </div>
