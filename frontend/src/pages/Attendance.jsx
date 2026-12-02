@@ -704,7 +704,7 @@ export default function Attendance() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <MonthPicker ym={ym} setYm={setYm} />
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center border border-[var(--line)] rounded-md overflow-hidden" data-testid="monthly-view-toggle">
                 {[["grid", "Day-by-day"], ["summary", "Summary"]].map(([v, l]) => (
                   <button key={v} onClick={() => setMonthlyView(v)}
