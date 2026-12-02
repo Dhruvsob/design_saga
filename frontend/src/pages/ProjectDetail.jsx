@@ -320,7 +320,7 @@ export default function ProjectDetail() {
 
   return (
     <div className="space-y-8" data-testid="project-detail">
-      <Link to="/projects" className="inline-flex items-center gap-1 text-sm text-[var(--ink-2)] hover:text-[var(--ink)]">
+      <Link to="/projects" className="inline-flex min-h-[32px] items-center gap-1 text-sm text-[var(--ink-2)] hover:text-[var(--ink)]">
         <ArrowLeft size={14} /> Back to projects
       </Link>
 
