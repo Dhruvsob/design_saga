@@ -4,6 +4,32 @@ import { visibleNavGroups } from "./navigation.js";
 import { roundPaise } from "./format.js";
 import { documentExpiryState } from "./documents.js";
 import { gateSummary } from "./phaseGate.js";
+import { UNBILLED_STATUS_LABEL, phaseShareWarning, unbilledNote } from "./unbilled.js";
+
+test("unbilled note says what is earned and what is still to invoice", () => {
+  const money = (n) => `₹${n}`;
+  assert.equal(unbilledNote({ status: "unbilled", unbilled: 20000 }, money),
+    "₹20000 earned on completed phases, not invoiced yet");
+  assert.equal(unbilledNote({ status: "billed_ahead", unbilled: -20000 }, money),
+    "₹20000 invoiced ahead of completed phases");
+  assert.equal(unbilledNote({ status: "up_to_date", unbilled: 0 }, money),
+    "Everything earned so far has been invoiced");
+  assert.match(unbilledNote({ status: "fee_not_set" }), /Set the fee on the project/);
+  assert.match(unbilledNote({ status: "no_phase_plan" }), /phase plan/);
+});
+
+test("every unbilled fee status has a label", () => {
+  for (const status of ["unbilled", "billed_ahead", "up_to_date", "no_phase_plan", "fee_not_set"]) {
+    assert.ok(UNBILLED_STATUS_LABEL[status], status);
+  }
+});
+
+test("warns only when phase shares do not add to 100%", () => {
+  assert.equal(phaseShareWarning({ phases_total: 0, phase_share_total_pct: 0 }), "");
+  assert.equal(phaseShareWarning({ phases_total: 8, phase_share_total_pct: 100 }), "");
+  assert.equal(phaseShareWarning({ phases_total: 7, phase_share_total_pct: 90 }),
+    "Phase shares add to 90%, not 100%");
+});
 
 const groups = [
   { id: "home", label: null, items: [{ to: "/dashboard", perm: "dashboard.read" }] },

@@ -8,6 +8,7 @@ import { AccountLedgerPanel } from "../components/AccountLedgerPanel";
 import { TransactionDetail } from "../components/TransactionDetail";
 import { DataChecks } from "../components/DataChecks";
 import PeriodClose from "../components/PeriodClose";
+import UnbilledFees from "../components/UnbilledFees";
 import CollectionEntries from "../components/CollectionEntries";
 import { useAuth } from "../context/AuthContext";
 import { RecurringExpenses, BankReconciliation, FavoriteAccountsStrip } from "../components/FinanceExtras";
@@ -57,6 +58,7 @@ const CURRENCY = (n) => {
 const TABS = [
   { id: "dashboard", label: "Dashboard", Icon: ChartLine, group: "overview" },
   { id: "validation", label: "Health check", Icon: ArrowsClockwise, group: "overview" },
+  { id: "unbilled", label: "Unbilled fees", Icon: HandCoins, group: "overview" },
   { id: "income",    label: "Income",    Icon: ArrowDown, group: "in" },
   { id: "receivables", label: "Collections Due", Icon: Money, group: "in" },
   { id: "commissions", label: "Vendor incentives", Icon: Coins, group: "in" },
@@ -380,6 +382,8 @@ export default function Accounting() {
           {dashboard && <Dashboard d={dashboard} onRefresh={loadDashboard} onOpenCollections={() => setTab("receivables")} />}
         </>
       )}
+
+      {tab === "unbilled" && <UnbilledFees />}
 
       {tab === "income" && (
         <TxnList

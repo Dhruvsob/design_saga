@@ -37,7 +37,7 @@ No business data, backend endpoint or screen was removed. No package version tha
 
 - The main dashboard carries no money by owner decision (see the docstring of `dashboard_stats` in `backend/server.py`). Money alerts belong on the Accounting overview.
 - Collections Due already lists payment milestones as planned receivables, so a generic "ready to bill" alert would duplicate it. Not built.
-- Architecture-specific gaps found at inventory time: RIBA stage tracking, unbilled-fee view, stage-gate readiness, professional registration tracking. RIBA stages and stage-gate readiness were built in batch 2. The unbilled-fee view and professional registration tracking are still open.
+- Architecture-specific gaps found at inventory time: RIBA stage tracking, unbilled-fee view, stage-gate readiness, professional registration tracking. RIBA stages and stage-gate readiness were built in batch 2, and the unbilled-fee view in batch 4. Professional registration tracking is still open.
 
 ## Changes in batch 1
 
@@ -122,10 +122,53 @@ Owner request (2026-12-04): a free email sender, and reminders by email to the p
 - Browser check on the local QA stack: the bell's notification settings show the EMAIL section. With no SMTP configured, the status line reads "Email is not set up on this server yet, so reminders stay in the bell", and the test-email button is disabled. No email was sent, because this environment has no SMTP account.
 - Not done: a real email send, and deployment. Both wait for the owner's SMTP settings and approval.
 
+## Batch 4: unbilled-fee view
+
+Roadmap item 2 from the inventory: the fee a project has earned through completed phases but not yet invoiced, in one place.
+
+### What changed
+
+- **Accounting → Unbilled fees.** A new tab in the Overview group. For each project it shows the agreed fee, the fee earned through completed phases, the amount invoiced, what is still to invoice (or billed ahead), and a status. The largest amounts to invoice are listed first. Every amount is before GST, the same basis as the agreed fee.
+- **Earned fee.** The agreed fee × the fee share of each phase marked Done. The two phase templates' shares add to 100%. Phases in progress or not started earn nothing yet.
+- **Invoiced.** Issued invoices only: sent, overdue, partially paid and paid. Drafts, cancelled invoices and quotations are left out. Each invoice counts before GST: its subtotal, or total less tax when no subtotal was saved.
+- **Statuses.**
+  - To invoice: earned is more than invoiced.
+  - Billed ahead: invoiced is more than earned.
+  - Up to date: earned equals invoiced.
+  - No phase plan: a fee is set but the project has no phases. Its invoices are still shown, with no earned figure.
+  - Fee not set: no agreed fee, so no earned figure. The project value is never shown as the fee.
+- **Totals** cover only the projects with a fee and a phase plan. The screen says how many projects are not counted yet.
+- **Warning.** A row says so when its phase shares do not add to 100%, for example after a not-started phase was removed.
+- **API.** `GET /api/accounting/unbilled-fees`, behind the accounting router's `finance.read` guard. The rows and totals come from `backend/core/unbilled_fees.py`, which does not touch the database.
+
+### How it relates to Collections Due
+
+Fee milestones created from a phase plan still appear in Collections Due, which tracks money received. This view measures the fee against invoices, so the two can differ when the milestone schedule and the phase plan disagree. No separate "ready to bill" alert was added, because Collections Due already lists those milestones.
+
+### Verification (batch 4)
+
+- Backend: `backend/tests/test_unbilled_fees.py`, 15 tests. They cover the earned share, percentage and lump-sum fee bases, the unset-fee rule, zero fees, invoices before GST, the sign of unbilled, phase-share gaps, sort order and totals, and the route's visibility and finance guard.
+- Backend unit suite, CI command, run serially with `-n 0`: 884 passed, 0 failed.
+- Bandit with the CI flags: no issues identified. Repository secret scan: passed.
+- Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; frontend unit tests: 17 passed, including 3 new ones for the wording helpers; production build passes.
+- Browser check on the local QA stack, with a seeded tenant of four projects that cover every status: the screen showed earned ₹75,000, invoiced ₹70,000, to invoice ₹20,000 and billed ahead ₹15,000, with the note "2 projects are not counted yet". The draft and quotation invoices were not counted, and the project links open the project. Checked at desktop and mobile widths. The only console errors were 401s from the sign-in page, before login.
+- Not done: a Playwright spec for this tab (checked by hand instead), and deployment.
+
+### Found while building batch 4 (not fixed)
+
+- **The project profitability card shows the project value as the fee.** `GET /api/projects/{id}/profitability` takes its fee from `collection_basis`, which falls back to the project value when no fee type is set. The card in `frontend/src/components/ProjectTime.jsx` labels that figure "Fee". On a seeded project with no fee type and a ₹9,00,000 budget, the endpoint returns `fee: 900000`. The owner's rule (2026-12-03) forbids this. The fix is small, but it changes what the card shows for projects with no fee, so it needs the owner's decision.
+
+### Decisions for the owner
+
+- Confirm the status wording, in particular "Billed ahead".
+- Confirm that invoices are counted before GST, and that overdue and partly paid invoices count as invoiced.
+- Decide what the profitability card shows for a project with no agreed fee.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
 2. Done in batch 3, waiting for deployment: the email sender and personal reminders. No email is sent until the owner sets the SMTP variables.
-3. Unbilled-fee view; professional registration tracking beyond documents.
+3. Done in batch 4: the unbilled-fee view. Open: professional registration tracking beyond documents.
 4. Owner decisions above (Emergent files, root tests, UX audit branch, documentation consolidation, and the RIBA mapping and gate wording).
 5. E2E coverage for Library, Timesheets and Super Admin.
+6. Fix the profitability card so it never shows the project value as the fee (found in batch 4; needs the owner's decision).

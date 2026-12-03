@@ -25,6 +25,9 @@ from core.helpers import business_today, now_utc, iso_now, new_id
 from core.deps import require_user
 from core.downloads import content_disposition
 from core.rbac import has_any_permission, has_permission
+from core.access_control import project_visibility_query
+from core.fees import agreed_fee
+from core.unbilled_fees import ISSUED_STATUSES, portfolio_totals, project_position, sort_rows
 from core.receipts import commission_account_ids, project_client_id
 from core.tenancy import user_org_id
 from core.audit import audit
@@ -57,6 +60,39 @@ async def _require_finance_read(
 
 
 router = APIRouter(dependencies=[Depends(_require_finance_read)])
+
+
+@router.get("/accounting/unbilled-fees")
+async def unbilled_fees(request: Request,
+                        session_token: Optional[str] = Cookie(default=None),
+                        authorization: Optional[str] = Header(default=None)):
+    """Fee earned through completed phases but not yet invoiced, per project, before GST.
+
+    Covers the projects the user can see (finance users see the whole organisation).
+    A project with no fee, no phase plan and no invoices is left out.
+    """
+    user = await require_user(request, session_token, authorization)
+    projects = await sdb.projects.find(await project_visibility_query(user), {"_id": 0}).to_list(MAX_LIST_ROWS)
+    ids = [p["id"] for p in projects if p.get("id")]
+    phases_by_project: dict[str, list] = {}
+    async for ph in sdb.project_phases.find(
+            {"project_id": {"$in": ids}}, {"_id": 0, "project_id": 1, "status": 1, "fee_pct": 1}):
+        phases_by_project.setdefault(ph["project_id"], []).append(ph)
+    invoices_by_project: dict[str, list] = {}
+    async for inv in sdb.invoices.find(
+            {"project_id": {"$in": ids}, "doc_type": {"$ne": "quotation"},
+             "status": {"$in": list(ISSUED_STATUSES)}},
+            {"_id": 0, "project_id": 1, "status": 1, "doc_type": 1, "subtotal": 1, "tax": 1, "total": 1}):
+        invoices_by_project.setdefault(inv["project_id"], []).append(inv)
+    rows = []
+    for project in projects:
+        phases = phases_by_project.get(project.get("id"), [])
+        invoices = invoices_by_project.get(project.get("id"), [])
+        if agreed_fee(project) is None and not phases and not invoices:
+            continue
+        rows.append(project_position(project, phases, invoices))
+    rows = sort_rows(rows)
+    return {"rows": rows, "totals": portfolio_totals(rows)}
 
 
 def _linked_journal_key(org_id: str, source: str, source_id: Optional[str]) -> Optional[str]:
