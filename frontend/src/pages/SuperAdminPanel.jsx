@@ -346,38 +346,38 @@ export default function SuperAdminPanel() {
                 </Td>
                 <Td className="text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <button title="Health & limits" onClick={() => setHealthOrg(o)} className="btn-ghost text-xs" data-testid={`health-org-${o.org_id}`}>
+                    <button title="Health & limits" aria-label={`Health and limits for ${o.name}`} onClick={() => setHealthOrg(o)} className="btn-ghost text-xs" data-testid={`health-org-${o.org_id}`}>
                       <ChartLineUp size={12} />
                     </button>
-                    <button title="Module access" onClick={() => setModulesOrg(o)} className="btn-ghost text-xs" data-testid={`modules-${o.org_id}`}>
+                    <button title="Module access" aria-label={`Module access for ${o.name}`} onClick={() => setModulesOrg(o)} className="btn-ghost text-xs" data-testid={`modules-${o.org_id}`}>
                       <Faders size={12} />
                     </button>
-                    <button title="Edit" onClick={() => setEditOrg(o)} className="btn-ghost text-xs" data-testid={`edit-org-${o.org_id}`}>
+                    <button title="Edit" aria-label={`Edit ${o.name}`} onClick={() => setEditOrg(o)} className="btn-ghost text-xs" data-testid={`edit-org-${o.org_id}`}>
                       <PencilSimpleLine size={12} />
                     </button>
                     {!o.is_default && (o.is_suspended ? (
-                      <button title="Activate" onClick={() => changeStatus(o, "activate")}
+                      <button title="Activate" aria-label={`Activate ${o.name}`} onClick={() => changeStatus(o, "activate")}
                               className="btn-ghost text-xs text-[var(--success)]" data-testid={`activate-${o.org_id}`}>
                         <PlayCircle size={13} />
                       </button>
                     ) : (
-                      <button title="Suspend" onClick={() => changeStatus(o, "suspend")}
+                      <button title="Suspend" aria-label={`Suspend ${o.name}`} onClick={() => changeStatus(o, "suspend")}
                               className="btn-ghost text-xs text-[var(--warning)]" data-testid={`suspend-${o.org_id}`}>
                         <PauseCircle size={13} />
                       </button>
                     ))}
-                    <button title="Manage admins" onClick={() => setResetForOrg(o)}
+                    <button title="Manage admins" aria-label={`Manage admins of ${o.name}`} onClick={() => setResetForOrg(o)}
                             className="btn-ghost text-xs" data-testid={`admins-${o.org_id}`}>
                       <ShieldCheck size={12} />
                     </button>
                     {o.is_active !== false && (
-                      <button title="Support access" onClick={() => setSupportOrg(o)}
+                      <button title="Support access" aria-label={`Support access for ${o.name}`} onClick={() => setSupportOrg(o)}
                               className="btn-ghost text-xs" data-testid={`support-${o.org_id}`}>
                         <Key size={12} />
                       </button>
                     )}
                     {!o.is_default && (
-                      <button title="Delete" onClick={() => setConfirmDelete(o)}
+                      <button title="Delete" aria-label={`Delete ${o.name}`} onClick={() => setConfirmDelete(o)}
                               className="btn-ghost text-xs text-[var(--danger)]" data-testid={`delete-${o.org_id}`}>
                         <Trash size={12} />
                       </button>

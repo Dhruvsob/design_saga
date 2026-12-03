@@ -74,7 +74,7 @@ export default function CommentsPanel({ entityType, entityId }) {
                 {c.author_role} · {relativeTime(c.created_at)}
               </span>
               {(c.author_id === user?.user_id || user?.role === "Admin") && (
-                <button onClick={() => remove(c.id)} title="Delete"
+                <button onClick={() => remove(c.id)} title="Delete" aria-label="Delete comment"
                   className="ml-auto text-[var(--danger)] opacity-0 group-hover:opacity-100 transition"
                   data-testid={`comment-delete-${c.id}`}>
                   <Trash size={12} />
@@ -94,7 +94,7 @@ export default function CommentsPanel({ entityType, entityId }) {
           onChange={(e) => setBody(e.target.value)}
           data-testid="comment-input"
         />
-        <button className="btn-primary" disabled={busy || !body.trim()} data-testid="comment-submit">
+        <button className="btn-primary" disabled={busy || !body.trim()} aria-label="Post comment" data-testid="comment-submit">
           <PaperPlaneRight size={14} />
         </button>
       </form>

@@ -55,9 +55,28 @@ const LandingPage = lazyPage(() => import("./pages/LandingPage"));
 const Timesheets = lazyPage(() => import("./pages/Timesheets"));
 const AcceptInvite = lazyPage(() => import("./pages/AcceptInvite"));
 
-const PageFallback = () => (
-  <div className="min-h-[40vh] flex items-center justify-center overline">LOADING...</div>
-);
+// Shown while a page's code is still arriving. After ten seconds it offers a
+// reload, so a stalled download never looks like an endless loading state.
+function PageFallback() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div className="min-h-[40vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="overline" role="status">LOADING...</div>
+      {slow && (
+        <>
+          <p className="text-sm text-[var(--ink-2)] max-w-sm">This page is taking longer than usual to arrive.</p>
+          <button type="button" className="btn-ghost" onClick={() => window.location.reload()} data-testid="page-fallback-reload">
+            Reload this page
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 // The server did not answer (a restart during an update, or no internet). Not a
 // sign-out: the session cookie is kept, so Try again normally just continues.

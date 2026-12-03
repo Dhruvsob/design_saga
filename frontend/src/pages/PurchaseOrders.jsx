@@ -198,7 +198,7 @@ function CreatePO({ vendors, onClose, onCreated }) {
               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </SearchSelect>
           </F>
-          <F label="Expected delivery"><input type="date" className="input-flat w-full" value={f.expected_delivery} onChange={(e) => setF({...f, expected_delivery: e.target.value})} /></F>
+          <F label="Expected delivery"><input type="date" aria-label="Expected delivery" className="input-flat w-full" value={f.expected_delivery} onChange={(e) => setF({...f, expected_delivery: e.target.value})} /></F>
           <F label="Payment terms"><input placeholder="Payment terms" className="input-flat w-full" value={f.payment_terms} onChange={(e) => setF({...f, payment_terms: e.target.value})} /></F>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -356,7 +356,7 @@ function PODetail({ poId, canUpdate, canReceive, canReverseGrn, canBill, onClose
         <form onSubmit={saveEdit} className="border border-[var(--line)] rounded-xl bg-[var(--surface-2)] p-3 mb-6 space-y-3">
           <div className="overline">EDIT PURCHASE ORDER</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            <input type="date" className="input-flat" value={editForm.expected_delivery} onChange={(e) => setEditForm({...editForm, expected_delivery: e.target.value})}/>
+            <input type="date" aria-label="Expected delivery" className="input-flat" value={editForm.expected_delivery} onChange={(e) => setEditForm({...editForm, expected_delivery: e.target.value})}/>
             <input className="input-flat" placeholder="Delivery address" value={editForm.delivery_address} onChange={(e) => setEditForm({...editForm, delivery_address: e.target.value})}/>
             <input className="input-flat" placeholder="Payment terms" value={editForm.payment_terms} onChange={(e) => setEditForm({...editForm, payment_terms: e.target.value})}/>
             <input className="input-flat md:col-span-3" placeholder="Notes" value={editForm.notes} onChange={(e) => setEditForm({...editForm, notes: e.target.value})}/>
@@ -521,7 +521,7 @@ function Modal({ children, onClose, title, eyebrow, wide }) {
       <div onClick={(e) => e.stopPropagation()} className={`bg-white p-6 w-full border border-[var(--line)] rounded-xl max-h-[92vh] overflow-y-auto ${wide ? "max-w-6xl" : "max-w-2xl"}`}>
         <div className="flex items-start justify-between mb-4">
           <div>{eyebrow && <div className="overline mb-1">{eyebrow}</div>}<div className="font-display font-bold tracking-tighter text-3xl">{title}</div></div>
-          <button onClick={onClose} className="btn-ghost"><X size={13}/></button>
+          <button onClick={onClose} aria-label="Close" className="btn-ghost"><X size={13}/></button>
         </div>
         {children}
       </div>

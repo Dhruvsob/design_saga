@@ -380,7 +380,7 @@ function Field({ label, value, onChange, testid, readOnly, hint }) {
   return (
     <div>
       <label className="block text-xs text-[var(--ink-2)] mb-1">{label}</label>
-      <input className="input-flat w-full" value={value} readOnly={readOnly}
+      <input aria-label={label} className="input-flat w-full" value={value} readOnly={readOnly}
              onChange={onChange ? (e) => onChange(e.target.value) : undefined}
              data-testid={testid} />
       {hint && <div className="text-[10px] text-[var(--ink-3)] mt-1">{hint}</div>}

@@ -152,7 +152,7 @@ export const AccountLedgerPanel = ({ account, accounts = [], onClose, clients = 
           <div className="flex items-center gap-2">
             <button onClick={exportCsv} className="btn-ghost text-xs" data-testid="ledger-export-csv"><DownloadSimple size={12} /> CSV</button>
             <button onClick={() => window.print()} className="btn-ghost text-xs" data-testid="ledger-print"><Printer size={12} /> Print</button>
-            <button onClick={onClose} className="btn-ghost" data-testid="ledger-close-btn"><X size={16} /></button>
+            <button onClick={onClose} aria-label="Close ledger" className="btn-ghost" data-testid="ledger-close-btn"><X size={16} /></button>
           </div>
         </div>
 
@@ -202,7 +202,7 @@ export const AccountLedgerPanel = ({ account, accounts = [], onClose, clients = 
               <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
                 <input type="number" min="0" step="0.01" placeholder="Amount" className="input-flat" value={addForm.amount}
                   onChange={(e) => setAddForm({ ...addForm, amount: e.target.value })} data-testid="ledger-add-amount" />
-                <input type="date" className="input-flat" value={addForm.date}
+                <input type="date" aria-label="Entry date" className="input-flat" value={addForm.date}
                   onChange={(e) => setAddForm({ ...addForm, date: e.target.value })} data-testid="ledger-add-date" />
                 <select aria-label="Bank" className="input-flat" value={addForm.bank_id}
                   onChange={(e) => setAddForm({ ...addForm, bank_id: e.target.value })} data-testid="ledger-add-bank">
@@ -239,9 +239,9 @@ export const AccountLedgerPanel = ({ account, accounts = [], onClose, clients = 
 
           {preset === "custom" && (
             <div className="flex items-center gap-2 text-xs">
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-flat" data-testid="ledger-from" />
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-flat" aria-label="From date" data-testid="ledger-from" />
               <span className="text-[var(--ink-3)]">→</span>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input-flat" data-testid="ledger-to" />
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input-flat" aria-label="To date" data-testid="ledger-to" />
             </div>
           )}
           <div className="relative">

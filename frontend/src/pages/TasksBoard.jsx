@@ -89,6 +89,7 @@ export default function TasksBoard() {
   };
   useEffect(() => { loadAll(); }, []);
 
+  const filtersActive = Boolean(q || mineOnly || taskType !== "all" || Object.values(filters).some(Boolean));
   const filtered = useMemo(() => {
     let rows = tasks;
     if (mineOnly) rows = rows.filter((t) => t.assigned_to_me);
@@ -380,6 +381,7 @@ export default function TasksBoard() {
           onOpen={(id) => navigate(`/tasks/${id}`)}
           selected={selected} onToggleSelect={toggleSelect}
           statusLanes={groupBy === "status"}
+          filtersActive={filtersActive}
         />
       ) : view === "calendar" ? (
         <TaskCalendar tasks={filtered} onOpen={(id) => navigate(`/tasks/${id}`)} onReschedule={reschedule} />
@@ -388,7 +390,7 @@ export default function TasksBoard() {
           tasks={filtered} meta={meta} areas={areas} categories={categories}
           selected={selected} setSelected={setSelected}
           onInline={inlineUpdate} onOpen={(id) => navigate(`/tasks/${id}`)}
-          onDelete={del}
+          onDelete={del} filtersActive={filtersActive}
         />
       )}
     </div>
@@ -455,7 +457,7 @@ function BulkBar({ count, meta, employees, onApply, onClear }) {
 // ================================================================
 // Kanban view
 // ================================================================
-function KanbanView({ tasks, lanes = LANES, laneOf = (t) => t.status, onQuickAdd, onDelete, onDragStart, onDrop, dragOver, setDragOver, onOpen, selected, onToggleSelect, statusLanes = false }) {
+function KanbanView({ tasks, lanes = LANES, laneOf = (t) => t.status, onQuickAdd, onDelete, onDragStart, onDrop, dragOver, setDragOver, onOpen, selected, onToggleSelect, statusLanes = false, filtersActive = false }) {
   const today = dateForInput(new Date());
   const cols = lanes.length <= 4 ? "md:grid-cols-4" : "md:grid-flow-col md:auto-cols-[minmax(240px,1fr)] md:overflow-x-auto";
   return (
@@ -558,7 +560,11 @@ function KanbanView({ tasks, lanes = LANES, laneOf = (t) => t.status, onQuickAdd
                   </div>
                 );
               })}
-              {items.length === 0 && <div className="text-center py-8 text-xs text-[var(--ink-3)]">—</div>}
+              {items.length === 0 && (
+                <div className="text-center py-8 px-3 text-xs text-[var(--ink-3)]" data-testid="lane-empty">
+                  {filtersActive ? "No tasks in this lane match the filters." : "Nothing here yet. Use + in this lane's header to add a task, or drag a card in."}
+                </div>
+              )}
             </div>
           </div>
         );
@@ -570,7 +576,7 @@ function KanbanView({ tasks, lanes = LANES, laneOf = (t) => t.status, onQuickAdd
 // ================================================================
 // Excel-style Table view (inline edit)
 // ================================================================
-function TableView({ tasks, meta, areas, categories, selected, setSelected, onInline, onOpen, onDelete }) {
+function TableView({ tasks, meta, areas, categories, selected, setSelected, onInline, onOpen, onDelete, filtersActive = false }) {
   const toggleAll = (checked) => setSelected(checked ? new Set(tasks.map((t) => t.id)) : new Set());
   const toggleOne = (id, checked) => {
     const n = new Set(selected);
@@ -653,7 +659,11 @@ function TableView({ tasks, meta, areas, categories, selected, setSelected, onIn
             );
           })}
           {tasks.length === 0 && (
-            <tr><td colSpan={14} className="p-8 text-center text-sm text-[var(--ink-3)]">No tasks match your filters.</td></tr>
+            <tr><td colSpan={14} className="p-8 text-center text-sm text-[var(--ink-3)]" data-testid="tasks-table-empty">
+              {filtersActive
+                ? "No tasks match your filters. Clear them to see every task."
+                : "No tasks yet. Use New task to add the first one, then set an owner and a due date to track it."}
+            </td></tr>
           )}
         </tbody>
       </table>

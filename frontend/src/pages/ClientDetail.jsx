@@ -261,7 +261,7 @@ export default function ClientDetail() {
           <form onSubmit={saveEdit} className="bg-white border border-[var(--ink)] rounded-xl w-full max-w-lg p-6 space-y-3" data-testid="client-edit-modal">
             <div className="flex items-center justify-between">
               <div className="overline">EDIT CLIENT</div>
-              <button type="button" onClick={() => setEditOpen(false)} className="btn-ghost p-1"><X size={14} /></button>
+              <button type="button" onClick={() => setEditOpen(false)} aria-label="Close edit form" className="btn-ghost p-1"><X size={14} /></button>
             </div>
             <input required className="input-flat w-full" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="edit-client-name" />
             <div className="grid grid-cols-2 gap-3">

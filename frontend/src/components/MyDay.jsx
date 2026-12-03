@@ -28,7 +28,7 @@ export default function MyDay() {
     <section className="fade-up card-flat" data-testid="my-day" aria-label="My day">
       <div className="flex items-center justify-between mb-4">
         <div className="overline">MY DAY</div>
-        <button type="button" onClick={() => navigate("/tasks")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1">
+        <button type="button" onClick={() => navigate("/tasks")} className="overline hover:text-[var(--accent-strong)] flex items-center gap-1 py-2.5 -my-2.5">
           ALL MY TASKS <CaretRight size={10} weight="bold" />
         </button>
       </div>

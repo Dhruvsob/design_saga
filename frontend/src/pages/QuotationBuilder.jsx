@@ -466,7 +466,7 @@ function BoqBuilder({ q, update, tpl, isConsult }) {
         <Card key={ci} title={cat.category} actions={
           <div className="flex items-center gap-2">
             <span className="font-mono text-sm font-semibold">{fmt(cat.category_total)}</span>
-            <button onClick={() => removeCat(ci)} className="text-[var(--danger)]"><Trash size={14} /></button>
+            <button onClick={() => removeCat(ci)} aria-label="Remove category" className="text-[var(--danger)]"><Trash size={14} /></button>
           </div>
         }>
           <div className="overflow-x-auto">
@@ -518,7 +518,7 @@ function BoqBuilder({ q, update, tpl, isConsult }) {
                         </select>
                       </td>
                       )}
-                      <td><button onClick={() => removeItem(ci, ii)} className="text-[var(--danger)]"><Trash size={14} /></button></td>
+                      <td><button onClick={() => removeItem(ci, ii)} aria-label="Remove line item" className="text-[var(--danger)]"><Trash size={14} /></button></td>
                     </tr>
                   );
                 })}
@@ -646,7 +646,7 @@ function Materials({ q, update, tpl }) {
                   </select>
                 </td>
                 <td><input placeholder="Notes" className="input-flat" style={{ padding: "6px 8px" }} value={m.notes || ""} onChange={(e) => setRow(i, "notes", e.target.value)} /></td>
-                <td><button onClick={() => removeRow(i)} className="text-[var(--danger)]"><Trash size={14} /></button></td>
+                <td><button onClick={() => removeRow(i)} aria-label={`Remove row ${i + 1}`} className="text-[var(--danger)]"><Trash size={14} /></button></td>
               </tr>
             ))}
           </tbody>
@@ -748,7 +748,7 @@ function PaymentPlan({ q, update, tpl }) {
                 <td><input type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} placeholder="Days" value={p.due_after_days ?? ""} onChange={(e) => setRow(i, "due_after_days", e.target.value)} /></td>
                 <td className="font-mono text-right">{fmt(p.amount)}</td>
                 <td><input placeholder="Notes" className="input-flat" style={{ padding: "6px 8px" }} value={p.notes || ""} onChange={(e) => setRow(i, "notes", e.target.value)} /></td>
-                <td><button onClick={() => removeRow(i)} className="text-[var(--danger)]"><Trash size={14} /></button></td>
+                <td><button onClick={() => removeRow(i)} aria-label={`Remove row ${i + 1}`} className="text-[var(--danger)]"><Trash size={14} /></button></td>
               </tr>
             ))}
           </tbody>
@@ -796,7 +796,7 @@ function Timeline({ q, update, tpl }) {
             <div className="col-span-2 h-6 bg-[var(--line-soft)] relative">
               <div className="absolute top-0 h-6 bg-[var(--accent)]" style={{ left: `${(p.start_offset_weeks / Math.max(total, 1)) * 100}%`, width: `${(p.duration_weeks / Math.max(total, 1)) * 100}%` }} />
             </div>
-            <button onClick={() => removeRow(i)} className="text-[var(--danger)]"><Trash size={14} /></button>
+            <button onClick={() => removeRow(i)} aria-label={`Remove row ${i + 1}`} className="text-[var(--danger)]"><Trash size={14} /></button>
           </div>
         ))}
       </div>
@@ -835,7 +835,7 @@ function Terms({ q, update, tpl }) {
           <div key={i} className="border border-[var(--line)] rounded-lg p-4">
             <div className="flex items-center justify-between mb-2">
               <input placeholder="Section" className="font-display font-bold text-lg bg-transparent outline-none border-b border-transparent focus:border-[var(--accent)]" value={t.section || ""} onChange={(e) => setRow(i, "section", e.target.value)} />
-              <button onClick={() => removeRow(i)} className="text-[var(--danger)]"><Trash size={14} /></button>
+              <button onClick={() => removeRow(i)} aria-label={`Remove row ${i + 1}`} className="text-[var(--danger)]"><Trash size={14} /></button>
             </div>
             <textarea placeholder="Content" rows={3} className="input-flat" value={t.content || ""} onChange={(e) => setRow(i, "content", e.target.value)} />
           </div>

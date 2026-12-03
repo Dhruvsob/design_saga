@@ -859,7 +859,7 @@ function Payments({ v, accounts, canBill, canEdit, canDelete, onCreate, onUpdate
             <input required type="number" min="0.01" step="0.01" className="input-flat" placeholder="Amount (₹) *"
               aria-label="Amount paid"
               value={f.amount} onChange={(e) => setF({ ...f, amount: typedNumber(e.target.value) })} data-testid="pf-amount" />
-            <input required type="date" className="input-flat" value={f.payment_date}
+            <input required type="date" aria-label="Payment date" className="input-flat" value={f.payment_date}
               onChange={(e) => setF({ ...f, payment_date: e.target.value })} />
             <SearchSelect required className="input-flat" value={f.paid_from_account_id}
               onChange={(e) => {
@@ -1201,7 +1201,7 @@ function Commercial({ ledger, vendor, canEdit, onSave, busy }) {
                     <input type="number" min="0" step="0.01" className="input-flat col-span-3"
                       placeholder="Rate %" aria-label={`Slab ${i + 1} rate percent`} value={s.percentage}
                       onChange={(e) => setSlab(i, "percentage", typedNumber(e.target.value))} />
-                    <button type="button" onClick={() => rmSlab(i)} className="btn-ghost col-span-1"><Trash size={12} /></button>
+                    <button type="button" onClick={() => rmSlab(i)} aria-label="Remove slab" className="btn-ghost col-span-1"><Trash size={12} /></button>
                   </div>
                 ))}
                 <button type="button" onClick={addSlab} className="btn-ghost text-xs">
@@ -1361,7 +1361,7 @@ function Commissions({ ledger, accounts, projects, canReceive, canPlan, canEdit,
             <input required type="number" min="0.01" step="0.01" className="input-flat" placeholder="Amount (₹) *"
               data-testid="rcm-amount" aria-label="Amount received"
               value={f.amount} onChange={(e) => setF({ ...f, amount: typedNumber(e.target.value) })} />
-            <input required type="date" className="input-flat" value={f.received_date}
+            <input required type="date" aria-label="Received date" className="input-flat" value={f.received_date}
               onChange={(e) => setF({ ...f, received_date: e.target.value })} />
             <SearchSelect required className="input-flat" value={f.bank_account_id}
               data-testid="rcm-bank"

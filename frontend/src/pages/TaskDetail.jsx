@@ -337,7 +337,7 @@ function FollowUps({ task, reload }) {
                     Mark done
                   </button>
                 )}
-                <button onClick={() => del(fu.id)} className="text-[var(--danger)]" data-testid={`fu-del-${fu.id}`}>
+                <button onClick={() => del(fu.id)} aria-label="Delete follow-up" className="text-[var(--danger)]" data-testid={`fu-del-${fu.id}`}>
                   <Trash size={12} />
                 </button>
               </div>
@@ -412,12 +412,12 @@ function References({ task, onSave }) {
         <div className="flex gap-2">
           <input className="input-flat flex-1" value={link} onChange={(e) => setLink(e.target.value)}
             placeholder="https://pinterest.com/pin/…" data-testid="ref-input" />
-          <button onClick={addLink} className="btn-primary" data-testid="ref-add"><Plus size={14} /></button>
+          <button onClick={addLink} aria-label="Add reference link" className="btn-primary" data-testid="ref-add"><Plus size={14} /></button>
         </div>
         {(task.reference_links || []).map((l, i) => (
           <div key={i} className="flex items-center justify-between text-xs border border-[var(--line)] rounded-md p-2" data-testid={`ref-${i}`}>
             {safeExternalUrl(l) ? <a href={safeExternalUrl(l)} target="_blank" rel="noreferrer" className="truncate flex-1 text-[var(--accent-strong)] hover:underline">{l}</a> : <span className="truncate flex-1 text-[var(--ink-3)]">Invalid link</span>}
-            <button onClick={() => delLink(i)} className="text-[var(--danger)] ml-2"><Trash size={12} /></button>
+            <button onClick={() => delLink(i)} aria-label="Remove reference link" className="text-[var(--danger)] ml-2"><Trash size={12} /></button>
           </div>
         ))}
         {(task.reference_links || []).length === 0 && <div className="text-xs text-[var(--ink-3)] text-center py-6">No references yet.</div>}
@@ -447,7 +447,7 @@ function References({ task, onSave }) {
               ) : <span className="truncate text-[var(--ink-3)]">{a.label || "Invalid attachment"}</span>}
               <span className="text-[10px] font-mono text-[var(--ink-3)]">{a.type}</span>
             </div>
-            <button onClick={() => delAtt(i)} className="text-[var(--danger)]"><Trash size={12} /></button>
+            <button onClick={() => delAtt(i)} aria-label="Remove attachment" className="text-[var(--danger)]"><Trash size={12} /></button>
           </div>
         ))}
         {(task.attachments || []).length === 0 && <div className="text-xs text-[var(--ink-3)] text-center py-6">No attachments yet.</div>}

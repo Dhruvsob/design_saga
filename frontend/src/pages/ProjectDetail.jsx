@@ -40,6 +40,12 @@ export const PROJECT_TAB_GROUPS = [
 ];
 const SUBTAB_LABEL = { Approvals: "Client approvals", Milestones: "Fee milestones", Vendors: "Vendors & purchases", Activity: "Activity log" };
 const inr = (n) => formatINR(n);
+const projectLoadMessage = (ex) => {
+  const status = ex?.response?.status;
+  if (status === 404) return "This project could not be found. It may have been archived or moved.";
+  if (status === 403) return "You do not have access to this project.";
+  return "The project could not be loaded. Check your connection, then try again.";
+};
 
 export default function ProjectDetail() {
   const { id } = useParams();
@@ -53,6 +59,8 @@ export default function ProjectDetail() {
   const [p, setP] = useState(null);
   const [tab, setTab] = useState(() => (TABS.includes(searchParams.get("tab")) ? searchParams.get("tab") : "Overview"));
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [slow, setSlow] = useState(false);
   const [fileForm, setFileForm] = useState({ name: "", url: "", stage: "", doc_type: "", client_visible: false, file: null });
   const [showFileForm, setShowFileForm] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -64,12 +72,32 @@ export default function ProjectDetail() {
   const [showMsForm, setShowMsForm] = useState(false);
   const [err, setErr] = useState("");
 
+  // A network error or a 5xx (a proxy timeout, a restart during a deploy) gets one
+  // automatic retry. Anything else, or a second failure, is shown with Try again.
+  // Before this, one failed request left the page on LOADING… with no way out
+  // except a reload.
+  const fetchProject = async () => {
+    try {
+      return (await api.get(`/projects/${id}`)).data;
+    } catch (ex) {
+      const status = ex?.response?.status;
+      if (status && status < 500) throw ex;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return (await api.get(`/projects/${id}`)).data;
+    }
+  };
   const load = async () => {
     setLoading(true);
+    setLoadError("");
+    setSlow(false);
+    // Still waiting after 10 s: keep waiting (a slow project is still a valid answer),
+    // but offer Try again so the page is never stuck on LOADING… with no way out.
+    const slowTimer = setTimeout(() => setSlow(true), 10000);
     try {
-      const { data } = await api.get(`/projects/${id}`);
-      setP(data);
-    } finally { setLoading(false); }
+      setP(await fetchProject());
+    } catch (ex) {
+      setLoadError(projectLoadMessage(ex));
+    } finally { clearTimeout(slowTimer); setSlow(false); setLoading(false); }
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (["Snags", "RFIs", "Meetings"].includes(tab) && !employees.length) loadEmployees(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -242,7 +270,31 @@ export default function ProjectDetail() {
     load();
   };
 
-  if (loading || !p) return <div className="overline">LOADING…</div>;
+  if (loading || !p) {
+    if (!loading && loadError) {
+      return (
+        <div className="max-w-lg mx-auto text-center py-16 px-4" role="alert" data-testid="project-load-error">
+          <div className="overline mb-3">COULD NOT OPEN PROJECT</div>
+          <p className="text-[var(--ink-2)] mb-6">{loadError}</p>
+          <div className="flex flex-wrap gap-3 justify-center">
+            <button type="button" className="btn-primary" onClick={load} data-testid="project-load-retry">Try again</button>
+            <Link to="/projects" className="btn-ghost">Back to projects</Link>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div>
+        <div className="overline">LOADING…</div>
+        {slow && (
+          <p className="mt-4 text-sm text-[var(--ink-2)]" role="status" data-testid="project-load-slow">
+            This is taking longer than usual.{" "}
+            <button type="button" className="underline hover:text-[var(--ink)]" onClick={load} data-testid="project-load-retry-slow">Try again</button>
+          </p>
+        )}
+      </div>
+    );
+  }
 
   const currentIdx = STAGES.indexOf(p.stage || STAGES[0]);
   const fin = p.financials || {};
@@ -283,9 +335,16 @@ export default function ProjectDetail() {
 
   return (
     <div className="space-y-8" data-testid="project-detail">
-      <Link to="/projects" className="inline-flex items-center gap-1 text-sm text-[var(--ink-2)] hover:text-[var(--ink)]">
+      <Link to="/projects" className="inline-flex min-h-[32px] sm:min-h-0 items-center gap-1 text-sm text-[var(--ink-2)] hover:text-[var(--ink)]">
         <ArrowLeft size={14} /> Back to projects
       </Link>
+
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--ink-2)]" data-testid="project-refresh-error">
+          <span>{loadError}</span>
+          <button type="button" className="btn-ghost text-xs" onClick={load}>Try again</button>
+        </div>
+      )}
 
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="min-w-0 max-w-full">
@@ -525,7 +584,7 @@ export default function ProjectDetail() {
                   placeholder={msForm.kind === "percent" ? "e.g. 10 (%)" : "Amount (₹)"} required value={msForm.amount}
                   onChange={(e) => setMsForm({ ...msForm, amount: e.target.value })} data-testid="ms-amount" />
               </div>
-              <input className="input-flat" type="date" value={msForm.due_date} onChange={(e) => setMsForm({ ...msForm, due_date: e.target.value })} />
+              <input className="input-flat" type="date" aria-label="Milestone due date" value={msForm.due_date} onChange={(e) => setMsForm({ ...msForm, due_date: e.target.value })} />
               <button className="btn-primary" data-testid="ms-submit">Save</button>
             </form>
           )}
@@ -696,7 +755,7 @@ export default function ProjectDetail() {
           <form onSubmit={saveEdit} className="bg-white border border-[var(--ink)] w-full max-w-lg p-6 space-y-3 max-h-[85vh] overflow-y-auto" data-testid="project-edit-modal">
             <div className="flex items-center justify-between">
               <div className="overline">EDIT PROJECT</div>
-              <button type="button" onClick={() => setEditOpen(false)} className="btn-ghost p-1"><X size={14} /></button>
+              <button type="button" onClick={() => setEditOpen(false)} aria-label="Close edit form" className="btn-ghost p-1"><X size={14} /></button>
             </div>
             <input required className="input-flat w-full" placeholder="Project name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="edit-project-name" />
             <div className="grid grid-cols-2 gap-3">
@@ -790,7 +849,7 @@ export default function ProjectDetail() {
           <form onSubmit={saveTeam} className="bg-white border border-[var(--ink)] w-full max-w-lg p-6 space-y-4 max-h-[85vh] overflow-y-auto" data-testid="team-modal">
             <div className="flex items-center justify-between">
               <div className="overline">ASSIGN TEAM</div>
-              <button type="button" onClick={() => setTeamOpen(false)} className="btn-ghost p-1"><X size={14} /></button>
+              <button type="button" onClick={() => setTeamOpen(false)} aria-label="Close team panel" className="btn-ghost p-1"><X size={14} /></button>
             </div>
             <label className="block">
               <div className="overline text-[10px] mb-1">PROJECT MANAGER</div>
