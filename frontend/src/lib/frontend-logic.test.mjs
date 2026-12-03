@@ -5,6 +5,74 @@ import { roundPaise } from "./format.js";
 import { documentExpiryState } from "./documents.js";
 import { gateSummary } from "./phaseGate.js";
 import { UNBILLED_STATUS_LABEL, phaseShareWarning, unbilledNote } from "./unbilled.js";
+import { dictationErrorMessage, parseDictatedTask, speechRecognitionCtor } from "./dictation.js";
+
+// Friday 4 December 2026, the day these rules were written against.
+const DICTATION_TODAY = new Date(2026, 11, 4);
+const heard = (text) => parseDictatedTask(text, DICTATION_TODAY);
+
+test("dictation reads relative days and strips them from the title", () => {
+  assert.deepEqual(heard("call the client tomorrow about the elevation drawings"), {
+    title: "Call the client about the elevation drawings", due_date: "2026-12-05", priority: "", date_text: "tomorrow",
+  });
+  assert.equal(heard("day after tomorrow send samples").due_date, "2026-12-06");
+  assert.equal(heard("day after tomorrow send samples").title, "Send samples");
+  assert.equal(heard("check the structure in 3 days").due_date, "2026-12-07");
+  assert.equal(heard("within two weeks finish the BOQ").due_date, "2026-12-18");
+  assert.equal(heard("within two weeks finish the BOQ").title, "Finish the BOQ");
+  const eod = heard("Add a task to call the structural consultant by end of day");
+  assert.deepEqual([eod.title, eod.due_date], ["Call the structural consultant", "2026-12-04"]);
+});
+
+test("dictation reads weekdays: this week's day, or next week's for 'next'", () => {
+  assert.deepEqual([heard("Submit the BOQ by Friday").title, heard("Submit the BOQ by Friday").due_date],
+    ["Submit the BOQ", "2026-12-04"]);
+  assert.equal(heard("send the drawings Monday").due_date, "2026-12-07");
+  assert.equal(heard("send the drawings next Monday").due_date, "2026-12-07");
+  assert.equal(heard("next Friday review the plans").due_date, "2026-12-11");
+  assert.equal(heard("next Friday review the plans").title, "Review the plans");
+  assert.equal(heard("this Sunday site photos").due_date, "2026-12-06");
+});
+
+test("dictation reads calendar dates, day first, and rolls a passed date to next year", () => {
+  assert.deepEqual([heard("site visit on 15th December").title, heard("site visit on 15th December").due_date],
+    ["Site visit", "2026-12-15"]);
+  assert.equal(heard("renew the licence on 3 December").due_date, "2027-12-03");
+  assert.equal(heard("pay the vendor by 12/1").due_date, "2027-01-12");
+  assert.equal(heard("handover on 5 January 2027").due_date, "2027-01-05");
+  assert.equal(heard("2026-12-20 hand over keys").due_date, "2026-12-20");
+  assert.equal(heard("December 18 tender upload").due_date, "2026-12-18");
+});
+
+test("dictation leaves words alone when they are not a date", () => {
+  assert.deepEqual(heard("Meeting on 31 February"),
+    { title: "Meeting on 31 February", due_date: "", priority: "", date_text: "" });
+  assert.equal(heard("may need to call the vendor").due_date, "");
+  assert.equal(heard("may need to call the vendor").title, "May need to call the vendor");
+  assert.equal(heard("review today's site photos").due_date, "");
+  assert.equal(heard("review today's site photos").title, "Review today's site photos");
+  assert.deepEqual(heard(""), { title: "", due_date: "", priority: "", date_text: "" });
+});
+
+test("dictation reads priority words and openers", () => {
+  const urgent = heard("urgent fix the leak today");
+  assert.deepEqual([urgent.title, urgent.priority, urgent.due_date], ["Fix the leak", "urgent", "2026-12-04"]);
+  assert.equal(heard("high priority send the invoice").priority, "high");
+  assert.equal(heard("high priority send the invoice").title, "Send the invoice");
+  assert.equal(heard("Remind me to call Ravi").title, "Call Ravi");
+  assert.equal(heard("Remind me to call Ravi").due_date, "");
+});
+
+test("dictation is offered only where the browser can do it", () => {
+  const Recognizer = function Recognizer() {};
+  assert.equal(speechRecognitionCtor({}), null);
+  assert.equal(speechRecognitionCtor(undefined), null);
+  assert.equal(speechRecognitionCtor({ webkitSpeechRecognition: Recognizer }), Recognizer);
+  assert.equal(speechRecognitionCtor({ SpeechRecognition: Recognizer }), Recognizer);
+  assert.equal(dictationErrorMessage("aborted"), "");
+  assert.match(dictationErrorMessage("not-allowed"), /blocked/);
+  assert.match(dictationErrorMessage("something-new"), /Try again/);
+});
 
 test("unbilled note says what is earned and what is still to invoice", () => {
   const money = (n) => `₹${n}`;

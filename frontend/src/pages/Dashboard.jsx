@@ -184,7 +184,7 @@ export default function Dashboard() {
                 {people.documents_expiring.map((d) => (
                   <li key={`${d.employee_id}-${d.label}-${d.expires_on}`} className="flex items-center justify-between gap-3 text-sm">
                     <button type="button" onClick={() => navigate(`/employees/${d.employee_id}`)} className="text-left truncate hover:underline min-w-0">
-                      {d.employee_name} · {d.label}
+                      {d.employee_name} · {d.label}{d.registration_number ? ` · ${d.registration_number}` : ""}
                     </button>
                     <span className={`text-xs shrink-0 ${d.expired ? "text-[var(--danger)] font-semibold" : "text-[var(--ink-2)]"}`}>
                       {d.expired ? "Expired" : "Expires"} {formatDate(d.expires_on)}

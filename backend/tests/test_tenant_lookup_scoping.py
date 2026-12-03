@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+import core.access_control as access_control
 import routes.attendance as attendance
 import routes.organization as organization
 import routes.tasks as tasks
@@ -42,8 +43,9 @@ class _Collection:
 def test_task_assignee_user_lookup_is_limited_to_callers_tenant(monkeypatch):
     users = _Collection([{"user_id": "user_a"}])
     employees = _Collection([])
-    monkeypatch.setattr(tasks, "db", SimpleNamespace(users=users))
-    monkeypatch.setattr(tasks, "sdb", SimpleNamespace(employees=employees))
+    # routes.tasks delegates to the shared resolver in core.access_control.
+    monkeypatch.setattr(access_control, "db", SimpleNamespace(users=users))
+    monkeypatch.setattr(access_control, "sdb", SimpleNamespace(employees=employees))
 
     result = asyncio.run(tasks._assignee_user_ids(
         {"org_id": "org_a"}, "user_a", [], None,

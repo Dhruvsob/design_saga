@@ -19,7 +19,7 @@ import os
 from datetime import date, datetime, timedelta
 from typing import Optional
 
-from core.access_control import unique_legacy_assignee_user_id
+from core.access_control import task_assignee_user_ids
 from core.attendance_engine import now_ist
 from core.db import db
 from core.email_outbox import prune
@@ -139,13 +139,9 @@ async def _emit_task_due(org_id: str, today: date) -> int:
             {"status": {"$ne": "done"}, "due_date": {"$in": list(labels)}},
             {"_id": 0, "id": 1, "title": 1, "due_date": 1, "assignee_id": 1, "assignees": 1,
              "assignee_name": 1}):
-        recipients = set(task.get("assignees") or [])
-        if task.get("assignee_id"):
-            recipients.add(task["assignee_id"])
-        if not recipients and task.get("assignee_name"):
-            legacy = await unique_legacy_assignee_user_id(org_id, task["assignee_name"])
-            if legacy:
-                recipients.add(legacy)
+        # Assignees may be employee ids (the Tasks board), user ids or a legacy name.
+        recipients = await task_assignee_user_ids(
+            org_id, task.get("assignee_id"), task.get("assignees"), task.get("assignee_name"))
         if not recipients:
             continue
         due, when = task["due_date"], labels[task["due_date"]]
@@ -162,7 +158,8 @@ async def _emit_doc_expiry(org_id: str, today: date) -> int:
     async for emp in sdb.employees.find(
             {"documents": {"$exists": True, "$ne": []}},
             {"_id": 0, "id": 1, "name": 1, "first_name": 1, "last_name": 1, "user_id": 1,
-             "email": 1, "documents": 1}):
+             "email": 1, "documents.id": 1, "documents.label": 1, "documents.expires_on": 1,
+             "documents.registration_number": 1}):
         uid = emp.get("user_id")
         if not uid and emp.get("email"):
             found = await db.users.find_one({"org_id": org_id, "email": emp["email"]}, {"_id": 0, "user_id": 1})
@@ -185,8 +182,11 @@ async def _emit_doc_expiry(org_id: str, today: date) -> int:
                 else:
                     title = f"Document expires in {days} day{'s' if days != 1 else ''} · {label}"
                 priority = "high" if days <= 7 else "normal"
+            number = doc.get("registration_number")
+            body = " · ".join(filter(None, [
+                name, f"No. {number}" if number else None, f"expires {_dmy(doc.get('expires_on'))}"]))
             sent += await emit(
-                [uid], "doc_expiry", title, f"{name} · expires {_dmy(doc.get('expires_on'))}",
+                [uid], "doc_expiry", title, body,
                 link=f"/employees/{emp['id']}", priority=priority,
                 meta={"employee_id": emp["id"], "doc_id": doc.get("id")},
                 dedup_key=f"doc-expiry:{emp['id']}:{doc.get('id') or label}:{doc.get('expires_on')}:{bucket}")

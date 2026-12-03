@@ -26,6 +26,7 @@ const KIND_COLOR = {
   task_assigned: "bg-[var(--info-soft)] text-[var(--accent-strong)]",
   task_due: "bg-[var(--warning-soft)] text-[var(--warning)]",
   task_overdue: "bg-[var(--danger-soft)] text-[var(--danger)]",
+  task_escalation: "bg-[var(--danger-soft)] text-[var(--danger)]",
   vendor_bill_due: "bg-[var(--warning-soft)] text-[var(--warning)]",
   vendor_bill_overdue: "bg-[var(--danger-soft)] text-[var(--danger)]",
   invoice_due: "bg-[var(--warning-soft)] text-[var(--warning)]",

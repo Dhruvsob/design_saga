@@ -23,11 +23,11 @@ def _mtg(**overrides):
 
 
 def test_minutes_issue_into_tasks_lock_and_track(monkeypatch):
+    import core.access_control as access_control_module
     import core.audit as audit_module
     import core.db as db_module
     import core.notifications as notif_module
     import core.scoped_db as scoped_db_module
-    import routes.tasks as tasks_module
     from core.scoped_db import clear_scope, set_scope_from_user
 
     org = f"org_test_{uuid.uuid4().hex[:8]}"
@@ -54,7 +54,8 @@ def test_minutes_issue_into_tasks_lock_and_track(monkeypatch):
     async def main():
         client = AsyncIOMotorClient(os.environ["MONGO_URL"])
         db = client[os.environ["DB_NAME"]]
-        for module in (db_module, scoped_db_module, audit_module, notif_module, tasks_module):
+        # Task assignee lookups live in core.access_control (routes.tasks delegates there).
+        for module in (db_module, scoped_db_module, audit_module, notif_module, access_control_module):
             monkeypatch.setattr(module, "db", db)
         monkeypatch.setattr(mt, "get_visible_project", visible)
         monkeypatch.setattr(mt, "require_user", require)

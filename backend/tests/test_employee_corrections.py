@@ -114,3 +114,34 @@ def test_employee_document_edit_is_nested_scoped_and_audited(monkeypatch):
     assert result["id"] == "edoc_1"
     assert audits[0][0][1] == "employee.document.update"
     assert audits[0][1]["meta"] == {"document_id": "edoc_1"}
+    # A request that does not send the registration number leaves it alone.
+    assert "documents.$.registration_number" not in update["$set"]
+
+
+def test_document_registration_number_is_stored_changed_and_cleared(monkeypatch):
+    employees, _audits = _install(
+        monkeypatch,
+        {"user_id": "usr_admin", "name": "Owner", "permissions": ["employees.update"]},
+    )
+    url = "https://files.example/coa.pdf"
+
+    added = asyncio.run(server.add_employee_doc(
+        "emp_1", server.DocumentIn(label="COA registration", url=url,
+                                   registration_number=" CA/2015/12345 "),
+        object(), None, None,
+    ))
+    asyncio.run(server.update_employee_doc(
+        "emp_1", "edoc_1", server.DocumentIn(label="COA registration", url=url,
+                                             registration_number="CA/2015/99999"),
+        object(), None, None,
+    ))
+    asyncio.run(server.update_employee_doc(
+        "emp_1", "edoc_1", server.DocumentIn(label="COA registration", url=url,
+                                             registration_number=""),
+        object(), None, None,
+    ))
+
+    assert added["registration_number"] == "CA/2015/12345"
+    assert employees.calls[0][1]["$push"]["documents"]["registration_number"] == "CA/2015/12345"
+    assert employees.calls[1][1]["$set"]["documents.$.registration_number"] == "CA/2015/99999"
+    assert employees.calls[2][1]["$set"]["documents.$.registration_number"] is None

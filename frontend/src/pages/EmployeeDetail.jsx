@@ -178,8 +178,9 @@ export default function EmployeeDetail() {
 
   const addDocument = async () => {
     const v = await askForm({ title: "Add document", fields: [
-      { name: "label", label: "Label", required: true, placeholder: "e.g. Aadhaar, Offer letter" },
+      { name: "label", label: "Label", required: true, placeholder: "e.g. COA registration, Aadhaar, Offer letter" },
       { name: "url", label: "Link (URL)", required: true, type: "url", placeholder: "https://…" },
+      { name: "registration_number", label: "Registration or licence number (optional)", placeholder: "e.g. CA/2015/12345" },
       { name: "expires_on", label: "Expires on (optional)", type: "date" },
     ] });
     if (!v) return;
@@ -197,6 +198,8 @@ export default function EmployeeDetail() {
     const v = await askForm({ title: "Edit document", fields: [
       { name: "label", label: "Label", required: true, defaultValue: document.label || "" },
       { name: "url", label: "Link (URL)", required: true, type: "url", defaultValue: document.url || "" },
+      { name: "registration_number", label: "Registration or licence number (optional)",
+        placeholder: "e.g. CA/2015/12345", defaultValue: document.registration_number || "" },
       { name: "expires_on", label: "Expires on (optional)", type: "date", defaultValue: document.expires_on || "" },
     ] });
     if (!v) return;
@@ -508,7 +511,7 @@ export default function EmployeeDetail() {
               actions={canEdit && <button onClick={addDocument} className="btn-ghost text-xs"><Plus size={12} /> Add</button>}
               testid="emp-tab-documents">
           {(emp.documents || []).length === 0 ? (
-            <p className="text-sm text-[var(--ink-2)]">No documents yet. Add offer letter, Aadhaar, PAN, contract etc.</p>
+            <p className="text-sm text-[var(--ink-2)]">No documents yet. Add offer letter, Aadhaar, PAN, contract, professional registration etc.</p>
           ) : (
             <div className="space-y-2">
               {(emp.documents || []).map((d) => {
@@ -518,6 +521,11 @@ export default function EmployeeDetail() {
                 <div key={d.id} className="border border-[var(--line)] rounded-md p-3 flex items-center justify-between hover:border-[var(--ink)] transition">
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-sm">{d.label}</div>
+                    {d.registration_number && (
+                      <div className="text-xs text-[var(--ink)]" data-testid={`doc-reg-${d.id}`}>
+                        Registration no. <span className="font-mono">{d.registration_number}</span>
+                      </div>
+                    )}
                     <div className="text-xs text-[var(--ink-2)] font-mono truncate">{d.url}</div>
                     {expiry && (
                       <div data-testid={`doc-expiry-${d.id}`}

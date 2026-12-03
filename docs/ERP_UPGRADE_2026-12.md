@@ -37,7 +37,7 @@ No business data, backend endpoint or screen was removed. No package version tha
 
 - The main dashboard carries no money by owner decision (see the docstring of `dashboard_stats` in `backend/server.py`). Money alerts belong on the Accounting overview.
 - Collections Due already lists payment milestones as planned receivables, so a generic "ready to bill" alert would duplicate it. Not built.
-- Architecture-specific gaps found at inventory time: RIBA stage tracking, unbilled-fee view, stage-gate readiness, professional registration tracking. RIBA stages and stage-gate readiness were built in batch 2, and the unbilled-fee view in batch 4. Professional registration tracking is still open.
+- Architecture-specific gaps found at inventory time: RIBA stage tracking, unbilled-fee view, stage-gate readiness, professional registration tracking. RIBA stages and stage-gate readiness were built in batch 2, the unbilled-fee view in batch 4, and professional registration numbers in batch 6.
 
 ## Changes in batch 1
 
@@ -176,11 +176,58 @@ The project profitability card (Work → Time) showed the project value as the f
 - Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; frontend unit tests: 17 passed; production build passes.
 - Browser check on the local QA stack. Shop QA (no fee, ₹9,00,000 budget) shows "Fee not set", the explanation line and no fee bar. Villa QA (agreed lump sum ₹10,00,000) still shows ₹10,00,000 and its fee bar.
 
+## Batch 6: free features from the feature list
+
+Owner request (2026-12-04): from a list of recommended features for an architecture and interior design ERP, build the ones that are needed or useful, using free tools only.
+
+### What changed
+
+- **Overdue tasks are escalated.** The daily scan raises a task that stays late:
+  - From 3 days after its due date, to the manager of the task's project. When the project has no manager, or the manager is the person the task is assigned to, it goes to the admins (Admin and Director) instead.
+  - From 7 days after its due date, to the admins and the project manager.
+  - The assignees never get an escalation; they keep the daily overdue reminder. Each level is sent once per task and due date, so a new due date starts the ladder again.
+  - A level is only sent in its first week (days 3 to 6, then days 7 to 13). Tasks that were already long overdue when this goes live do not flood the bell.
+  - Escalations show in the bell as "Task escalation", under the Tasks notification setting. They are not emailed, because email reminders only go to the person they are about.
+  - Code: `backend/core/task_escalation.py`, called from `run_scan` in `backend/routes/notifications.py`.
+- **Fix: reminders for tasks assigned on the Tasks board.** The board saves assignees as employee ids. The daily overdue reminder and the morning "due today or tomorrow" reminder treated them as user ids, so people assigned from the board never got either reminder. Both now look up the employee's linked user, or a user with the same email, the way the "task assigned" notice already did (`task_assignee_user_ids` in `backend/core/access_control.py`, shared with `routes/tasks.py`). After the deploy, people assigned on the board start getting these reminders, and the overdue reminder reaches every assignee of a task, not only the first.
+- **Professional registration numbers.** A staff document can carry a registration or licence number, for example a Council of Architecture number, up to 60 characters. It shows on the document card, next to the document in the dashboard's expiring-documents list, and in the expiry reminder ("Asha Rao · No. CA/2015/12345 · expires 11/12/2026"). Editing a document changes the number only when the request sends it; a blank value clears it. With the expiry dates and reminders from batches 1 and 3, this covers professional registration tracking (roadmap item 3).
+- **Dictate a task.** The New task form has a microphone button in the title field. One spoken sentence fills the title, and also the due date and priority when it names them, for example "Send the BOQ to the client by Friday", "Site visit on 15th December", "next Monday", "in 3 days" or "urgent, fix the leak today". Dates are read day first, as written in India, and "next Friday" means the Friday of next week. A line under the field says what was heard and the date it read. Nothing is saved until Create task is pressed.
+  - It uses the browser's own speech recognition, so it costs nothing. Chrome and Edge send the audio to their speech service, and the button's tooltip says so. Browsers without speech recognition, such as Firefox, show no button.
+  - Code: `frontend/src/lib/dictation.js` (the sentence rules) and `frontend/src/components/VoiceInput.jsx` (the button).
+
+### Not built, and why
+
+- **Paid services:** SMS, the WhatsApp Business API, Razorpay payment links, paid Google Maps features and paid AI services. Left out until the owner wants paid tools.
+- **Already in the ERP:** WhatsApp click-to-chat reminders, task dependencies and the timeline, Google Calendar sync, the client portal, global search, the audit log, roles and permissions, email reminders (batch 3) and staff document expiry (batch 1).
+- **Google Meet links on calendar events:** free, but it changes the live Google Calendar sync, which cannot be tested here without a real Google account. Better built with the owner testing on their own account.
+- **Desktop alerts:** the bell stops polling while the tab is hidden, which is exactly when a desktop alert would matter. They need background polling or web push, a larger change.
+- **Later:** a daily site report, two-step sign-in, e-signature on client approvals, mood boards, webhooks and a duplicate-client check. Each is a larger piece of work.
+
+### Verification (batch 6)
+
+- Backend: `backend/tests/test_task_escalation.py`, 12 tests: the ladder and its windows, who gets each level, the passed-over manager, managers stored as user ids, agency tasks, no repeat through the real `emit`, the email allowlist, the assignee lookup, and the daily scan's hand-off. 4 more tests for registration numbers in `test_staff_document_expiry.py` and `test_employee_corrections.py`. Two existing tests (`test_tenant_lookup_scoping.py`, `test_meetings.py`) now patch `core.access_control`, where the assignee lookup moved.
+- Backend unit suite, CI command (the 15 legacy live files excluded), run serially with `-n 0`, with the local MongoDB running: 901 passed, 0 failed. The first run had 1 failure: `test_meetings.py` patched the `db` import that `routes/tasks.py` no longer has. After the test was updated, the full rerun passed.
+- Bandit with the CI flags: no medium or high issues. Repository secret scan: passed.
+- Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; frontend unit tests: 23 passed, 6 of them new for dictation; production build passes.
+- Browser check on the local QA stack (production build):
+  - A staff document saved with "  CA/2015/12345 " shows "Registration no. CA/2015/12345" and "Expires in 7 days". The dashboard lists "Asha Rao · COA registration · CA/2015/12345".
+  - The test browser has no microphone, so a stand-in speech recogniser supplied the sentence "Issue tender drawings on 1st December 2026". It filled the title "Issue tender drawings" and the due date 01/12/2026, and the line under the field showed what was heard.
+  - That task, assigned to Asha (an employee without a login, on no project), produced one escalation to the admin: "Task 3 days overdue · Issue tender drawings", shown in red in the bell. A second scan sent nothing.
+  - At 375 px the microphone sits inside the title field. No new console errors.
+- Not tested: real speech in Chrome or Edge, and the reminder fix against production data.
+
+### Decisions for the owner
+
+- Confirm the escalation days (3 and 7) and who receives each level, and say whether escalations should also be emailed.
+- Approve the production deploy of batches 3 to 6.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
 2. Done in batch 3, waiting for deployment: the email sender and personal reminders. No email is sent until the owner sets the SMTP variables.
-3. Done in batch 4: the unbilled-fee view. Open: professional registration tracking beyond documents.
+3. Done in batch 4: the unbilled-fee view. Done in batch 6: professional registration numbers on staff documents.
 4. Owner decisions above (Emergent files, root tests, UX audit branch, documentation consolidation, and the RIBA mapping and gate wording).
 5. E2E coverage for Library, Timesheets and Super Admin.
 6. Done in batch 5, waiting for deployment: the profitability card never shows the project value as the fee.
+7. Done in batch 6, waiting for deployment: overdue task escalation, the reminder fix for tasks assigned on the board, registration numbers, and task dictation.
+8. Free, for later: Google Meet links (with the owner testing on their own Google account), desktop alerts, a daily site report, two-step sign-in, e-signature on client approvals, mood boards, webhooks and a duplicate-client check.

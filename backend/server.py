@@ -929,6 +929,7 @@ def _expiring_staff_documents(employees: list, today_d) -> list:
             expires = d.get("expires_on")
             if expires and expires <= horizon:
                 rows.append({"employee_id": e["id"], "employee_name": name, "label": d.get("label"),
+                             "registration_number": d.get("registration_number"),
                              "expires_on": expires, "expired": expires < today})
     rows.sort(key=lambda r: r["expires_on"])
     return rows
@@ -1011,7 +1012,7 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
         emps = await sdb.employees.find(
             {"employment_status": {"$nin": ["terminated"]}},
             {"_id": 0, "id": 1, "first_name": 1, "last_name": 1, "name": 1, "designation": 1,
-             "documents.label": 1, "documents.expires_on": 1},
+             "documents.label": 1, "documents.expires_on": 1, "documents.registration_number": 1},
         ).to_list(MAX_LIST_ROWS)
         recs = {r["employee_id"]: r for r in await sdb.attendance.find(
             {"date": today}, {"_id": 0, "employee_id": 1, "status": 1, "check_in": 1, "check_out": 1}
@@ -5000,8 +5001,24 @@ class DocumentIn(BaseModel):
     # Optional expiry (a certificate, registration or licence). Staff documents that expire
     # soon are listed on the dashboard. A blank value means no expiry.
     expires_on: Optional[str] = None
+    # Optional professional registration or licence number, e.g. a Council of
+    # Architecture number. Shown with the document, on the dashboard list and in
+    # the expiry reminder. A blank value means none.
+    registration_number: Optional[str] = None
 
     _validate_url = field_validator("url")(external_http_url)
+
+    @field_validator("registration_number")
+    @classmethod
+    def _clean_registration_number(cls, value):
+        text = " ".join((value or "").split())
+        if not text:
+            return None
+        if len(text) > 60:
+            raise ValueError("Registration number must be 60 characters or fewer")
+        if not all(ch.isprintable() for ch in text):
+            raise ValueError("Registration number contains characters that cannot be shown")
+        return text
 
     @field_validator("expires_on")
     @classmethod
@@ -5838,6 +5855,7 @@ async def add_employee_doc(eid: str, payload: DocumentIn, request: Request,
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     entry = {"id": new_id("edoc_"), "label": payload.label, "url": document_url,
              "expires_on": payload.expires_on,
+             "registration_number": payload.registration_number,
              "uploaded_at": iso(now_utc()), "uploaded_by": user.get("name")}
     res = await sdb.employees.update_one(
         {"id": eid},
@@ -5887,9 +5905,12 @@ async def update_employee_doc(eid: str, doc_id: str, payload: DocumentIn,
         "documents.$.updated_by": user["user_id"],
         "updated_at": iso(now_utc()),
     }
-    # Only change the expiry when the request sends it; a blank value clears it.
+    # Only change the expiry and the registration number when the request sends
+    # them; a blank value clears them.
     if "expires_on" in payload.model_fields_set:
         updates["documents.$.expires_on"] = payload.expires_on
+    if "registration_number" in payload.model_fields_set:
+        updates["documents.$.registration_number"] = payload.registration_number
     res = await sdb.employees.update_one(
         {"id": eid, "documents.id": doc_id},
         {"$set": updates},

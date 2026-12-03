@@ -11,7 +11,6 @@ from datetime import datetime, timezone, timedelta
 import re
 
 from core.limits import MAX_LIST_ROWS
-from core.db import db
 from core.scoped_db import sdb
 from core.helpers import business_today, now_utc, iso, iso_now, new_id
 from core.deps import require_user
@@ -19,7 +18,8 @@ from core.tenancy import user_org_id
 from core.google_calendar import sync_source, sync_sources
 from core.access_control import (
     get_visible_project, get_visible_task, merge_query, require_permission,
-    task_visibility_query, unique_legacy_assignee_user_id, user_identity_ids,
+    task_assignee_user_ids, task_visibility_query, unique_legacy_assignee_user_id,
+    user_identity_ids,
 )
 
 from models.task import (
@@ -315,34 +315,8 @@ async def create_task(payload: TaskIn, request: Request,
 
 async def _assignee_user_ids(user: dict, assignee_id, assignees, assignee_name) -> list:
     """Resolve task assignees (which may be employee ids, user ids or a legacy
-    name) into notifiable user_ids within the tenant."""
-    candidate_ids = set()
-    if assignee_id:
-        candidate_ids.add(assignee_id)
-    for a in (assignees or []):
-        candidate_ids.add(a)
-    uids = set()
-    if candidate_ids:
-        # direct user_id match
-        async for u in db.users.find({"user_id": {"$in": list(candidate_ids)},
-                                      "org_id": user_org_id(user)},
-                                     {"_id": 0, "user_id": 1}):
-            uids.add(u["user_id"])
-        # employee id → linked user_id / email
-        async for e in sdb.employees.find({"id": {"$in": list(candidate_ids)}},
-                                          {"_id": 0, "user_id": 1, "email": 1}):
-            if e.get("user_id"):
-                uids.add(e["user_id"])
-            elif e.get("email"):
-                u = await db.users.find_one({"email": e["email"], "org_id": user_org_id(user)},
-                                            {"_id": 0, "user_id": 1})
-                if u:
-                    uids.add(u["user_id"])
-    if not uids and assignee_name:
-        legacy_uid = await unique_legacy_assignee_user_id(user_org_id(user), assignee_name)
-        if legacy_uid:
-            uids.add(legacy_uid)
-    return list(uids)
+    name) into notifiable user_ids within the caller's tenant."""
+    return await task_assignee_user_ids(user_org_id(user), assignee_id, assignees, assignee_name)
 
 
 # ==================================================

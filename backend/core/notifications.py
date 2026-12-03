@@ -12,7 +12,7 @@ Notification schema
 -------------------
 {
   id, user_id,           # recipient
-  kind,                  # task_assigned | task_due | task_overdue |
+  kind,                  # task_assigned | task_due | task_overdue | task_escalation |
                          # vendor_bill_due | vendor_bill_overdue |
                          # invoice_due | invoice_overdue |
                          # milestone_due | milestone_overdue |
@@ -49,7 +49,7 @@ _log = logging.getLogger("notifications")
 
 
 VALID_KINDS = {
-    "task_assigned", "task_due", "task_overdue",
+    "task_assigned", "task_due", "task_overdue", "task_escalation",
     "vendor_bill_due", "vendor_bill_overdue",
     "invoice_due", "invoice_overdue",
     "milestone_due", "milestone_overdue",
@@ -68,6 +68,7 @@ VALID_KINDS = {
 
 NOTIFICATION_CATEGORY_BY_KIND = {
     "task_assigned": "tasks", "task_due": "tasks", "task_overdue": "tasks",
+    "task_escalation": "tasks",
     "vendor_bill_due": "finance", "vendor_bill_overdue": "finance",
     "invoice_due": "finance", "invoice_overdue": "finance",
     "milestone_due": "finance", "milestone_overdue": "finance",

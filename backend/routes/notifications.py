@@ -14,8 +14,9 @@ from core.db import db
 from core.scoped_db import sdb
 from core.helpers import business_today, iso_now, now_utc
 from core.deps import require_user
-from core.access_control import unique_legacy_assignee_user_id
+from core.access_control import task_assignee_user_ids
 from core.notifications import emit, emit_admins, emit_finance
+from core.task_escalation import escalate_overdue_tasks, escalation_level, days_late
 from core.tenancy import user_org_id
 from core.rbac import has_any_permission
 
@@ -207,7 +208,7 @@ async def run_scan(caller_org):
         "milestone_due": 0, "milestone_overdue": 0,
         "collection_reminder": 0, "collection_due": 0,
         "collection_overdue": 0,
-        "task_overdue": 0, "rfi_overdue": 0,
+        "task_overdue": 0, "task_escalation": 0, "rfi_overdue": 0,
     }
 
     # ---- Vendor bills ---------------------------------------------------
@@ -365,27 +366,32 @@ async def run_scan(caller_org):
         pass
 
     # ---- Overdue tasks (per assignee) -----------------------------------
+    # Assignees may be employee ids (the Tasks board), user ids or a legacy
+    # name; each resolves to the people to notify.
+    escalate = []
     async for t in sdb.tasks.find(
         {"status": {"$ne": "done"},
          "due_date": {"$lt": today, "$ne": None}}, {"_id": 0},
     ):
-        # Find the assignee's user_id from `assignee_name` (best-effort).
-        assignee_uid = t.get("assignee_id")
-        if not assignee_uid and t.get("assignee_name"):
-            assignee_uid = await unique_legacy_assignee_user_id(
-                caller_org, t["assignee_name"])
-        if not assignee_uid:
+        assignee_uids = await task_assignee_user_ids(
+            caller_org, t.get("assignee_id"), t.get("assignees"), t.get("assignee_name"))
+        if escalation_level(days_late(t.get("due_date"), today)):
+            escalate.append((t, assignee_uids))
+        if not assignee_uids:
             continue
         k = f"task_overdue:{t['id']}:{today}"
         counts["task_overdue"] += await emit(
-            [assignee_uid], "task_overdue",
+            assignee_uids, "task_overdue",
             f"Task overdue · {t.get('title','Task')[:60]}",
-            f"Was due {t.get('due_date')}",
+            f"Was due {_dmy(t.get('due_date'))}",
             link=f"/tasks/{t['id']}",
             priority="high",
             meta={"task_id": t["id"]},
             dedup_key=k,
         )
+
+    # ---- Tasks late for days: to the project manager, then the admins ------
+    counts["task_escalation"] = await escalate_overdue_tasks(caller_org, today, escalate)
 
     # ---- RFIs still waiting for an answer past their due date --------------
     # One reminder per RFI per day to the person asked, like overdue tasks.

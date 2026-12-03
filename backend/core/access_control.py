@@ -46,6 +46,46 @@ async def unique_legacy_assignee_user_id(org_id: str, name: str | None) -> str |
     return rows[0].get("user_id")
 
 
+def _assignee_ref(value) -> str | None:
+    """One stored assignee as an id. Older rows keep {id|employee_id|user_id} objects."""
+    if isinstance(value, dict):
+        value = value.get("id") or value.get("employee_id") or value.get("user_id")
+    return value if isinstance(value, str) and value else None
+
+
+async def task_assignee_user_ids(org_id: str, assignee_id=None, assignees=None,
+                                 assignee_name: str | None = None) -> list[str]:
+    """The user ids to notify for a task's assignees, inside one tenant.
+
+    Tasks keep assignees as employee ids (the Tasks board), as user ids (tasks a
+    person creates for themself, and system tasks) or, on old rows, only as a
+    display name. An employee id resolves through the employee's linked user, or
+    a user in the same tenant with the same email. Callers must have set the
+    tenant scope (`sdb`).
+    """
+    candidate_ids = sorted({ref for ref in (_assignee_ref(a) for a in [assignee_id, *(assignees or [])])
+                            if ref})
+    uids: set[str] = set()
+    if candidate_ids:
+        async for u in db.users.find({"user_id": {"$in": candidate_ids}, "org_id": org_id},
+                                     {"_id": 0, "user_id": 1}):
+            uids.add(u["user_id"])
+        async for e in sdb.employees.find({"id": {"$in": candidate_ids}},
+                                          {"_id": 0, "user_id": 1, "email": 1}):
+            if e.get("user_id"):
+                uids.add(e["user_id"])
+            elif e.get("email"):
+                u = await db.users.find_one({"email": e["email"], "org_id": org_id},
+                                            {"_id": 0, "user_id": 1})
+                if u:
+                    uids.add(u["user_id"])
+    if not uids and assignee_name:
+        legacy_uid = await unique_legacy_assignee_user_id(org_id, assignee_name)
+        if legacy_uid:
+            uids.add(legacy_uid)
+    return sorted(uids)
+
+
 def merge_query(base: dict | None, visibility: dict | None) -> dict:
     if not base:
         return visibility or {}

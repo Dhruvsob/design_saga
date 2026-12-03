@@ -11,6 +11,8 @@ import {
 } from "@phosphor-icons/react";
 import TaskCalendar from "../components/TaskCalendar";
 import SearchSelect from "../components/SearchSelect";
+import VoiceInput from "../components/VoiceInput";
+import { parseDictatedTask } from "../lib/dictation";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 import { useAuth } from "../context/AuthContext";
@@ -693,6 +695,21 @@ function TaskForm({ form, setForm, onSubmit, projects, vendors, employees = [], 
   const set = (k, v) => setForm({ ...form, [k]: v });
   const setVendor = (k, v) => setForm({ ...form, vendor_contact: { ...(form.vendor_contact || {}), [k]: v } });
   const isVendor = form.task_type === "vendor";
+  const [voice, setVoice] = useState({ listening: false, error: "", heard: null });
+
+  // A dictated sentence fills the title, and the due date and priority when it names them.
+  // Nothing is saved until the person presses Create task.
+  const applyDictation = (text) => {
+    const draft = parseDictatedTask(text);
+    const priorities = meta?.priorities || [];
+    setForm((current) => ({
+      ...current,
+      title: draft.title || current.title,
+      due_date: draft.due_date || current.due_date,
+      priority: draft.priority && priorities.includes(draft.priority) ? draft.priority : current.priority,
+    }));
+    setVoice((v) => ({ ...v, heard: { text, ...draft } }));
+  };
 
   // Toggle an employee in the assignees list; keep primary assignee_id/name in
   // sync (first selected) so display + notifications keep working.
@@ -747,8 +764,17 @@ function TaskForm({ form, setForm, onSubmit, projects, vendors, employees = [], 
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <input required className="input-flat md:col-span-2" placeholder="Task title" value={form.title}
-          onChange={(e) => set("title", e.target.value)} data-testid="task-title" />
+        <div className="md:col-span-2 space-y-1">
+          <div className="relative">
+            <input required className="input-flat w-full !pr-11" placeholder="Task title" aria-label="Task title"
+              value={form.title} onChange={(e) => set("title", e.target.value)} data-testid="task-title" />
+            <div className="absolute right-1 top-1/2 -translate-y-1/2">
+              <VoiceInput label="Dictate the task" onText={applyDictation}
+                onStatus={(status) => setVoice((v) => ({ ...v, ...status }))} testid="task-dictate" />
+            </div>
+          </div>
+          <DictationNote voice={voice} />
+        </div>
         <SearchSelect className="input-flat" value={form.project_id} onChange={(e) => set("project_id", e.target.value)}>
           <option value="">— No project —</option>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -832,6 +858,28 @@ function TaskForm({ form, setForm, onSubmit, projects, vendors, employees = [], 
         <button className="btn-primary" data-testid="task-submit">Create task</button>
       </div>
     </form>
+  );
+}
+
+// What dictation is doing, under the title field.
+function DictationNote({ voice }) {
+  if (voice.listening) {
+    return (
+      <p role="status" className="text-[11px] text-[var(--accent-strong)]">
+        Listening… say the task, for example “Send the BOQ to the client by Friday”.
+      </p>
+    );
+  }
+  if (voice.error) {
+    return <p role="alert" className="text-[11px] text-[var(--danger)]">{voice.error}</p>;
+  }
+  if (!voice.heard) return null;
+  const { text, due_date: due, priority } = voice.heard;
+  return (
+    <p className="text-[11px] text-[var(--ink-2)]" data-testid="task-dictation-heard">
+      Heard “{text}”{due ? ` · due ${formatDate(due)}` : ""}{priority ? ` · ${statusLabel(priority)} priority` : ""}.
+      {" "}Check the fields before you create the task.
+    </p>
   );
 }
 
