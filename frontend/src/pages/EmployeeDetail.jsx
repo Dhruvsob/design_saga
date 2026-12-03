@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import api from "../lib/api";
 import { safeExternalUrl } from "../lib/url";
+import { documentExpiryState } from "../lib/documents";
 import { useAuth } from "../context/AuthContext";
 import { dateForInput, formatDate, formatINR, statusLabel } from "../lib/format";
 import EmployeeAdvances from "../components/EmployeeAdvances";
@@ -179,6 +180,7 @@ export default function EmployeeDetail() {
     const v = await askForm({ title: "Add document", fields: [
       { name: "label", label: "Label", required: true, placeholder: "e.g. Aadhaar, Offer letter" },
       { name: "url", label: "Link (URL)", required: true, type: "url", placeholder: "https://…" },
+      { name: "expires_on", label: "Expires on (optional)", type: "date" },
     ] });
     if (!v) return;
     await api.post(`/employees/${id}/documents`, v);
@@ -195,6 +197,7 @@ export default function EmployeeDetail() {
     const v = await askForm({ title: "Edit document", fields: [
       { name: "label", label: "Label", required: true, defaultValue: document.label || "" },
       { name: "url", label: "Link (URL)", required: true, type: "url", defaultValue: document.url || "" },
+      { name: "expires_on", label: "Expires on (optional)", type: "date", defaultValue: document.expires_on || "" },
     ] });
     if (!v) return;
     await api.patch(`/employees/${id}/documents/${document.id}`, v);
@@ -510,11 +513,18 @@ export default function EmployeeDetail() {
             <div className="space-y-2">
               {(emp.documents || []).map((d) => {
                 const safeUrl = safeExternalUrl(d.url);
+                const expiry = documentExpiryState(d.expires_on);
                 return (
                 <div key={d.id} className="border border-[var(--line)] rounded-md p-3 flex items-center justify-between hover:border-[var(--ink)] transition">
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-sm">{d.label}</div>
                     <div className="text-xs text-[var(--ink-2)] font-mono truncate">{d.url}</div>
+                    {expiry && (
+                      <div data-testid={`doc-expiry-${d.id}`}
+                           className={`text-xs mt-1 ${expiry.tone === "danger" ? "text-[var(--danger)] font-semibold" : expiry.tone === "warning" ? "text-[var(--warning)] font-semibold" : "text-[var(--ink-2)]"}`}>
+                        {expiry.label} · {formatDate(d.expires_on)}
+                      </div>
+                    )}
                     <div className="text-[10px] text-[var(--ink-3)] font-mono tracking-widest uppercase mt-1">
                       UPLOADED {formatDate(d.uploaded_at)} · {d.uploaded_by || "—"}
                     </div>

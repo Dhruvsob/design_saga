@@ -913,6 +913,27 @@ async def _dashboard_scope_queries(user: dict) -> tuple[dict, dict]:
     return project_query, task_query
 
 
+HORIZON_DAYS_FOR_DOCUMENTS = 60
+
+
+def _expiring_staff_documents(employees: list, today_d) -> list:
+    """Staff documents (certificates, registrations, licences) that expire within
+    HORIZON_DAYS_FOR_DOCUMENTS days, plus any already expired. Only the label and
+    the expiry date leave the record; the file link stays on the employee."""
+    today = today_d.isoformat()
+    horizon = (today_d + timedelta(days=HORIZON_DAYS_FOR_DOCUMENTS)).isoformat()
+    rows = []
+    for e in employees:
+        name = (e.get("name") or f"{e.get('first_name') or ''} {e.get('last_name') or ''}").strip() or e["id"]
+        for d in e.get("documents") or []:
+            expires = d.get("expires_on")
+            if expires and expires <= horizon:
+                rows.append({"employee_id": e["id"], "employee_name": name, "label": d.get("label"),
+                             "expires_on": expires, "expired": expires < today})
+    rows.sort(key=lambda r: r["expires_on"])
+    return rows
+
+
 @api.get("/dashboard/stats")
 async def dashboard_stats(request: Request, session_token: Optional[str] = Cookie(default=None),
                           authorization: Optional[str] = Header(default=None)):
@@ -937,6 +958,7 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
     can_projects = has_permission(user, "projects.read")
     can_leads = has_permission(user, "leads.read")
     can_people = has_any_permission(user, "employees.read", "attendance.approve", "attendance.update")
+    can_docs = has_permission(user, "employees.read")
     can_approve_leave = has_permission(user, "attendance.approve")
     can_claims = has_permission(user, "expenses.read")
     can_quotes = has_permission(user, "quotations.read")
@@ -988,7 +1010,8 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
             return None
         emps = await sdb.employees.find(
             {"employment_status": {"$nin": ["terminated"]}},
-            {"_id": 0, "id": 1, "first_name": 1, "last_name": 1, "name": 1, "designation": 1},
+            {"_id": 0, "id": 1, "first_name": 1, "last_name": 1, "name": 1, "designation": 1,
+             "documents.label": 1, "documents.expires_on": 1},
         ).to_list(MAX_LIST_ROWS)
         recs = {r["employee_id"]: r for r in await sdb.attendance.find(
             {"date": today}, {"_id": 0, "employee_id": 1, "status": 1, "check_in": 1, "check_out": 1}
@@ -1010,9 +1033,13 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
             else:
                 not_in.append(row)
         pending_leaves = await sdb.leaves.count_documents({"status": "pending"}) if can_approve_leave else 0
+        expiring_docs = _expiring_staff_documents(emps, today_d) if can_docs else []
         return {
             "total": len(emps), "present": len(present) + len(late), "late": late, "on_leave": leave,
             "not_checked_in": not_in, "present_list": present, "pending_leaves": pending_leaves,
+            "documents_expiring": expiring_docs[:10],
+            "documents_expiring_count": len(expiring_docs),
+            "documents_expired_count": sum(1 for d in expiring_docs if d["expired"]),
         }
 
     async def _leads():
@@ -4970,8 +4997,22 @@ class EmployeeUpdate(BaseModel):
 class DocumentIn(BaseModel):
     label: str = Field(min_length=1, max_length=200)
     url: str
+    # Optional expiry (a certificate, registration or licence). Staff documents that expire
+    # soon are listed on the dashboard. A blank value means no expiry.
+    expires_on: Optional[str] = None
 
     _validate_url = field_validator("url")(external_http_url)
+
+    @field_validator("expires_on")
+    @classmethod
+    def _valid_expiry(cls, value):
+        text = (value or "").strip()
+        if not text:
+            return None
+        try:
+            return datetime.strptime(text, "%Y-%m-%d").date().isoformat()
+        except ValueError as exc:
+            raise ValueError("Expiry must be a date in YYYY-MM-DD form") from exc
 
 
 class WarningIn(BaseModel):
@@ -5796,6 +5837,7 @@ async def add_employee_doc(eid: str, payload: DocumentIn, request: Request,
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     entry = {"id": new_id("edoc_"), "label": payload.label, "url": document_url,
+             "expires_on": payload.expires_on,
              "uploaded_at": iso(now_utc()), "uploaded_by": user.get("name")}
     res = await sdb.employees.update_one(
         {"id": eid},
@@ -5838,15 +5880,19 @@ async def update_employee_doc(eid: str, doc_id: str, payload: DocumentIn,
     if not label:
         raise HTTPException(status_code=422, detail="Document label is required")
     document_url = external_http_url(payload.url)
+    updates = {
+        "documents.$.label": label,
+        "documents.$.url": document_url,
+        "documents.$.updated_at": iso(now_utc()),
+        "documents.$.updated_by": user["user_id"],
+        "updated_at": iso(now_utc()),
+    }
+    # Only change the expiry when the request sends it; a blank value clears it.
+    if "expires_on" in payload.model_fields_set:
+        updates["documents.$.expires_on"] = payload.expires_on
     res = await sdb.employees.update_one(
         {"id": eid, "documents.id": doc_id},
-        {"$set": {
-            "documents.$.label": label,
-            "documents.$.url": document_url,
-            "documents.$.updated_at": iso(now_utc()),
-            "documents.$.updated_by": user["user_id"],
-            "updated_at": iso(now_utc()),
-        }},
+        {"$set": updates},
     )
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Employee document not found")

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { visibleNavGroups } from "./navigation.js";
 import { roundPaise } from "./format.js";
+import { documentExpiryState } from "./documents.js";
 
 const groups = [
   { id: "home", label: null, items: [{ to: "/dashboard", perm: "dashboard.read" }] },
@@ -140,4 +141,15 @@ test("errorItems keeps the line number for a problem in an invoice line", async 
     { loc: ["body", "items", 2, "rate"], msg: "Input should be greater than or equal to 0" },
   ] } } };
   assert.deepEqual(errorItems(err), [{ field: "items.2.rate", text: "Input should be greater than or equal to 0" }]);
+});
+
+test("staff document expiry: expired, due soon, valid and undated", () => {
+  const today = new Date(2026, 11, 3); // 3 Dec 2026
+  assert.deepEqual(documentExpiryState("2026-11-01", today), { tone: "danger", days: -32, label: "Expired" });
+  assert.deepEqual(documentExpiryState("2026-12-03", today), { tone: "warning", days: 0, label: "Expires today" });
+  assert.deepEqual(documentExpiryState("2026-12-04", today), { tone: "warning", days: 1, label: "Expires in 1 day" });
+  assert.deepEqual(documentExpiryState("2027-02-01", today), { tone: "warning", days: 60, label: "Expires in 60 days" });
+  assert.deepEqual(documentExpiryState("2027-02-02", today), { tone: "ok", days: 61, label: "Valid" });
+  assert.equal(documentExpiryState("", today), null);
+  assert.equal(documentExpiryState("not a date", today), null);
 });

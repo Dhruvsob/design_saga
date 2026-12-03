@@ -174,6 +174,29 @@ export default function Dashboard() {
             <PeopleList title="Late today" tone="#A86400" rows={people?.late || []} empty="No late check-ins today."
               testid="late-list" onOpen={() => navigate("/attendance")} />
           </div>
+          {people?.documents_expiring_count > 0 && (
+            <div className="mt-4 border-t border-[var(--line)] pt-3" data-testid="documents-expiring">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-[var(--warning)]">Staff documents expired or expiring within 60 days</span>
+                <span className="font-display font-bold text-lg tabular-nums">{people.documents_expiring_count}</span>
+              </div>
+              <ul className="space-y-1.5">
+                {people.documents_expiring.map((d) => (
+                  <li key={`${d.employee_id}-${d.label}-${d.expires_on}`} className="flex items-center justify-between gap-3 text-sm">
+                    <button type="button" onClick={() => navigate(`/employees/${d.employee_id}`)} className="text-left truncate hover:underline min-w-0">
+                      {d.employee_name} · {d.label}
+                    </button>
+                    <span className={`text-xs shrink-0 ${d.expired ? "text-[var(--danger)] font-semibold" : "text-[var(--ink-2)]"}`}>
+                      {d.expired ? "Expired" : "Expires"} {formatDate(d.expires_on)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {people.documents_expiring_count > people.documents_expiring.length && (
+                <p className="text-xs text-[var(--ink-3)] mt-2">and {people.documents_expiring_count - people.documents_expiring.length} more</p>
+              )}
+            </div>
+          )}
         </div>}
       </div>
 
