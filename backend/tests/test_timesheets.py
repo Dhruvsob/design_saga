@@ -202,8 +202,25 @@ def test_costs_hidden_from_staff_and_profitability_for_finance(db, monkeypatch):
     assert "cost" not in t["by_phase"][0] and {r["phase"] for r in t["by_phase"]} == {"Concept", "No phase"}
     with pytest.raises(HTTPException):
         asyncio.run(ts.project_profitability("p1", request=None))
+    villa = next(r for r in db.projects.rows if r["id"] == "p1")
+    villa.update(fee_structure_type="lump_sum", fee_lump_sum_amount=100000)   # Villa's agreed fee
     _as(monkeypatch, {"user_id": "u_acc", "org_id": "org_a", "role": "Accountant"})
     p = asyncio.run(ts.project_profitability("p1", request=None))
     assert p["invoiced"] == 60000 and p["costs"]["vendor_bills"] == 10000 and p["costs"]["expenses"] == 2000
     assert p["costs"]["labour"] == 1500.0 and p["approved_hours"] == 6.0
+    assert p["fee"] == 100000.0
     assert p["margin_on_invoiced"] == 46500.0 and p["fee_used_pct"] == 13.5
+
+
+def test_profitability_never_shows_project_value_as_fee(db, monkeypatch):
+    """Owner rule (2026-12-03): with no agreed fee, the project value is not shown as the fee."""
+    db.projects.rows.append({"id": "p3", "name": "Shop", "budget": 900000})
+    db.projects.rows.append({"id": "p4", "name": "Gallery", "budget": 500000,
+                             "fee_structure_type": "lump_sum", "fee_lump_sum_amount": 0})
+    _as(monkeypatch, {"user_id": "u_acc", "org_id": "org_a", "role": "Accountant"})
+    unset = asyncio.run(ts.project_profitability("p3", request=None))
+    assert unset["fee"] is None and unset["fee_used_pct"] is None
+    assert unset["margin_on_fee"] is None and unset["margin_on_fee_pct"] is None
+    zero = asyncio.run(ts.project_profitability("p4", request=None))   # a zero fee is a real entry
+    assert zero["fee"] == 0.0 and zero["margin_on_fee"] == 0.0
+    assert zero["fee_used_pct"] is None and zero["margin_on_fee_pct"] is None

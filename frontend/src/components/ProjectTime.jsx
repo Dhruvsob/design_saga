@@ -26,7 +26,7 @@ function Profitability({ projectId }) {
     <div className="card-flat space-y-4" data-testid="project-profitability">
       <div className="overline">PROFITABILITY · SO FAR</div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[["Fee", p.fee ? inr(p.fee) : "Not set"], ["Invoiced", inr(p.invoiced)], ["Costs so far", inr(p.costs.total)],
+        {[["Fee", p.fee != null ? inr(p.fee) : "Fee not set"], ["Invoiced", inr(p.invoiced)], ["Costs so far", inr(p.costs.total)],
           ["Margin on invoiced", `${inr(margin)}${p.margin_on_invoiced_pct != null ? ` · ${p.margin_on_invoiced_pct}%` : ""}`]]
           .map(([label, value]) => (
             <div key={label} className="border border-[var(--line)] rounded-md p-3">
@@ -35,6 +35,9 @@ function Profitability({ projectId }) {
             </div>
           ))}
       </div>
+      {p.fee == null && (
+        <p className="text-xs text-[var(--ink-3)]">No fee is agreed on this project yet, so fee figures are left out.</p>
+      )}
       <dl className="grid grid-cols-[1fr,auto] gap-x-6 gap-y-1 text-sm max-w-md">
         <dt className="text-[var(--ink-2)]">Vendor bills</dt><dd className="font-mono text-right">{inr(p.costs.vendor_bills)}</dd>
         <dt className="text-[var(--ink-2)]">Project expenses</dt><dd className="font-mono text-right">{inr(p.costs.expenses)}</dd>

@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from core.access_control import get_visible_project, project_visibility_query
 from core.audit import audit
 from core.deps import require_user
+from core.fees import agreed_fee
 from core.helpers import business_today, iso_now, new_id
 from core.rbac import has_any_permission, has_permission
 from core.scoped_db import sdb
@@ -410,18 +411,21 @@ async def project_profitability(project_id: str, request: Request,
         if e.get("cost") is None:
             unpriced += float(e.get("hours") or 0)
         labour += float(e.get("cost") or 0)
-    from core.fees import collection_basis
-    fee = float(collection_basis(project)[0] or 0)   # agreed fee; contract value for turnkey
+    # The agreed fee, or None when none is set. The project value is never shown as the fee
+    # (owner rule, 2026-12-03); a zero fee is a real entry and stays 0.
+    fee = agreed_fee(project)
+    has_fee = fee is not None
     cost = vendor + expenses + labour
 
     def pct(part: float, whole: float) -> Optional[float]:
         return round(part * 100 / whole, 1) if whole else None
     return {
-        "fee": round(fee, 2), "invoiced": round(invoiced, 2),
+        "fee": round(fee, 2) if has_fee else None, "invoiced": round(invoiced, 2),
         "costs": {"vendor_bills": round(vendor, 2), "expenses": round(expenses, 2),
                   "labour": round(labour, 2), "total": round(cost, 2)},
         "approved_hours": round(hours, 2), "unpriced_hours": round(unpriced, 2),
         "margin_on_invoiced": round(invoiced - cost, 2), "margin_on_invoiced_pct": pct(invoiced - cost, invoiced),
-        "margin_on_fee": round(fee - cost, 2) if fee else None, "margin_on_fee_pct": pct(fee - cost, fee),
-        "fee_used_pct": pct(cost, fee),
+        "margin_on_fee": round(fee - cost, 2) if has_fee else None,
+        "margin_on_fee_pct": pct(fee - cost, fee) if has_fee else None,
+        "fee_used_pct": pct(cost, fee) if has_fee else None,
     }

@@ -154,15 +154,27 @@ Fee milestones created from a phase plan still appear in Collections Due, which 
 - Browser check on the local QA stack, with a seeded tenant of four projects that cover every status: the screen showed earned ₹75,000, invoiced ₹70,000, to invoice ₹20,000 and billed ahead ₹15,000, with the note "2 projects are not counted yet". The draft and quotation invoices were not counted, and the project links open the project. Checked at desktop and mobile widths. The only console errors were 401s from the sign-in page, before login.
 - Not done: a Playwright spec for this tab (checked by hand instead), and deployment.
 
-### Found while building batch 4 (not fixed)
-
-- **The project profitability card shows the project value as the fee.** `GET /api/projects/{id}/profitability` takes its fee from `collection_basis`, which falls back to the project value when no fee type is set. The card in `frontend/src/components/ProjectTime.jsx` labels that figure "Fee". On a seeded project with no fee type and a ₹9,00,000 budget, the endpoint returns `fee: 900000`. The owner's rule (2026-12-03) forbids this. The fix is small, but it changes what the card shows for projects with no fee, so it needs the owner's decision.
-
 ### Decisions for the owner
 
 - Confirm the status wording, in particular "Billed ahead".
 - Confirm that invoices are counted before GST, and that overdue and partly paid invoices count as invoiced.
-- Decide what the profitability card shows for a project with no agreed fee.
+
+## Batch 5: profitability card never shows the project value as the fee
+
+The project profitability card (Work → Time) showed the project value as the fee when a project had no agreed fee. `GET /api/projects/{id}/profitability` took its fee from `collection_basis`, which falls back to the project value. The owner's decision of 2026-12-03 keeps the project value as the basis for money rules when no fee is agreed, but a screen must never present it as the fee. This batch applies that rule to the card.
+
+### What changed
+
+- **Backend.** The endpoint takes its fee from `agreed_fee` in `backend/core/fees.py`. With no agreed fee, `fee`, `margin_on_fee`, `margin_on_fee_pct` and `fee_used_pct` are null. A zero fee is a real entry and stays 0. `collection_basis` and the accounting rules are unchanged.
+- **Card.** With no agreed fee the Fee tile reads "Fee not set", the "Fee used by costs" bar is hidden, and a line says that no fee is agreed yet.
+
+### Verification (batch 5)
+
+- Backend: `backend/tests/test_timesheets.py`, where the profitability test now sets Villa's agreed fee explicitly, and a new test covers a project with no fee and one with a zero fee. Run with `test_fee_basis.py`, `test_money_in.py` and `test_unbilled_fees.py`: 36 passed.
+- Backend unit suite, CI command (the 15 legacy live files excluded), run serially with `-n 0`, with the local MongoDB running: 885 passed, 0 failed. The first run had 2 failures, both in tests that need MongoDB, which was stopped at that moment. Both passed on rerun.
+- Bandit with the CI flags: no issues identified. Repository secret scan: passed.
+- Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; frontend unit tests: 17 passed; production build passes.
+- Browser check on the local QA stack. Shop QA (no fee, ₹9,00,000 budget) shows "Fee not set", the explanation line and no fee bar. Villa QA (agreed lump sum ₹10,00,000) still shows ₹10,00,000 and its fee bar.
 
 ## Roadmap
 
@@ -171,4 +183,4 @@ Fee milestones created from a phase plan still appear in Collections Due, which 
 3. Done in batch 4: the unbilled-fee view. Open: professional registration tracking beyond documents.
 4. Owner decisions above (Emergent files, root tests, UX audit branch, documentation consolidation, and the RIBA mapping and gate wording).
 5. E2E coverage for Library, Timesheets and Super Admin.
-6. Fix the profitability card so it never shows the project value as the fee (found in batch 4; needs the owner's decision).
+6. Done in batch 5, waiting for deployment: the profitability card never shows the project value as the fee.
