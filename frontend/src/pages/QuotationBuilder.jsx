@@ -11,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { ProposalDetails, ProposalFees } from "../components/ConsultancyProposal";
 import { askForm, confirmAction } from "../lib/confirm";
+import { amountOrZero, typedNumber } from "../lib/numbers";
 import useUnsavedWarning from "../lib/useUnsavedWarning";
 import { PdfFrame } from "../components/PdfPreview";
 import ProductPicker from "../components/ProductPicker";
@@ -21,6 +22,14 @@ const CONSULT_TABS = ["Overview", "Fee Schedule", "Costing", "Payment Plan", "Ti
 const PROPOSAL_TABS = ["Proposal", "Fees & schedule", "Terms", "Versions", "Preview"];
 const TYPE_LABELS = { turnkey: "Turnkey", consultancy: "Consultancy", execution: "Execution Only", hybrid: "Hybrid" };
 const SELECTABLE_TYPE_LABELS = { turnkey: TYPE_LABELS.turnkey, consultancy: TYPE_LABELS.consultancy };
+
+// A new BOQ line's rate starts blank so its "0.00" hint shows; a blank box is saved as 0.
+const numericBoq = (boq) => (boq || []).map((cat) => ({
+  ...cat,
+  items: (cat.items || []).map((it) => ({
+    ...it, quantity: amountOrZero(it.quantity), rate: amountOrZero(it.rate), margin_pct: amountOrZero(it.margin_pct),
+  })),
+}));
 const fmt = (n) => formatINR(n, { decimals: 0 });
 
 export default function QuotationBuilder() {
@@ -65,7 +74,7 @@ export default function QuotationBuilder() {
         client_name: q.client_name, project_location: q.project_location, area_sqft: Number(q.area_sqft || 0),
         client_requirement: q.client_requirement, design_intent: q.design_intent,
         highlights: q.highlights, design_scope: q.design_scope, execution_scope: q.execution_scope,
-        exclusions: q.exclusions, deliverables: q.deliverables, boq: q.boq, materials: q.materials,
+        exclusions: q.exclusions, deliverables: q.deliverables, boq: numericBoq(q.boq), materials: q.materials,
         cost: q.cost, payment_plan: q.payment_plan, timeline: q.timeline, terms: q.terms,
         ...(q.proposal ? { proposal: q.proposal } : {}),
       };
@@ -412,7 +421,7 @@ function BoqBuilder({ q, update, tpl, isConsult }) {
     const boq = JSON.parse(JSON.stringify(q.boq));
     boq[ci].items.push({
       code: `LIN-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-      description: "", unit: isConsult ? "lot" : "nos", quantity: 1, rate: 0,
+      description: "", unit: isConsult ? "lot" : "nos", quantity: 1, rate: "",
       margin_pct: isConsult ? 0 : 15,
       amount: 0, room: isConsult ? "Unassigned" : tpl.rooms[0], brand_tier: "Standard", vendor: "",
     });
@@ -491,9 +500,9 @@ function BoqBuilder({ q, update, tpl, isConsult }) {
                         )}
                       </td>
                       <td><input placeholder="Unit" className="input-flat" style={{ padding: "6px 8px", width: 70 }} value={it.unit || ""} onChange={(e) => updateItem(ci, ii, "unit", e.target.value)} /></td>
-                      <td><input placeholder="0" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} value={it.quantity} onChange={(e) => updateItem(ci, ii, "quantity", Number(e.target.value) || 0)} /></td>
-                      <td><input placeholder="0.00" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 100 }} value={it.rate} onChange={(e) => updateItem(ci, ii, "rate", Number(e.target.value) || 0)} /></td>
-                      {!isConsult && <td><input placeholder="0.00" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 70 }} value={it.margin_pct} onChange={(e) => updateItem(ci, ii, "margin_pct", Number(e.target.value) || 0)} /></td>}
+                      <td><input placeholder="0" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 80 }} value={it.quantity} aria-label="Quantity" onChange={(e) => updateItem(ci, ii, "quantity", typedNumber(e.target.value))} /></td>
+                      <td><input placeholder="0.00" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 100 }} value={it.rate} aria-label="Rate" onChange={(e) => updateItem(ci, ii, "rate", typedNumber(e.target.value))} /></td>
+                      {!isConsult && <td><input placeholder="0.00" type="number" min="0" className="input-flat text-right" style={{ padding: "6px 8px", width: 70 }} value={it.margin_pct} aria-label="Margin percent" onChange={(e) => updateItem(ci, ii, "margin_pct", typedNumber(e.target.value))} /></td>}
                       <td className="font-mono text-right">{fmt(amt)}</td>
                       {!isConsult && (
                       <td>

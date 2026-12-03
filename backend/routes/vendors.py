@@ -41,7 +41,7 @@ from core.deps import require_user
 from core.tenancy import user_org_id
 from core.rbac import has_permission
 from core.locks import doc_lock
-from core.finance import require_asset_account
+from core.finance import MONEY_ACCOUNT_QUERY, is_money_account, require_asset_account
 from core.audit import audit
 from core.url_security import external_http_url
 from services.local_files import remove_upload, resolve_storage_key, save_upload
@@ -1692,10 +1692,13 @@ async def _reverse_commission_je(commission_row: dict) -> Optional[str]:
         if acc:
             income_acc = {"id": acc["id"], "name": acc["name"], "type": acc["type"]}
     if not bank_acc:
-        # Any bank/cash account to close the loop
-        acc = await sdb.accounts.find_one({"is_bank": True}, {"_id": 0})
-        if not acc:
-            acc = await sdb.accounts.find_one({"name": "Cash"}, {"_id": 0})
+        # A real bank to close the loop (never "Bank Charges", an expense an old
+        # default chart flagged as a bank), else Cash.
+        candidates = [a for a in await sdb.accounts.find(
+            {**MONEY_ACCOUNT_QUERY, "active": {"$ne": False}}, {"_id": 0}).sort("code", 1).to_list(None)
+            if is_money_account(a)]
+        acc = next((a for a in candidates if a.get("is_bank") and a.get("name") not in ("Cash", "Petty Cash")), None) \
+            or next((a for a in candidates if a.get("name") == "Cash"), None)
         if acc:
             bank_acc = {"id": acc["id"], "name": acc["name"], "type": acc["type"]}
 

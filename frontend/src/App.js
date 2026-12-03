@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, useLocation, Navigate, useNavigate } from "react-router-dom";
 import { Toaster } from "sonner";
 import "@/App.css";
@@ -59,18 +59,44 @@ const PageFallback = () => (
   <div className="min-h-[40vh] flex items-center justify-center overline">LOADING...</div>
 );
 
+// The server did not answer (a restart during an update, or no internet). Not a
+// sign-out: the session cookie is kept, so Try again normally just continues.
+function ServerUnreachable({ onRetry }) {
+  const [trying, setTrying] = useState(false);
+  const retry = async () => {
+    setTrying(true);
+    try { await onRetry(); } finally { setTrying(false); }
+  };
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-white px-6">
+      <div className="max-w-lg text-center" data-testid="server-unreachable-screen">
+        <div className="overline mb-4">CAN&apos;T REACH THE SERVER</div>
+        <h1 className="font-display font-bold tracking-tighter text-4xl mb-4">The ERP isn&apos;t answering.</h1>
+        <p className="text-[var(--ink-2)] mb-6">
+          It is probably restarting after an update, or your internet connection dropped. Everything already saved is safe.
+          Try again in a minute; you won&apos;t need to sign in again unless your session has expired.
+        </p>
+        <button onClick={retry} disabled={trying} className="btn-primary" data-testid="server-retry-btn">
+          {trying ? "Trying…" : "Try again"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ProtectedShell({ children, requirePerm, requireSuperAdmin }) {
-  const { user, loading, pinLocked, hasPerm, isPending, isRejected, isSuperAdmin, logout, isSuspended } = useAuth();
+  const { user, loading, pinLocked, hasPerm, isPending, isRejected, isSuperAdmin, logout, isSuspended, serverDown, refresh } = useAuth();
   const navigate = useNavigate();
   useEffect(() => {
-    if (!loading && !user) navigate("/login", { replace: true });
-  }, [user, loading, navigate]);
+    if (!loading && !user && !serverDown) navigate("/login", { replace: true });
+  }, [user, loading, serverDown, navigate]);
   const lockedOut = Boolean(pinLocked || user?.app_pin_setup_required);
   const page = children?.type;
   useEffect(() => {
     if (lockedOut) page?.preload?.();
   }, [lockedOut, page]);
   if (loading) return <div className="min-h-screen flex items-center justify-center overline">LOADING…</div>;
+  if (!user && serverDown) return <ServerUnreachable onRetry={refresh} />;
   if (!user) return null;
   // Suspended workspace: show a clear message before the user is confused.
   if (isSuspended) {

@@ -8,6 +8,9 @@
   (password resets, public portal, search, AI, exports, uploads).
 * Baseline security headers on API responses.
 * Audit records for data exports.
+* A last line of defence for unexpected errors: the traceback is logged with the
+  request ID, and the caller gets a short JSON message with a reference instead
+  of a bare "Internal Server Error" (OWASP Top 10:2025 A10, exceptional conditions).
 
 The limiter is in-process (the backend runs one uvicorn worker). If workers
 are ever increased, limits become per-worker; move buckets to Redis/DB then.
@@ -27,6 +30,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 access_log = logging.getLogger("access")
+error_log = logging.getLogger("errors")
 
 # --------------------------------------------------------------------------
 # Log redaction
@@ -230,6 +234,26 @@ SECURITY_HEADERS = {
 }
 
 
+def unexpected_error_response(request: Request, rid: str) -> JSONResponse:
+    """A route failed in a way nobody planned for. Log the traceback with the
+    request ID and answer with a sentence a person can act on. Nothing from the
+    exception (paths, values, queries) goes to the caller."""
+    error_log.exception("unhandled error request_id=%s method=%s path=%s",
+                        rid, request.method, redact(request.url.path))
+    reference = rid[:8]
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        first = "Something went wrong on our side while loading this. Please try again."
+    else:
+        # A failure can come after part of the work was saved, so never claim nothing changed:
+        # ask for a check first, which also avoids a duplicate entry on the retry.
+        first = ("Something went wrong on our side, so this may not have been saved. "
+                 "Refresh and check before you try again.")
+    return JSONResponse(
+        {"detail": f"{first} If it keeps happening, tell your admin the reference {reference}.",
+         "reference": reference},
+        status_code=500)
+
+
 async def security_middleware(request: Request, call_next):
     rid = request.headers.get("x-request-id")
     if not rid or not re.fullmatch(r"[A-Za-z0-9._-]{8,64}", rid):
@@ -250,7 +274,10 @@ async def security_middleware(request: Request, call_next):
             access_log.warning(json.dumps({"event": "rate_limited", "bucket": bucket,
                                            "path": path, "request_id": rid}))
         else:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception:  # noqa: BLE001 - last line of defence; logged with the request ID
+                response = unexpected_error_response(request, rid)
 
     for k, v in SECURITY_HEADERS.items():
         if k == "X-Frame-Options" and "content-security-policy" in response.headers:

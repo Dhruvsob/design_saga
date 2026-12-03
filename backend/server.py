@@ -6261,6 +6261,12 @@ async def _ensure_required_indexes():
         await rename_commission_accounts(db)
     except Exception as exc:  # noqa: BLE001 - a label rename must never block startup
         logger.warning("Account terminology rename skipped: %s", type(exc).__name__)
+    # Only an asset can be a cash/bank account ("Bank Charges" is an expense).
+    try:
+        from core.bank_flag_repair import clear_bank_flag_on_non_assets
+        await clear_bank_flag_on_non_assets(db)
+    except Exception as exc:  # noqa: BLE001 - a flag repair must never block startup
+        logger.warning("Bank flag repair skipped: %s", type(exc).__name__)
 
 
 @app.on_event("startup")

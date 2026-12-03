@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "@/index.css";
 import App from "@/App";
 import { installSubmitGuard } from "@/lib/submitGuard";
+import { installNumberWheelGuard } from "@/lib/numbers";
 
 // Ignore a harmless browser DataCloneError from PerformanceServerTiming
 // (was an inline <script>, which the site's CSP correctly blocks).
@@ -35,6 +36,7 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 installSubmitGuard(document, { pendingWrites, onWritesIdle });
+installNumberWheelGuard(document);
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(

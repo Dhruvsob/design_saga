@@ -14,6 +14,7 @@ import {
   Archive, X } from "@phosphor-icons/react";
 import SearchSelect from "../components/SearchSelect";
 import { askForm, confirmAction } from "../lib/confirm";
+import { amountOrZero, blankIfZero, typedNumber } from "../lib/numbers";
 import RowActions from "../components/RowActions";
 
 const INR = (n) =>
@@ -130,7 +131,14 @@ export default function VendorDetail() {
   const saveCommercial = async (cfg) => {
     setBusy(true);
     try {
-      await api.patch(`/vendors/${id}/commercial`, cfg);
+      // Blank boxes on the form mean 0 (a blank "To" on a slab still means no upper limit).
+      await api.patch(`/vendors/${id}/commercial`, {
+        ...cfg,
+        percentage: amountOrZero(cfg.percentage), fixed_amount: amountOrZero(cfg.fixed_amount),
+        min_purchase: amountOrZero(cfg.min_purchase),
+        slabs: (cfg.slabs || []).map((s) => ({ ...s, min_purchase: amountOrZero(s.min_purchase),
+          percentage: amountOrZero(s.percentage) })),
+      });
       const { data } = await api.get(`/vendors/${id}/commission-ledger`);
       setCommissionLedger(data);
       await load();
@@ -139,7 +147,7 @@ export default function VendorDetail() {
   const receiveCommission = async (form) => {
     setBusy(true);
     try {
-      await api.post(`/vendors/${id}/commissions/receive`, form,
+      await api.post(`/vendors/${id}/commissions/receive`, { ...form, amount: amountOrZero(form.amount) },
         { headers: { "Idempotency-Key": commissionRequestKey.current } });
       commissionRequestKey.current = crypto.randomUUID();
       const { data } = await api.get(`/vendors/${id}/commission-ledger`);
@@ -280,7 +288,11 @@ export default function VendorDetail() {
   const submitBill = async (form) => {
     setBusy(true);
     try {
-      await api.post("/vendor-bills", { ...form, vendor_id: id },
+      await api.post("/vendor-bills", {
+        ...form, vendor_id: id,
+        tax_rate: amountOrZero(form.tax_rate), tds_rate: amountOrZero(form.tds_rate),
+        items: form.items.map((it) => ({ ...it, quantity: amountOrZero(it.quantity), rate: amountOrZero(it.rate) })),
+      },
         { headers: { "Idempotency-Key": billRequestKey.current } });
       billRequestKey.current = crypto.randomUUID();
       await load();
@@ -290,7 +302,7 @@ export default function VendorDetail() {
   const submitPayment = async (form) => {
     setBusy(true);
     try {
-      await api.post("/vendor-payments", { ...form, vendor_id: id },
+      await api.post("/vendor-payments", { ...form, vendor_id: id, amount: amountOrZero(form.amount) },
         { headers: { "Idempotency-Key": paymentRequestKey.current } });
       paymentRequestKey.current = crypto.randomUUID();
       await load();
@@ -604,7 +616,7 @@ function Bills({ v, accounts, purchaseOrders, initialPoId, canBill, canEdit, can
   const [poApplied, setPoApplied] = useState(false);
   const [editing, setEditing] = useState(null);
   const expenseAccounts = accounts.filter((a) => a.type === "expense" && a.active !== false);
-  const [f, setF] = useState({ bill_date: today(), due_date: "", items: [emptyItem()], tax_rate: 18, tds_rate: 0, notes: "", project_id: "", po_id: "", expense_account_id: "" });
+  const [f, setF] = useState({ bill_date: today(), due_date: "", items: [emptyItem()], tax_rate: 18, tds_rate: "", notes: "", project_id: "", po_id: "", expense_account_id: "" });
   const total = useMemo(() => {
     // Mirrors backend _bill_total: round lines, tax and TDS to the paisa.
     const sub = roundPaise(f.items.reduce((s, it) => s + roundPaise(Number(it.quantity || 0) * Number(it.rate || 0)), 0));
@@ -659,11 +671,11 @@ function Bills({ v, accounts, purchaseOrders, initialPoId, canBill, canEdit, can
               <input type="date" className="input-flat w-full mt-1" value={f.due_date}
                 onChange={(e) => setF({ ...f, due_date: e.target.value })} /></label>
             <label className="text-xs text-[var(--ink-2)]">GST %
-              <input placeholder="0.00" type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tax_rate}
-                onChange={(e) => setF({ ...f, tax_rate: parseFloat(e.target.value) || 0 })} /></label>
+              <input placeholder="e.g. 18" type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tax_rate}
+                onChange={(e) => setF({ ...f, tax_rate: typedNumber(e.target.value) })} /></label>
             <label className="text-xs text-[var(--ink-2)]">TDS % (deducted)
-              <input placeholder="0.00" type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tds_rate}
-                onChange={(e) => setF({ ...f, tds_rate: parseFloat(e.target.value) || 0 })} /></label>
+              <input placeholder="0 if none" type="number" min="0" step="0.01" className="input-flat w-full mt-1" value={f.tds_rate}
+                onChange={(e) => setF({ ...f, tds_rate: typedNumber(e.target.value) })} /></label>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <select aria-label="Purchase order" className="input-flat" value={f.po_id}
@@ -698,9 +710,11 @@ function Bills({ v, accounts, purchaseOrders, initialPoId, canBill, canEdit, can
                 <input required className="input-flat col-span-6" placeholder="Item description"
                   value={it.description} onChange={(e) => updateItem(f, setF, i, "description", e.target.value)} />
                 <input required type="number" min="0" step="0.01" className="input-flat col-span-2" placeholder="Qty"
-                  value={it.quantity} onChange={(e) => updateItem(f, setF, i, "quantity", parseFloat(e.target.value) || 0)} />
-                <input required type="number" min="0" step="0.01" className="input-flat col-span-3" placeholder="Rate"
-                  value={it.rate} onChange={(e) => updateItem(f, setF, i, "rate", parseFloat(e.target.value) || 0)} />
+                  aria-label={`Line ${i + 1} quantity`}
+                  value={it.quantity} onChange={(e) => updateItem(f, setF, i, "quantity", typedNumber(e.target.value))} />
+                <input required type="number" min="0" step="0.01" className="input-flat col-span-3" placeholder="Rate (₹)"
+                  aria-label={`Line ${i + 1} rate`}
+                  value={it.rate} onChange={(e) => updateItem(f, setF, i, "rate", typedNumber(e.target.value))} />
                 <button type="button" onClick={() => removeItem(f, setF, i)} className="btn-ghost col-span-1" aria-label="remove">
                   <Trash size={12} />
                 </button>
@@ -799,7 +813,7 @@ function Payments({ v, accounts, canBill, canEdit, canDelete, onCreate, onUpdate
   const [editForm, setEditForm] = useState({ reference: "", notes: "" });
   const bankAccounts = accounts.filter(isMoneyAccount);
   const [f, setF] = useState({
-    amount: 0, payment_date: today(), paid_from_account_id: "",
+    amount: "", payment_date: today(), paid_from_account_id: "",
     payment_method: "bank_transfer", reference: "", notes: "", bill_ids: [],
   });
 
@@ -834,7 +848,7 @@ function Payments({ v, accounts, canBill, canEdit, canDelete, onCreate, onUpdate
             try {
               await onCreate(f);
               setOpen(false);
-              setF({ ...f, amount: 0, reference: "", notes: "", bill_ids: [] });
+              setF({ ...f, amount: "", reference: "", notes: "", bill_ids: [] });
               toast.success("Vendor payment recorded");
             } catch (error) {
               toast.error(error?.response?.data?.detail || "Could not record vendor payment");
@@ -842,8 +856,9 @@ function Payments({ v, accounts, canBill, canEdit, canDelete, onCreate, onUpdate
           }}
         >
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <input required type="number" min="0" step="0.01" className="input-flat" placeholder="Amount *"
-              value={f.amount} onChange={(e) => setF({ ...f, amount: parseFloat(e.target.value) || 0 })} data-testid="pf-amount" />
+            <input required type="number" min="0.01" step="0.01" className="input-flat" placeholder="Amount (₹) *"
+              aria-label="Amount paid"
+              value={f.amount} onChange={(e) => setF({ ...f, amount: typedNumber(e.target.value) })} data-testid="pf-amount" />
             <input required type="date" className="input-flat" value={f.payment_date}
               onChange={(e) => setF({ ...f, payment_date: e.target.value })} />
             <SearchSelect required className="input-flat" value={f.paid_from_account_id}
@@ -1100,10 +1115,11 @@ function Commercial({ ledger, vendor, canEdit, onSave, busy }) {
   const [f, setF] = useState({
     applicable: !!cfg.applicable,
     type: cfg.type || "percentage",
-    percentage: cfg.percentage || 0,
-    fixed_amount: cfg.fixed_amount || 0,
-    slabs: cfg.slabs || [{ min_purchase: 0, max_purchase: null, percentage: 0 }],
-    min_purchase: cfg.min_purchase || 0,
+    // A 0 here only means "not set", so show the hint ("Percentage %", "Min purchase to earn (₹)").
+    percentage: blankIfZero(cfg.percentage),
+    fixed_amount: blankIfZero(cfg.fixed_amount),
+    slabs: cfg.slabs || [{ min_purchase: "", max_purchase: null, percentage: "" }],
+    min_purchase: blankIfZero(cfg.min_purchase),
     effective_from: cfg.effective_from || "",
     effective_to: cfg.effective_to || "",
     notes: cfg.notes || "",
@@ -1116,7 +1132,7 @@ function Commercial({ ledger, vendor, canEdit, onSave, busy }) {
     setF({ ...f, slabs });
   };
   const addSlab = () => setF({ ...f, slabs: [...f.slabs,
-    { min_purchase: 0, max_purchase: null, percentage: 0 }] });
+    { min_purchase: "", max_purchase: null, percentage: "" }] });
   const rmSlab = (i) => setF({ ...f, slabs: f.slabs.filter((_, x) => x !== i) });
 
   const t = f.type;
@@ -1146,20 +1162,20 @@ function Commercial({ ledger, vendor, canEdit, onSave, busy }) {
               </select>
               {t === "percentage" && (
                 <input type="number" step="0.01" min="0" data-testid="cm-pct"
-                  className="input-flat" placeholder="Percentage %"
+                  className="input-flat" placeholder="Percentage %" aria-label="Incentive percentage"
                   value={f.percentage}
-                  onChange={(e) => setF({ ...f, percentage: parseFloat(e.target.value) || 0 })} />
+                  onChange={(e) => setF({ ...f, percentage: typedNumber(e.target.value) })} />
               )}
               {t === "fixed" && (
                 <input type="number" step="0.01" min="0" data-testid="cm-fixed"
-                  className="input-flat" placeholder="Fixed ₹ per bill"
+                  className="input-flat" placeholder="Fixed ₹ per bill" aria-label="Fixed amount per bill"
                   value={f.fixed_amount}
-                  onChange={(e) => setF({ ...f, fixed_amount: parseFloat(e.target.value) || 0 })} />
+                  onChange={(e) => setF({ ...f, fixed_amount: typedNumber(e.target.value) })} />
               )}
               <input type="number" step="0.01" min="0" className="input-flat"
-                placeholder="Min purchase to earn (₹)"
+                placeholder="Min purchase to earn (₹)" aria-label="Minimum purchase to earn"
                 value={f.min_purchase}
-                onChange={(e) => setF({ ...f, min_purchase: parseFloat(e.target.value) || 0 })} />
+                onChange={(e) => setF({ ...f, min_purchase: typedNumber(e.target.value) })} />
               <input type="date" className="input-flat" placeholder="Effective from"
                 value={f.effective_from}
                 onChange={(e) => setF({ ...f, effective_from: e.target.value })} />
@@ -1177,14 +1193,14 @@ function Commercial({ ledger, vendor, canEdit, onSave, busy }) {
                 {f.slabs.map((s, i) => (
                   <div key={i} className="grid grid-cols-12 gap-2 mb-2">
                     <input type="number" min="0" step="0.01" className="input-flat col-span-4"
-                      placeholder="From (₹)" value={s.min_purchase}
-                      onChange={(e) => setSlab(i, "min_purchase", parseFloat(e.target.value) || 0)} />
+                      placeholder="From (₹)" aria-label={`Slab ${i + 1} from`} value={s.min_purchase}
+                      onChange={(e) => setSlab(i, "min_purchase", typedNumber(e.target.value))} />
                     <input type="number" min="0" step="0.01" className="input-flat col-span-4"
                       placeholder="To (₹) — blank = ∞" value={s.max_purchase ?? ""}
                       onChange={(e) => setSlab(i, "max_purchase", e.target.value === "" ? null : parseFloat(e.target.value))} />
                     <input type="number" min="0" step="0.01" className="input-flat col-span-3"
-                      placeholder="Rate %" value={s.percentage}
-                      onChange={(e) => setSlab(i, "percentage", parseFloat(e.target.value) || 0)} />
+                      placeholder="Rate %" aria-label={`Slab ${i + 1} rate percent`} value={s.percentage}
+                      onChange={(e) => setSlab(i, "percentage", typedNumber(e.target.value))} />
                     <button type="button" onClick={() => rmSlab(i)} className="btn-ghost col-span-1"><Trash size={12} /></button>
                   </div>
                 ))}
@@ -1252,7 +1268,7 @@ function Commissions({ ledger, accounts, projects, canReceive, canPlan, canEdit,
   };
   const [plan, setPlan] = useState(emptyPlan);
   const [f, setF] = useState({
-    amount: 0, received_date: today(), bank_account_id: "",
+    amount: "", received_date: today(), bank_account_id: "",
     payment_method: "bank_transfer", reference: "", notes: "", commission_ids: [],
   });
   useEffect(() => {
@@ -1339,12 +1355,12 @@ function Commissions({ ledger, accounts, projects, canReceive, canPlan, canEdit,
       {open && (
         <form
           className="card-flat space-y-3"
-          onSubmit={(e) => { e.preventDefault(); onReceive(f); setOpen(false); setF({ ...f, amount: 0, reference: "", notes: "", commission_ids: [] }); }}
+          onSubmit={(e) => { e.preventDefault(); onReceive(f); setOpen(false); setF({ ...f, amount: "", reference: "", notes: "", commission_ids: [] }); }}
         >
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <input required type="number" min="0" step="0.01" className="input-flat" placeholder="Amount *"
-              data-testid="rcm-amount"
-              value={f.amount} onChange={(e) => setF({ ...f, amount: parseFloat(e.target.value) || 0 })} />
+            <input required type="number" min="0.01" step="0.01" className="input-flat" placeholder="Amount (₹) *"
+              data-testid="rcm-amount" aria-label="Amount received"
+              value={f.amount} onChange={(e) => setF({ ...f, amount: typedNumber(e.target.value) })} />
             <input required type="date" className="input-flat" value={f.received_date}
               onChange={(e) => setF({ ...f, received_date: e.target.value })} />
             <SearchSelect required className="input-flat" value={f.bank_account_id}
@@ -1558,7 +1574,7 @@ const Td = ({ children, className = "" }) => (
 
 /* -------------------- helpers -------------------- */
 function today() { return dateForInput(new Date()); }
-function emptyItem() { return { description: "", quantity: 1, rate: 0 }; }
+function emptyItem() { return { description: "", quantity: 1, rate: "" }; }
 function updateItem(f, setF, i, k, v) {
   const items = [...f.items]; items[i] = { ...items[i], [k]: v }; setF({ ...f, items });
 }

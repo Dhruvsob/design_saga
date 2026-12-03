@@ -2,7 +2,7 @@
 
 Owner direction (2026-12-03): upgrade every module, remove what is unnecessary, unwanted or unused, add what is missing and needed, and make each module proper, organized and easy to use. Order: basics first, then smart features, then unique features for an architecture practice. The brand palette is unchanged.
 
-Batch 1 (staff document expiry, dead-code removal and dependency advisories) is described first. Batch 2 (RIBA stages and stage gates on project phases) follows it.
+Batch 1 (staff document expiry, dead-code removal and dependency advisories) is described first, then each later batch in order. Batch 7 (security review, crash-proofing and plain-language accounting) is the most recent.
 
 ## How the inventory was taken
 
@@ -221,6 +221,80 @@ Owner request (2026-12-04): from a list of recommended features for an architect
 - Confirm the escalation days (3 and 7) and who receives each level, and say whether escalations should also be emailed.
 - Approve the production deploy of batches 3 to 6.
 
+## Batch 7: security review, crash-proofing and plain-language accounting
+
+Owner request (2026-12-04): check the security of the frontend, backend and database the way a company's reviewers and testers would. Find bugs. Make sure the ERP never crashes. Make Accounting clear enough for anyone. Stop number boxes from filling in 0 over their hint text. Think like a real user. Use free tools only, and nothing that weakens security.
+
+### Security review
+
+The checklist was the OWASP Top 10 (2025 edition). All tests ran against the local QA stack, never against production.
+
+- **Tenant isolation (black-box):** `backend/scripts/cross_tenant_probe.py` signs in as a second workspace and tries to read, change and link records of the first. It now also covers the modules built since the last run: meetings and their action items, RFIs, selections, advanced quotations, task follow-ups, lead notes, site visit photos and transmittal recipients. Result: 48 reads, 115 writes and 51 cross-workspace references tried, 0 got through.
+- **Roles (black-box):** `backend/scripts/role_probe.py`, 153 of 153 checks passed. Each role can do what its permissions allow and nothing more.
+- **Dependencies:** `pip-audit` on the production requirements and `npm audit --omit=dev`: no known vulnerabilities.
+- **Code (white-box):** Bandit with the CI flags, the repository secret scan, and a review of the session cookie, the CSRF origin check, rate limits, security headers and email header cleaning. No place renders raw HTML from user input. The session cookie is HttpOnly and the app never reads it from script.
+- **Remaining low risk, not changed:** the Library's "read product from a link" feature checks that the address is public before each request. A hostile domain could still switch its address between that check and the request (DNS rebinding). It needs a signed-in user, follows no redirects automatically, uses only ports 80 and 443, and caps size and type. Closing it fully needs connection pinning, a larger change.
+
+### What changed
+
+- **The server never shows a crash.** Any unexpected server error now returns a plain message with a short reference, for example "Something went wrong on our side, so this may not have been saved. Refresh and check before you try again. If it keeps happening, tell your admin the reference 1a2b3c4d." The full error is logged with the same reference; nothing internal reaches the screen. Code: `backend/core/http_security.py`.
+- **A server restart no longer signs people out.** When the server did not answer, for example while it restarted during a deploy, the app sent people to the sign-in page. It now keeps the session and tries again for about 30 seconds. If the server is still unreachable it shows "The ERP isn't answering" with a Try again button. Code: `frontend/src/context/AuthContext.js` and `frontend/src/App.js`.
+- **Number boxes start blank.** Amount, rate and quantity boxes showed a 0 over their hint text, and a box cleared with backspace jumped back to 0. They now start blank, show their hint, and save a blank box as 0. Fixed in the salary payment extras, purchase order lines (now with column headings), the quotation BOQ, vendor bills, payments, incentive receipts and commercial terms, and the vendor TDS rate. Scrolling the mouse wheel over a focused number box no longer changes the amount silently. Code: `frontend/src/lib/numbers.js`.
+- **Bug fixed: Bank Charges counted as money held.** The default chart of accounts marked every account whose name starts with "Bank" as a bank, including the expense "Bank Charges". So the dashboard's Cash & Bank, the Cash Flow and Bank Reconciliation treated bank charges as money the studio holds. It could also be picked as the bank for a vendor incentive receipt or a statement import. Every workspace was affected. Fixed in three places:
+  - the default chart;
+  - one shared rule (`is_money_account` in `backend/core/finance.py`) that every report and payment screen now uses: only an asset account can hold money;
+  - a startup repair that clears the wrong flag once, with an audit record (`backend/core/bank_flag_repair.py`).
+  
+  Balances, entries, names and codes are untouched. On the QA database the repair fixed 3 workspaces.
+- **Accounting dashboard in plain words:**
+  - The month figures say what they include ("Expenses this month: everything spent, salaries included"; "Salaries this month: already counted in expenses").
+  - A new studio that sees ₹0 everywhere is told why, with an Add opening balance button that opens the form directly.
+  - Sent invoices that are not in Collections Due can be added in one click, after a confirmation that says what will happen. Each is added for what is left of it, with its own due date, client and project. Nothing is posted to the accounts and no reminder is set. Two clicks at once cannot add an invoice twice. Endpoint: `POST /accounting/receivables/from-sent-invoices`.
+- **No endless "Loading…" and no misleading empty lists.** When a section of Accounting cannot load, it says so with Try again. Before, it showed "Loading…" forever, or "No income entries yet" as if nothing had been recorded. A CSV download that fails now says so instead of doing nothing.
+- **Health check rewritten.**
+  - It compared the books with a pre-migration calculation that counted only milestone payments. So it showed a red "REVIEW" whenever money came in any other way, and called itself "safe to retire legacy calc". That comparison is gone.
+  - It now says "All clear" or "Needs a look" based on invoices marked paid with no payment recorded, and lists them with plain steps to fix them. The invoice number was blank because the report read a field invoices do not have; that is fixed.
+  - Income with no client or project is listed as information, since bank interest has neither.
+  - The tab is shown only to admins, who are the only ones allowed to open it.
+- **Reports explained:** the Balance Sheet date reads 31/03/2027 like the rest of the app, with one line on what assets, liabilities and equity mean; "Net Income (period)" is now "Profit for the period". The Cash Flow explains operating, investing and financing in one line. Bank Reconciliation lists bank accounts before cash, so it no longer opens on Cash, and explains itself without "journal entries".
+
+### Free tools considered
+
+- **Resend:** its SMTP relay works with the batch 3 email sender by setting the SMTP variables. No code change.
+- **Mailpit:** a free local mail catcher, useful to test reminder emails without sending real mail. It is a developer tool, not part of the ERP.
+- **ntfy and Apprise (push alerts), n8n (automation), Documenso (e-signature), Nextcloud (files), Listmonk (newsletters), Cal.com (booking):** each is a separate service to host and keep updated. The VPS is shared with other apps, so each needs an owner decision first. Not installed.
+- **Plane, OpenProject and OpenConstructionERP:** they would duplicate the ERP's own projects and tasks. Not used.
+- **xeokit (BIM model viewer):** licensed AGPL-3.0, which has conditions for software offered to clients online. Needs an owner decision before any use.
+
+### Gaps compared with architecture-practice software
+
+Practice-management features that architecture firms expect, researched on vendor feature pages and checked against the code:
+
+- **Already in the ERP:**
+  - staff utilization (a card on the main dashboard);
+  - fee milestones by amount or percent, with invoices linked to them;
+  - a Handover & closeout phase with its own checklist.
+- **Missing, none built in this batch:**
+  - a lessons-learned record when a project closes;
+  - win rate by lead source in the CRM;
+  - sub-consultant costs passed through to the client with a markup.
+
+### Verification (batch 7)
+
+- Backend tests added: `test_unexpected_errors.py` (3: a read error and a write error get the plain message and reference with no internals, and normal errors pass through), `test_bank_flag.py` (3: the money-account rule, the reports that use it, and the seed, dashboard and startup repair against the test database), `test_plan_sent_invoices.py` (1: what is added and for how much, permissions, no journal, no leftover lock, audit, and nothing on a second click) and `test_health_check.py` (1: the invoice number and plain wording).
+- Frontend tests added: number boxes, the mouse-wheel guard, and "server unreachable is not a sign-out". Frontend unit tests: 26 passed.
+- Browser checks on the local QA stack (production build):
+  - The dashboard shows the new wording, the opening balance hint and the one-click button, and Bank Charges is gone from the cash list. The confirmation dialog opened. It was cancelled, so the test invoices were not added; the backend test covers the add.
+  - With the server stopped for about 25 seconds, a project page waited and then loaded by itself, with no sign-in page.
+  - The Health check names invoice QA-UX-5. The Balance Sheet reads "AS ON 31/03/2027 · BALANCED ✓". Bank Reconciliation opens on Bank - Primary.
+- Not tested: the "ERP isn't answering" screen itself (the server came back within the 30 seconds), and the startup repair against production data.
+
+### Decisions for the owner
+
+- Approve the production deploy of batches 3 to 7.
+- One click on "Add to Collections Due" sets no reminder. Say if it should remind on each invoice's due date instead.
+- Say whether any of the free self-hosted tools above should run on the shared VPS.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
@@ -231,3 +305,5 @@ Owner request (2026-12-04): from a list of recommended features for an architect
 6. Done in batch 5, waiting for deployment: the profitability card never shows the project value as the fee.
 7. Done in batch 6, waiting for deployment: overdue task escalation, the reminder fix for tasks assigned on the board, registration numbers, and task dictation.
 8. Free, for later: Google Meet links (with the owner testing on their own Google account), desktop alerts, a daily site report, two-step sign-in, e-signature on client approvals, mood boards, webhooks and a duplicate-client check.
+9. Done in batch 7, waiting for deployment: the security review, plain server error messages, surviving a server restart, blank number boxes, the Bank Charges fix, and plain-language Accounting.
+10. Practice-management gaps from batch 7, for later: a lessons-learned record at project close, win rate by lead source, and sub-consultant pass-through with markup.

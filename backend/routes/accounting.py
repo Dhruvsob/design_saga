@@ -38,6 +38,7 @@ from core.limits import MAX_LIST_ROWS
 from core.period_lock import assert_period_open
 from core.finance import (
     resolve_period, current_fy_label, fy_choices, fy_range, require_asset_account, is_card_account,
+    MONEY_ACCOUNT_QUERY, NOT_CASH, is_money_account,
 )
 from models.accounting import (
     AccountIn, JournalIn, IncomeIn, ExpenseIn, NonOperatingTransactionIn, ClientRefundIn,
@@ -205,7 +206,9 @@ async def _seed_coa_if_empty():
                     "name": name,
                     "type": typ,
                     "code": code,
-                    "is_bank": name.lower().startswith("bank") or name.lower() in ("cash", "petty cash"),
+                    # Only an asset can be a bank: "Bank Charges" is an expense.
+                    "is_bank": typ == "asset" and (name.lower().startswith("bank")
+                                                   or name.lower() in ("cash", "petty cash")),
                     "opening_balance": 0.0,
                     "active": True,
                     "created_at": iso_now(),
@@ -264,9 +267,7 @@ async def list_accounts(request: Request,
     return rows
 
 
-_NOT_CASH = re.compile(
-    r"^(investments?\b|gold\b|advance to -|loan from -|accounts (receivable|payable)|input gst|"
-    r"fixed assets|inventory|security deposits?|vendor advances|gst payable|tds)", re.IGNORECASE)
+_NOT_CASH = NOT_CASH   # shared with the reports through core.finance
 
 
 def _check_account_group(doc: dict) -> None:
@@ -3014,9 +3015,10 @@ async def finance_dashboard(request: Request,
     _ms = business_today().replace(day=1)
     month_end = ((_ms.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).isoformat()
 
-    # Cash / Bank balances (asset accounts flagged as is_bank OR Cash)
-    accs = await sdb.accounts.find({"$or": [{"is_bank": True}, {"name": "Cash"}, {"name": "Petty Cash"}]},
-                                  {"_id": 0}).to_list(None)
+    # Cash / Bank balances: real cash and bank accounts only (never "Bank Charges",
+    # an expense that an old default chart flagged as a bank because of its name).
+    accs = [a for a in await sdb.accounts.find(MONEY_ACCOUNT_QUERY, {"_id": 0}).to_list(None)
+            if is_money_account(a)]
     cash_bank = []
     for a in accs:
         # sum all movements for that account
@@ -3139,6 +3141,78 @@ async def create_other_receivable(payload: OtherReceivableIn, request: Request,
     from core.collection_reminders import refresh as refresh_reminders
     await refresh_reminders("other_receivable", doc["id"], user["user_id"])
     return doc
+
+
+def _iso_day(value) -> Optional[str]:
+    try:
+        return _date.fromisoformat(str(value)[:10]).isoformat() if value else None
+    except ValueError:
+        return None
+
+
+async def _planned_on_invoice(invoice_id: str) -> float:
+    planned = 0.0
+    async for row in sdb.collection_receivables.find(
+            {"invoice_id": invoice_id, "status": {"$ne": "cancelled"}}, {"_id": 0, "amount": 1}):
+        planned += float(row.get("amount") or 0)
+    return planned
+
+
+@router.post("/accounting/receivables/from-sent-invoices")
+async def plan_sent_invoices(request: Request,
+                             session_token: Optional[str] = Cookie(default=None),
+                             authorization: Optional[str] = Header(default=None)):
+    """Put every sent invoice that is not yet (fully) in Collections Due there, in one go.
+
+    The dashboard used to say "Open Invoices › ⋮ › Add to Collections Due" for each
+    one. Same rules as adding one by hand: what is left of the invoice (total less
+    paid less already planned), its due date, client, project and number, and the
+    fee income account. Nothing is posted to the accounts and no reminder is set.
+    """
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "finance.create"):
+        raise HTTPException(status_code=403, detail="Missing permission: finance.create")
+    _bank, income = await default_receipt_accounts()
+    open_query = {"status": {"$in": ["sent", "overdue"]}, "doc_type": {"$ne": "quotation"}}
+    fields = {"_id": 0, "id": 1, "number": 1, "total": 1, "paid_amount": 1, "accrual_journal_id": 1,
+              "status": 1, "due_date": 1, "client_id": 1, "project_id": 1}
+    invoices = await sdb.invoices.find(open_query, fields).to_list(MAX_LIST_ROWS)
+    added, busy = [], 0
+    for listed in invoices:
+        if invoice_collects_money(listed):
+            continue                    # legacy invoice: already collected on the invoice itself
+        try:
+            # One planner per invoice at a time, so a double click cannot plan it twice.
+            async with doc_lock(sdb.invoices, listed["id"]):
+                # Read it again under the lock: a payment may have landed since the list was read.
+                inv = await sdb.invoices.find_one({"id": listed["id"], **open_query}, fields)
+                if not inv or invoice_collects_money(inv):
+                    continue
+                left = round(float(inv.get("total") or 0) - float(inv.get("paid_amount") or 0)
+                             - await _planned_on_invoice(inv["id"]), 2)
+                if left <= 0.01:
+                    continue
+                number = str(inv.get("number") or "").strip()
+                now = iso_now()
+                doc = {"id": new_id("recv_"), "name": (f"Invoice {number}" if number else "Invoice")[:160],
+                       "amount": left, "due_date": _iso_day(inv.get("due_date")),
+                       "client_id": inv.get("client_id"), "vendor_id": None,
+                       "project_id": inv.get("project_id"),
+                       "income_account_id": (income or {}).get("id"), "reminder_date": None,
+                       "reference": number[:120] or None, "notes": None, "reminder_time": None,
+                       "remind_before_days": None, "repeat_every": None, "invoice_id": inv["id"],
+                       "received_amount": 0.0, "status": "pending", "created_at": now,
+                       "created_by": user["user_id"], "updated_at": now}
+                await sdb.collection_receivables.insert_one(dict(doc))
+        except HTTPException:
+            busy += 1                   # someone else is planning this invoice right now
+            continue
+        await audit(user, "receivable.create", target=doc["id"], target_type="receivable",
+                    meta={"amount": left, "due_date": doc["due_date"], "invoice_id": inv["id"],
+                          "from": "sent_invoices"})
+        added.append({"id": doc["id"], "invoice_id": inv["id"], "number": number, "amount": left})
+    return {"added": len(added), "amount": round(sum(a["amount"] for a in added), 2),
+            "busy": busy, "rows": added}
 
 
 @router.patch("/accounting/receivables/{receivable_id}")
@@ -3688,8 +3762,10 @@ async def dashboard_validation(request: Request,
         },
         "diagnostics": {
             "orphan_paid_invoices": [
-                {"id": i["id"], "invoice_number": i.get("invoice_number"),
-                 "total": i.get("total"), "issue_date": i.get("issue_date")}
+                # Invoices store their number as "number"; "invoice_number" is kept for old rows.
+                {"id": i["id"], "invoice_number": i.get("number") or i.get("invoice_number"),
+                 "total": i.get("total"),
+                 "issue_date": i.get("issue_date") or (str(i.get("created_at") or "")[:10] or None)}
                 for i in orphan_invoices[:20]
             ],
             "orphan_income_je": [
@@ -3698,10 +3774,13 @@ async def dashboard_validation(request: Request,
                 for e in orphan_income[:20]
             ],
         },
+        # Plain words: income in the books normally differs from milestone payments,
+        # because most money now arrives through Collections Due or Record income.
         "recommendation": (
-            "PASS — accounting matches legacy within tolerance; safe to retire legacy calc."
+            "Income in the books matches the payments recorded on milestones."
             if abs(diff_income) <= max(1.0, 0.01 * max(acc_income, leg_collected))
-            else "REVIEW — investigate diagnostics before switching UI to accounting values."
+            else "Income in the books differs from milestone payments. That is normal when money "
+                 "is received through Collections Due or Record income."
         ),
     }
 
@@ -4118,11 +4197,9 @@ async def cash_flow_statement(request: Request,
         raise HTTPException(status_code=403, detail="Missing permission: finance.read")
     from_date, to_date, _ = resolve_period(fy, from_date, to_date)
 
-    # Cash & bank accounts
-    cash_accs = await sdb.accounts.find({"$or": [{"is_bank": True},
-                                                 {"name": "Cash"},
-                                                 {"name": "Petty Cash"}]},
-                                       {"_id": 0}).to_list(None)
+    # Cash & bank accounts (an expense such as Bank Charges is a cash outflow, not cash)
+    cash_accs = [a for a in await sdb.accounts.find(MONEY_ACCOUNT_QUERY, {"_id": 0}).to_list(None)
+                 if is_money_account(a)]
     cash_ids = {a["id"] for a in cash_accs}
     account_split = {
         a["id"]: {

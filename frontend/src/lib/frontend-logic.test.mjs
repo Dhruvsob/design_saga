@@ -6,6 +6,39 @@ import { documentExpiryState } from "./documents.js";
 import { gateSummary } from "./phaseGate.js";
 import { UNBILLED_STATUS_LABEL, phaseShareWarning, unbilledNote } from "./unbilled.js";
 import { dictationErrorMessage, parseDictatedTask, speechRecognitionCtor } from "./dictation.js";
+import { amountOrZero, blankIfZero, installNumberWheelGuard, shouldBlurOnWheel, typedNumber } from "./numbers.js";
+
+test("number boxes stay blank until typed in, and a blank box is saved as 0", () => {
+  assert.equal(typedNumber(""), "");          // cleared box stays empty (no 0 snapping back)
+  assert.equal(typedNumber("2500"), 2500);
+  assert.equal(typedNumber("0.5"), 0.5);
+  assert.equal(typedNumber("0"), 0);          // a typed 0 is kept
+  assert.equal(typedNumber(undefined), "");
+  assert.equal(amountOrZero(""), 0);
+  assert.equal(amountOrZero("1250.75"), 1250.75);
+  assert.equal(amountOrZero(undefined), 0);
+  assert.equal(amountOrZero("abc"), 0);
+  assert.equal(blankIfZero(0), "");           // "not set" shows the hint again
+  assert.equal(blankIfZero(null), "");
+  assert.equal(blankIfZero(12.5), 12.5);
+});
+
+test("scrolling over a focused amount box takes the focus off instead of changing the amount", () => {
+  const amount = { tagName: "INPUT", type: "number", blurred: false, blur() { this.blurred = true; } };
+  const name = { tagName: "INPUT", type: "text", blurred: false, blur() { this.blurred = true; } };
+  assert.equal(shouldBlurOnWheel(amount, amount), true);
+  assert.equal(shouldBlurOnWheel(amount, name), false);   // the box is not the focused one
+  assert.equal(shouldBlurOnWheel(name, name), false);     // text boxes are left alone
+  assert.equal(shouldBlurOnWheel(null, null), false);
+  const listeners = {};
+  const doc = { activeElement: amount, addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener: (type) => { delete listeners[type]; } };
+  const remove = installNumberWheelGuard(doc);
+  listeners.wheel({ target: amount });
+  assert.equal(amount.blurred, true);
+  remove();
+  assert.equal(listeners.wheel, undefined);
+});
 
 // Friday 4 December 2026, the day these rules were written against.
 const DICTATION_TODAY = new Date(2026, 11, 4);
@@ -211,6 +244,18 @@ test("string and structured details are left alone", () => {
   assert.equal(normalizeErrorDetail({ response: { data: { detail: structured } } }).response.data.detail, structured);
   assert.doesNotThrow(() => normalizeErrorDetail({ message: "Network Error" }));
   assert.doesNotThrow(() => normalizeErrorDetail({ response: { data: "<html>502</html>" } }));
+});
+
+test("a server restart or lost connection is not a sign-out; a refused session is", async () => {
+  const { serverUnreachable } = await import("./errors.js");
+  assert.equal(serverUnreachable({ message: "Network Error" }), true);              // no answer at all
+  assert.equal(serverUnreachable({ response: { status: 502 } }), true);              // proxy: server restarting
+  assert.equal(serverUnreachable({ response: { status: 503 } }), true);
+  assert.equal(serverUnreachable({ response: { status: 500 } }), true);
+  assert.equal(serverUnreachable({ response: { status: 429 } }), true);              // too many tries, wait
+  assert.equal(serverUnreachable({ response: { status: 401 } }), false);             // signed out
+  assert.equal(serverUnreachable({ response: { status: 403 } }), false);
+  assert.equal(serverUnreachable({ response: { status: 404 } }), false);
 });
 
 test("errorItems keeps each validation problem with its field for the error summary", async () => {

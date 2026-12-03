@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { dateForInput, formatDate, formatINR } from "../lib/format";
@@ -96,7 +96,12 @@ export function PaySalaryBlock({
   const [paymentDate, setPaymentDate] = useState(dateForInput(new Date()));
   const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
   const [reference, setReference] = useState("");
-  const [extras, setExtras] = useState({ bonus: 0, incentives: 0, overtime: 0, advances_recovered: 0, other_deductions: 0 });
+  // Extras start blank so the grey "0" hint shows and a typed amount does not sit
+  // after a pre-filled 0. Blank counts as 0 in the preview and the payment.
+  const [extras, setExtras] = useState({ bonus: "", incentives: "", overtime: "", advances_recovered: "", other_deductions: "" });
+  const extraAmounts = useMemo(
+    () => Object.fromEntries(Object.entries(extras).map(([k, v]) => [k, Math.max(0, Number(v) || 0)])),
+    [extras]);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -104,7 +109,7 @@ export function PaySalaryBlock({
   const load = useCallback(async () => {
     setMsg("");
     try {
-      const qs = new URLSearchParams({ year, month, ...extras }).toString();
+      const qs = new URLSearchParams({ year, month, ...extraAmounts }).toString();
       const [{ data: p }, { data: accs }] = await Promise.all([
         api.get(`/employees/${employeeId}/salary/preview?${qs}`),
         api.get("/accounts?type=asset"),
@@ -120,9 +125,13 @@ export function PaySalaryBlock({
     } catch (e) {
       setMsg(e?.response?.data?.detail || "Failed to load preview (need finance.read)");
     }
-  }, [employeeId, year, month, extras, advanceVersion]);
+  }, [employeeId, year, month, extraAmounts, advanceVersion]);
 
-  useEffect(() => { load(); }, [load]);
+  // Wait for a pause in typing before asking for a new preview (one request, not one per key).
+  useEffect(() => {
+    const timer = setTimeout(load, 300);
+    return () => clearTimeout(timer);
+  }, [load]);
 
   const pay = async () => {
     setBusy(true); setMsg("");
@@ -130,7 +139,7 @@ export function PaySalaryBlock({
       const { data } = await api.post(`/employees/${employeeId}/pay-salary`, {
         year, month, paid_from_account_id: bankAccountId,
         payment_date: paymentDate, payment_method: paymentMethod,
-        reference, ...extras, notes,
+        reference, ...extraAmounts, notes,
       });
       setMsg(`✓ Paid ₹${data.run.net.toLocaleString("en-IN")} · JE ${data.journal.id}`);
       if (onPaid) onPaid(data.run);
@@ -151,7 +160,7 @@ export function PaySalaryBlock({
           <>
             <label className="text-xs">
               <div className="overline mb-1">Year</div>
-              <input placeholder="0" type="number" min="2000" max="2100" className="input-flat w-full" value={year} onChange={(e) => setYear(Number(e.target.value))} />
+              <input placeholder="YYYY" type="number" min="2000" max="2100" className="input-flat w-full" value={year} onChange={(e) => setYear(Number(e.target.value))} />
             </label>
             <label className="text-xs">
               <div className="overline mb-1">Month</div>
@@ -164,7 +173,7 @@ export function PaySalaryBlock({
         {["bonus", "incentives", "overtime", "advances_recovered", "other_deductions"].map((k) => (
           <label key={k} className="text-xs">
             <div className="overline mb-1">{k.replace(/_/g, " ")}</div>
-            <input placeholder="0" type="number" min="0" className="input-flat w-full text-right font-mono" value={extras[k]} onChange={(e) => setExtras({ ...extras, [k]: Number(e.target.value) || 0 })} data-testid={`extra-${k}`} />
+            <input placeholder="0" type="number" min="0" className="input-flat w-full text-right font-mono" value={extras[k]} onChange={(e) => setExtras({ ...extras, [k]: e.target.value })} data-testid={`extra-${k}`} />
             {k === "advances_recovered" && (
               advance.outstanding > 0 ? (
                 <button type="button" className="mt-1 text-[11px] text-[var(--accent-strong)] underline"

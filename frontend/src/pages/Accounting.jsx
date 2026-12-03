@@ -13,6 +13,7 @@ import CollectionEntries from "../components/CollectionEntries";
 import { useAuth } from "../context/AuthContext";
 import { RecurringExpenses, BankReconciliation, FavoriteAccountsStrip } from "../components/FinanceExtras";
 import { toast } from "sonner";
+import { errText } from "../lib/errors";
 import { dateForInput, empName, formatDate, formatINR } from "../lib/format";
 import useMasterData from "../hooks/useMasterData";
 import { compatibleAccount, methodForAccount, isMoneyAccount, isCardAccount } from "../lib/cashbank";
@@ -169,24 +170,45 @@ export default function Accounting() {
     setPL(p.data); setTB(t.data);
   };
 
-  useEffect(() => { loadCommon(); loadDashboard(); }, []);
+  // A section whose data could not be loaded says so, with Try again, instead of
+  // "Loading…" forever or an empty list that looks like nothing was recorded.
+  const [failed, setFailed] = useState({ tab: "", reason: "" });
+  const [retryKey, setRetryKey] = useState(0);
+  const failFor = (which) => (e) => setFailed({ tab: which, reason: errText(e, "") });
+  useEffect(() => { setFailed({ tab: "", reason: "" }); }, [tab, fy, fromDate, toDate, retryKey]);
+  useEffect(() => { loadCommon(); }, []);
+  // Fresh numbers each time the dashboard is opened (after recording on another tab, too).
+  useEffect(() => { if (tab === "dashboard") loadDashboard().catch(failFor("dashboard")); }, [tab, retryKey]);
   useEffect(() => {
-    if (["income", "expense"].includes(tab)) loadJournal(tab, 0);
-  }, [tab, fy, fromDate, toDate]);
-  useEffect(() => { if (tab === "reports") loadReports(); }, [tab, fy, fromDate, toDate]);
+    if (["income", "expense"].includes(tab)) loadJournal(tab, 0).catch(failFor(tab));
+  }, [tab, fy, fromDate, toDate, retryKey]);
+  useEffect(() => { if (tab === "reports") loadReports().catch(failFor("reports")); }, [tab, fy, fromDate, toDate, retryKey]);
   useEffect(() => {
     const qs = periodQs();
-    if (tab === "balance")  api.get(`/accounting/reports/balance-sheet${qs}`).then(({ data }) => setBS(data));
-    if (tab === "cashflow") api.get(`/accounting/reports/cash-flow${qs}`).then(({ data }) => setCF(data));
-    if (tab === "commissions") api.get("/commissions/dashboard").then(({ data }) => setCommissions(data));
+    if (tab === "balance")  api.get(`/accounting/reports/balance-sheet${qs}`).then(({ data }) => setBS(data)).catch(failFor("balance"));
+    if (tab === "cashflow") api.get(`/accounting/reports/cash-flow${qs}`).then(({ data }) => setCF(data)).catch(failFor("cashflow"));
+    if (tab === "commissions") api.get("/commissions/dashboard").then(({ data }) => setCommissions(data)).catch(failFor("commissions"));
     if (tab === "validation") api.get(`/accounting/dashboard/validation${qs}`).then(({ data }) => setValidation(data)).catch(() => setValidation({ error: "Admin only" }));
-  }, [tab, fy, fromDate, toDate]);
+  }, [tab, fy, fromDate, toDate, retryKey]);
+  const loadFailed = failed.tab === tab;
+  const retry = () => setRetryKey((n) => n + 1);
 
   // CSV download helper — hits an auth-cookied endpoint via fetch (blob) → save.
   const downloadCsv = async (url, filename) => {
     const base = import.meta.env.VITE_BACKEND_URL || "";
-    const res = await fetch(`${base}/api${url}`, { credentials: "include" });
-    if (!res.ok) return;
+    let res;
+    try {
+      res = await fetch(`${base}/api${url}`, { credentials: "include" });
+    } catch {
+      toast.error("No connection to the server. Check your internet and try again.");
+      return;
+    }
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json())?.detail; } catch { /* not JSON */ }
+      toast.error(typeof detail === "string" && detail ? detail : "Could not download the file. Please try again.");
+      return;
+    }
     const blob = await res.blob();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -278,6 +300,8 @@ export default function Accounting() {
       {/* Two-level accounting navigation */}
       {(() => {
         const activeGroup = TABS.find((t) => t.id === tab)?.group ?? "overview";
+        // The health check is read by admins only; others would just see "Admin only".
+        const shownTabs = TABS.filter((t) => t.id !== "validation" || hasPerm("*.*"));
         return (
           <nav className="border border-[var(--line)] rounded-lg bg-white overflow-hidden" aria-label="Accounting sections" data-testid="accounting-tabs">
             {/* Mobile: single select with optgroups */}
@@ -288,7 +312,7 @@ export default function Accounting() {
                 data-testid="accounting-section-select">
                 {TAB_GROUPS.map((g) => (
                   <optgroup key={g.id} label={g.label}>
-                    {TABS.filter((t) => t.group === g.id).map(({ id, label }) => (
+                    {shownTabs.filter((t) => t.group === g.id).map(({ id, label }) => (
                       <option key={id} value={id}>{label}</option>
                     ))}
                   </optgroup>
@@ -303,7 +327,7 @@ export default function Accounting() {
                   const active = activeGroup === g.id;
                   return (
                     <button key={g.id} data-testid={`acc-group-${g.id}`}
-                      onClick={() => { const first = TABS.find((t) => t.group === g.id); if (first) setTab(first.id); }}
+                      onClick={() => { const first = shownTabs.find((t) => t.group === g.id); if (first) setTab(first.id); }}
                       aria-current={active ? "true" : undefined}
                       className={`h-10 px-4 text-sm font-semibold border-b-2 -mb-px transition shrink-0 ${
                         active
@@ -317,7 +341,7 @@ export default function Accounting() {
               </div>
               {/* Level 2 — contextual sub-tabs */}
               <div className="flex items-center gap-0.5 px-3 py-2">
-                {TABS.filter((t) => t.group === activeGroup).map(({ id, label, Icon }) => (
+                {shownTabs.filter((t) => t.group === activeGroup).map(({ id, label, Icon }) => (
                   <button key={id} onClick={() => setTab(id)} data-testid={`tab-${id}`}
                     aria-current={tab === id ? "page" : undefined}
                     className={`h-8 px-3 text-xs inline-flex items-center gap-1.5 rounded-md transition ${
@@ -376,10 +400,14 @@ export default function Accounting() {
         </div>
       )}
 
+      {loadFailed && <LoadFailed reason={failed.reason} onRetry={retry} />}
+
       {tab === "dashboard" && (
         <>
           <FavoriteAccountsStrip onOpen={setLedgerAccount} />
-          {dashboard && <Dashboard d={dashboard} onRefresh={loadDashboard} onOpenCollections={() => setTab("receivables")} />}
+          {dashboard && !loadFailed && <Dashboard d={dashboard} onRefresh={() => loadDashboard().catch(failFor("dashboard"))}
+            onOpenCollections={() => setTab("receivables")}
+            canPlan={hasPerm("finance.create")} canSetOpening={hasPerm("finance.update")} />}
         </>
       )}
 
@@ -390,7 +418,7 @@ export default function Accounting() {
           kind="income" showForm={showForm} setShowForm={setShowForm}
           accounts={accounts} banks={banks} txnAccs={incomeAccs}
           clients={clients} projects={projects} vendors={vendors} employees={employees}
-          journal={journal} page={journalPage}
+          journal={journal} page={journalPage} loadFailed={loadFailed}
           onPage={(offset) => loadJournal("income", offset)}
           onSubmit={async (payload) => {
             await api.post("/accounting/income", payload);
@@ -404,7 +432,7 @@ export default function Accounting() {
           kind="expense" showForm={showForm} setShowForm={setShowForm}
           accounts={accounts} banks={banks} cards={cards} txnAccs={expenseAccs}
           clients={clients} projects={projects} vendors={vendors} employees={employees}
-          journal={journal} page={journalPage}
+          journal={journal} page={journalPage} loadFailed={loadFailed}
           onPage={(offset) => loadJournal("expense", offset)}
           onSubmit={async (payload) => {
             await api.post("/accounting/expense", payload);
@@ -440,11 +468,11 @@ export default function Accounting() {
         <ChartOfAccounts accounts={accounts} onReload={loadCommon} meta={meta} onOpenAccount={setLedgerAccount} />
       )}
 
-      {tab === "reports" && (
-        <Reports pl={pl} tb={tb} onReload={loadReports} onDownload={downloadCsv} periodQs={periodQs()} />
+      {tab === "reports" && !loadFailed && (
+        <Reports pl={pl} tb={tb} onReload={() => loadReports().catch(failFor("reports"))} onDownload={downloadCsv} periodQs={periodQs()} />
       )}
 
-      {tab === "balance" && (
+      {tab === "balance" && !loadFailed && (
         <BalanceSheetView
           bs={bs}
           onDownload={downloadCsv}
@@ -452,11 +480,11 @@ export default function Accounting() {
         />
       )}
 
-      {tab === "cashflow" && (
+      {tab === "cashflow" && !loadFailed && (
         <CashFlowView cf={cf} onDownload={downloadCsv} periodQs={periodQs()} />
       )}
 
-      {tab === "commissions" && (
+      {tab === "commissions" && !loadFailed && (
         <CommissionsDashboard data={commissions} onDownload={downloadCsv} />
       )}
 
@@ -1073,8 +1101,11 @@ function BalanceSheetView({ bs, onDownload, periodQs }) {
   );
   return (
     <div className="space-y-4" data-testid="balance-sheet-tab">
-      <div className="flex items-center justify-between">
-        <div className="overline">AS OF {bs.as_of || "TODAY"} · {bs.balanced ? "BALANCED ✓" : "MISMATCH"}</div>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <div className="overline">AS ON {bs.as_of ? formatDate(bs.as_of) : "TODAY"} · {bs.balanced ? "BALANCED ✓" : "DOES NOT BALANCE"}</div>
+          <div className="text-xs text-[var(--ink-2)] mt-0.5">What the studio owns (assets), what it owes (liabilities), and the owner&apos;s share (equity). Both sides should always be equal.</div>
+        </div>
         <button className="btn-ghost text-xs" onClick={() => onDownload(`/accounting/reports/balance-sheet.csv${periodQs}`, "balance-sheet.csv")} data-testid="dl-bs-csv">
           <DownloadSimple size={12} /> CSV
         </button>
@@ -1089,7 +1120,7 @@ function BalanceSheetView({ bs, onDownload, periodQs }) {
             total={bs.equity.total_with_net_income}
             extraRow={
               <tr className="border-b border-[var(--hover)] italic text-[var(--ink-2)]">
-                <td className="py-1.5">Net Income (period)</td>
+                <td className="py-1.5">Profit for the period</td>
                 <td className="py-1.5 text-right font-mono">{CURRENCY(bs.equity.net_income)}</td>
               </tr>
             }
@@ -1185,6 +1216,9 @@ function CashFlowView({ cf, onDownload, periodQs }) {
 
       {cf.activities && (
         <div className="border border-[var(--line)] bg-white overflow-x-auto rounded-md">
+          <div className="px-3 pt-3 text-xs text-[var(--ink-2)]">
+            Operating: day-to-day work (fees, salaries, rent, vendors). Investing: buying or selling equipment and other assets. Financing: loans, capital put in and owner withdrawals.
+          </div>
           <table className="w-full min-w-[680px] text-sm">
             <thead className="bg-[var(--surface-2)] border-b border-[var(--line)]">
               <tr><th className="p-3 text-left overline">ACTIVITY</th><th className="p-3 text-left overline">DETAIL</th><th className="p-3 text-right overline">INFLOW</th><th className="p-3 text-right overline">OUTFLOW</th><th className="p-3 text-right overline">NET</th></tr>
@@ -1231,10 +1265,70 @@ function CashFlowView({ cf, onDownload, periodQs }) {
 }
 
 // ================================================================
-function Dashboard({ d, onRefresh, onOpenCollections }) {
+function Dashboard({ d, onRefresh, onOpenCollections, canPlan, canSetOpening }) {
   const k = d.kpis;
+  const [planning, setPlanning] = useState(false);
+  const unplanned = k.unplanned_invoices || { count: 0, amount: 0 };
+  const moneyAccounts = k.cash_bank_by_account || [];
+  // A new studio sees ₹0 everywhere until the bank's balance is entered once.
+  const noBalancesYet = moneyAccounts.length > 0 && moneyAccounts.every((b) => !b.balance)
+    && (d.recent_transactions || []).length === 0;
+
+  const addOpening = async () => {
+    const bank = moneyAccounts.find((b) => /bank/i.test(b.name)) || moneyAccounts[0];
+    const values = await askForm({
+      title: "Add an opening balance",
+      body: "Money already in the account before you started recording it here, for example the balance on your bank statement. It can be reversed from the account's ledger.",
+      fields: [
+        { name: "account_id", label: "Account", required: true, defaultValue: bank?.account_id || "",
+          options: moneyAccounts.map((b) => ({ value: b.account_id, label: b.name })) },
+        { name: "amount", label: "Amount (₹)", type: "number", required: true, placeholder: "e.g. 250000" },
+        { name: "date", label: "As on date (optional)", type: "date" },
+        { name: "note", label: "Note (optional)", placeholder: "e.g. balance per bank statement" },
+      ],
+      confirmLabel: "Add opening balance",
+    });
+    if (!values) return;
+    try {
+      await api.post(`/accounts/${values.account_id}/opening-adjustment`, {
+        amount: Number(values.amount), date: values.date || null, note: values.note || null,
+      });
+      toast.success("Opening balance added");
+      onRefresh();
+    } catch (e) {
+      toast.error(errText(e, "Could not add the opening balance"));
+    }
+  };
+
+  const planSentInvoices = async () => {
+    const many = unplanned.count === 1 ? "this invoice" : `these ${unplanned.count} invoices`;
+    if (!await confirmAction({
+      title: `Add ${many} to Collections Due?`,
+      body: `${CURRENCY(unplanned.amount)} you expect from clients, each with the invoice's own due date. Nothing is posted to the accounts until you record the payment, and no reminder is set; add one on the row if you want it.`,
+      confirmLabel: "Add to Collections Due",
+    })) return;
+    setPlanning(true);
+    try {
+      const { data } = await api.post("/accounting/receivables/from-sent-invoices");
+      if (data.added) toast.success(`${data.added} invoice${data.added === 1 ? "" : "s"} added to Collections Due (${CURRENCY(data.amount)})`);
+      else toast.info("Nothing to add: those invoices are already in Collections Due");
+      if (data.busy) toast.info("Some invoices were being updated by someone else. Try again in a moment.");
+      onRefresh();
+    } catch (e) {
+      toast.error(errText(e, "Could not add the invoices to Collections Due"));
+    } finally {
+      setPlanning(false);
+    }
+  };
+
   return (
     <div className="space-y-6" data-testid="dashboard-tab">
+      {noBalancesYet && (
+        <div className="border border-[var(--line)] rounded-md bg-[var(--surface-2)] px-4 py-3 text-sm flex items-center justify-between gap-3 flex-wrap" data-testid="opening-balance-hint">
+          <span>Cash & Bank shows ₹0 because no balance has been entered yet. Add the balance from your bank statement once, and everything after that adds up on its own.</span>
+          {canSetOpening && <button type="button" className="btn-ghost text-xs" onClick={addOpening} data-testid="add-opening-balance">Add opening balance</button>}
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <KPI label="Cash & Bank" hint="Balance in all cash and bank accounts" value={CURRENCY(k.cash_bank)} Icon={Wallet} tint="#8B7F6A" testid="kpi-cash" />
         <KPI label="Profit this month" hint="Income minus expenses recorded this month" value={CURRENCY(k.profit_month)} Icon={ChartLine} tint={k.profit_month >= 0 ? "#1D633E" : "#B22B22"} testid="kpi-profit" />
@@ -1243,13 +1337,13 @@ function Dashboard({ d, onRefresh, onOpenCollections }) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <SubKPI label="Income (month)" value={CURRENCY(k.income_month)} tint="#1D633E" />
-        <SubKPI label="Expense (month)" value={CURRENCY(k.expense_month)} tint="#B22B22" />
+        <SubKPI label="Income this month" value={CURRENCY(k.income_month)} tint="#1D633E" sub="Fees and other money earned" />
+        <SubKPI label="Expenses this month" value={CURRENCY(k.expense_month)} tint="#B22B22" sub="Everything spent, salaries included" />
         {k.salary_period ? (
           <SubKPI label={`Salary · ${k.salary_period.label}`} value={CURRENCY(k.salary_period.total)} tint="#2B5299"
             sub={`${k.salary_period.count} ${k.salary_period.count === 1 ? "person" : "people"} paid`} testid="kpi-salary-period" />
         ) : (
-          <SubKPI label="Salary (month)" value={CURRENCY(k.salary_month)} tint="#2B5299" />
+          <SubKPI label="Salaries this month" value={CURRENCY(k.salary_month)} tint="#2B5299" sub="Already counted in expenses" />
         )}
       </div>
 
@@ -1269,10 +1363,21 @@ function Dashboard({ d, onRefresh, onOpenCollections }) {
 
         <div className="card-flat">
           <div className="overline mb-3">DUE TO COLLECT · next 30 days</div>
-          {d.kpis?.unplanned_invoices?.count > 0 && (
-            <a href="/invoices" className="block mb-3 text-xs border border-[var(--line)] rounded-md bg-[var(--surface-2)] px-3 py-2 hover:border-[var(--accent-strong)]" data-testid="unplanned-invoices">
-              {d.kpis.unplanned_invoices.count} sent invoice{d.kpis.unplanned_invoices.count === 1 ? "" : "s"} ({CURRENCY(d.kpis.unplanned_invoices.amount)}) not yet in Collections Due. Open Invoices › ⋮ › Add to Collections Due.
-            </a>
+          {unplanned.count > 0 && (
+            <div className="mb-3 text-xs border border-[var(--line)] rounded-md bg-[var(--surface-2)] px-3 py-2 flex items-center justify-between gap-3 flex-wrap" data-testid="unplanned-invoices">
+              <span>
+                {unplanned.count} sent invoice{unplanned.count === 1 ? " is" : "s are"} not in Collections Due yet ({CURRENCY(unplanned.amount)}), so {unplanned.count === 1 ? "it is" : "they are"} not followed up.
+              </span>
+              <span className="flex items-center gap-2 shrink-0">
+                <a href="/invoices" className="underline text-[var(--ink-2)] hover:text-[var(--ink)]">Review</a>
+                {canPlan && (
+                  <button type="button" className="btn-primary text-xs" disabled={planning}
+                    onClick={planSentInvoices} data-testid="plan-sent-invoices">
+                    {planning ? "Adding…" : "Add to Collections Due"}
+                  </button>
+                )}
+              </span>
+            </div>
           )}
           {d.upcoming_payments.length === 0 && <div className="text-center py-6 text-sm text-[var(--ink-3)]">Nothing due in the next 30 days.</div>}
           {d.upcoming_payments.slice(0, 8).map((m, i) => (
@@ -1324,6 +1429,19 @@ function KPI({ label, value, Icon, tint, testid, hint, onClick }) {
       <div className="font-display font-bold text-3xl mt-2 tracking-tight" style={{ color: tint }}>{value}</div>
       {hint && <div className="text-[11px] text-[var(--ink-3)] mt-1">{hint}</div>}
     </Tag>
+  );
+}
+
+function LoadFailed({ reason, onRetry }) {
+  return (
+    <div role="alert" className="border border-[var(--danger)] bg-[var(--danger-soft)] rounded-md px-4 py-3 text-sm flex items-center justify-between gap-3 flex-wrap" data-testid="load-failed">
+      <span className="text-[var(--danger)]">
+        Could not load this section, so nothing is shown rather than wrong figures. {reason || "Check your connection and try again."}
+      </span>
+      <button type="button" className="btn-ghost text-xs" onClick={onRetry} data-testid="load-retry">
+        <ArrowsClockwise size={12} /> Try again
+      </button>
+    </div>
   );
 }
 
@@ -1776,7 +1894,7 @@ const isIncentiveName = (name) => /commission|incentive/i.test(String(name || ""
 
 const PAYMENT_METHOD_CODES = ["cash", "bank_transfer", "upi", "cheque", "credit_card", "online", "other"];
 
-function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txnAccs, clients, projects, vendors, employees, journal, page, onPage, onSubmit }) {
+function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txnAccs, clients, projects, vendors, employees, journal, page, onPage, onSubmit, loadFailed = false }) {
   const [detail, setDetail] = useState(null);
   const { values: mdValues } = useMasterData();
   const activeMethods = mdValues("payment_method", PAYMENT_METHOD_CODES);   // Master Data → Payment Methods
@@ -1994,7 +2112,7 @@ function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txn
                 </tr>
               );
             })}
-            {journal.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-[var(--ink-3)]">No {kind} entries yet.</td></tr>}
+            {journal.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-[var(--ink-3)]">{loadFailed ? `The ${kind} entries could not be loaded. Use Try again above.` : `No ${kind} entries yet.`}</td></tr>}
           </tbody>
         </table></div>
       </div>
@@ -2659,59 +2777,52 @@ function LedgersView({ clients, vendors, employees, projects, accounts = [], fy,
 // ================================================================
 // Validation Report — Admin-only accounting vs legacy diff report
 // ================================================================
+// Health check in plain words. The old screen compared the books with a
+// pre-migration calculation (milestones only) and showed a red REVIEW whenever
+// money came in any other way; that comparison is no longer shown.
 function ValidationReport({ data }) {
-  if (!data) return <div className="overline">LOADING VALIDATION REPORT…</div>;
+  if (!data) return <div className="overline">LOADING HEALTH CHECK…</div>;
   if (data.error) return <div className="card-flat text-[var(--danger)]">{data.error}</div>;
-  const passed = data.difference?.match_within_1pc;
+  const paidWithoutPayment = data.diagnostics?.orphan_paid_invoices || [];
+  const unlinkedIncome = data.diagnostics?.orphan_income_je || [];
+  const clean = paidWithoutPayment.length === 0;
   return (
     <div className="space-y-4" data-testid="validation-tab">
-      <div className={`p-4 border ${passed ? "border-[var(--success)] bg-[var(--success-soft)]" : "border-[var(--danger)] bg-[var(--danger-soft)]"}`}>
-        <div className="overline">{passed ? "PASS" : "REVIEW"}</div>
-        <div className="text-sm mt-1">{data.recommendation}</div>
+      <div className={`p-4 border rounded-md ${clean ? "border-[var(--success)] bg-[var(--success-soft)]" : "border-[var(--warning)] bg-[var(--warning-soft)]"}`} data-testid="health-verdict">
+        <div className="overline">{clean ? "ALL CLEAR" : "NEEDS A LOOK"}</div>
+        <div className="text-sm mt-1">
+          {clean
+            ? "Every invoice marked paid has its payment in the books."
+            : `${paidWithoutPayment.length} invoice${paidWithoutPayment.length === 1 ? " is" : "s are"} marked paid with no payment recorded, so the money is missing from Cash & Bank and income.`}
+        </div>
         <div className="text-xs text-[var(--ink-2)] mt-2">{data.period?.label}</div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="card-flat">
-          <div className="overline mb-2">ACCOUNTING ENGINE (source of truth)</div>
-          <div className="overflow-x-auto"><table className="w-full text-sm">
-            <tbody>
-              <tr><td>Income</td><td className="text-right font-mono">{CURRENCY(data.accounting?.income)}</td></tr>
-              <tr><td>Expense</td><td className="text-right font-mono">{CURRENCY(data.accounting?.expense)}</td></tr>
-              <tr className="border-t"><td className="font-semibold">Profit</td><td className="text-right font-mono font-semibold">{CURRENCY(data.accounting?.profit)}</td></tr>
-              <tr><td>JE Count</td><td className="text-right font-mono text-xs">{data.accounting?.je_count}</td></tr>
-            </tbody>
-          </table></div>
-        </div>
-        <div className="card-flat">
-          <div className="overline mb-2">LEGACY (invoices + milestones)</div>
-          <div className="overflow-x-auto"><table className="w-full text-sm">
-            <tbody>
-              <tr><td>Revenue invoiced</td><td className="text-right font-mono">{CURRENCY(data.legacy?.revenue_invoiced)}</td></tr>
-              <tr><td>Collected (milestones)</td><td className="text-right font-mono">{CURRENCY(data.legacy?.collected_via_milestones)}</td></tr>
-              <tr><td>Outstanding</td><td className="text-right font-mono">{CURRENCY(data.legacy?.outstanding_via_milestones)}</td></tr>
-              <tr><td>Invoices</td><td className="text-right font-mono text-xs">{data.legacy?.invoice_count}</td></tr>
-            </tbody>
-          </table></div>
-        </div>
-      </div>
       <div className="card-flat">
-        <div className="overline mb-2">DELTA</div>
-        <div className="text-lg font-mono" data-testid="validation-diff">
-          Income vs Milestone Collections: {CURRENCY(data.difference?.income_vs_milestones)}
-        </div>
+        <div className="overline mb-2">IN THE BOOKS FOR THIS PERIOD</div>
+        <div className="overflow-x-auto"><table className="w-full text-sm">
+          <tbody>
+            <tr><td>Income</td><td className="text-right font-mono">{CURRENCY(data.accounting?.income)}</td></tr>
+            <tr><td>Expenses</td><td className="text-right font-mono">{CURRENCY(data.accounting?.expense)}</td></tr>
+            <tr className="border-t"><td className="font-semibold">Profit</td><td className="text-right font-mono font-semibold">{CURRENCY(data.accounting?.profit)}</td></tr>
+            <tr><td className="text-[var(--ink-2)]">Entries recorded</td><td className="text-right font-mono text-xs">{data.accounting?.je_count}</td></tr>
+          </tbody>
+        </table></div>
       </div>
-      {data.diagnostics?.orphan_paid_invoices?.length > 0 && (
-        <div className="card-flat">
-          <div className="overline mb-2">ORPHAN PAID INVOICES (missing journal entry)</div>
+      {paidWithoutPayment.length > 0 && (
+        <div className="card-flat" data-testid="paid-without-payment">
+          <div className="overline mb-1">INVOICES MARKED PAID, BUT NO PAYMENT RECORDED</div>
+          <p className="text-xs text-[var(--ink-2)] mb-2">
+            Open Invoices, set each one back to Sent, add it to Collections Due and record the payment there, so it reaches Cash & Bank, income and the client&apos;s account.
+          </p>
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="text-[var(--ink-2)] border-b border-[var(--line-soft)]">
-              <tr><th className="text-left py-1">Invoice #</th><th className="text-left py-1">Date</th><th className="text-right py-1">Total</th></tr>
+              <tr><th className="text-left py-1">Invoice</th><th className="text-left py-1">Date</th><th className="text-right py-1">Amount</th></tr>
             </thead>
             <tbody>
-              {data.diagnostics.orphan_paid_invoices.map((i) => (
+              {paidWithoutPayment.map((i) => (
                 <tr key={i.id} className="border-b border-[var(--hover)]">
-                  <td className="py-1">{i.invoice_number}</td>
-                  <td className="py-1 text-xs">{formatDate(i.issue_date)}</td>
+                  <td className="py-1">{i.invoice_number || "Invoice without a number"}</td>
+                  <td className="py-1 text-xs">{i.issue_date ? formatDate(i.issue_date) : "-"}</td>
                   <td className="py-1 text-right font-mono">{CURRENCY(i.total)}</td>
                 </tr>
               ))}
@@ -2719,18 +2830,21 @@ function ValidationReport({ data }) {
           </table></div>
         </div>
       )}
-      {data.diagnostics?.orphan_income_je?.length > 0 && (
-        <div className="card-flat">
-          <div className="overline mb-2">INCOME JEs WITHOUT CLIENT/PROJECT LINK</div>
+      {unlinkedIncome.length > 0 && (
+        <div className="card-flat" data-testid="unlinked-income">
+          <div className="overline mb-1">INCOME WITH NO CLIENT OR PROJECT</div>
+          <p className="text-xs text-[var(--ink-2)] mb-2">
+            Fine for bank interest or one-off income. If one of these is a client&apos;s fee, open it in the Daybook and add the client or project, so their account shows it.
+          </p>
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="text-[var(--ink-2)] border-b border-[var(--line-soft)]">
-              <tr><th className="text-left py-1">Date</th><th className="text-left py-1">Narration</th><th className="text-right py-1">Amount</th></tr>
+              <tr><th className="text-left py-1">Date</th><th className="text-left py-1">Description</th><th className="text-right py-1">Amount</th></tr>
             </thead>
             <tbody>
-              {data.diagnostics.orphan_income_je.map((e) => (
+              {unlinkedIncome.map((e) => (
                 <tr key={e.id} className="border-b border-[var(--hover)]">
                   <td className="py-1 text-xs">{formatDate(e.date)}</td>
-                  <td className="py-1">{e.narration}</td>
+                  <td className="py-1">{e.narration || "-"}</td>
                   <td className="py-1 text-right font-mono">{CURRENCY(e.total)}</td>
                 </tr>
               ))}

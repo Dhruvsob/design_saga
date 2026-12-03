@@ -1,9 +1,12 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import api, { setSessionToken } from "../lib/api";
+import { serverUnreachable } from "../lib/errors";
 
 const PIN_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const PIN_ACTIVITY_KEY = "ds_app_pin_activity";
 const AUTH_STATE_KEY = "ds_auth_state";
+// About 30 s in all: longer than a normal restart of the server.
+const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
 
 const AuthContext = createContext(null);
 
@@ -21,6 +24,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [pinLocked, setPinLocked] = useState(false);
   const [isSuspended, setIsSuspended] = useState(false);
+  const [serverDown, setServerDown] = useState(false);
 
   const broadcastPinState = useCallback((locked) => {
     try {
@@ -63,18 +67,37 @@ export function AuthProvider({ children }) {
 
   const checkAuth = useCallback(async () => {
     try {
-      const { data } = await api.get("/auth/me");
-      setUser(data);
-      setPinLocked(Boolean(data?.app_pin_locked));
-      // Fetch org branding for every logged-in user. fetchOrg() handles a
-      // missing org gracefully (catches + sets null), and the backend resolves
-      // a default org even for SuperAdmins without an org_id — so the Company
-      // settings page loads instead of being stuck on a skeleton.
-      if (!data?.app_pin_locked && !data?.app_pin_setup_required) await fetchOrg();
-    } catch {
-      setUser(null);
-      setCurrentOrg(null);
-      setPinLocked(false);
+      // A server restart (a deploy) or a dropped connection is not a sign-out:
+      // keep the session and try again for about half a minute before saying so.
+      for (let attempt = 0; ; attempt += 1) {
+        let data;
+        try {
+          ({ data } = await api.get("/auth/me"));
+        } catch (err) {
+          if (!serverUnreachable(err)) {
+            setUser(null);
+            setCurrentOrg(null);
+            setPinLocked(false);
+            setServerDown(false);
+            return;
+          }
+          if (attempt >= RECONNECT_DELAYS_MS.length) {
+            setServerDown(true);
+            return;
+          }
+          await new Promise((resolve) => { window.setTimeout(resolve, RECONNECT_DELAYS_MS[attempt]); });
+          continue;
+        }
+        setServerDown(false);
+        setUser(data);
+        setPinLocked(Boolean(data?.app_pin_locked));
+        // Fetch org branding for every logged-in user. fetchOrg() handles a
+        // missing org gracefully (catches + sets null), and the backend resolves
+        // a default org even for SuperAdmins without an org_id — so the Company
+        // settings page loads instead of being stuck on a skeleton.
+        if (!data?.app_pin_locked && !data?.app_pin_setup_required) await fetchOrg();
+        return;
+      }
     } finally {
       setLoading(false);
     }
@@ -245,7 +268,7 @@ export function AuthProvider({ children }) {
         loginWithPassword, isPending, isRejected, isSuperAdmin,
         currentOrg, refreshOrg: fetchOrg,
         pinLocked, setupPin, unlockPin, lockNow,
-        isSuspended,
+        isSuspended, serverDown,
       }}
     >
       {children}

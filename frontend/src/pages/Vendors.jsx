@@ -9,6 +9,7 @@ import {
   CaretRight, X, HardHat, PencilSimple, Archive,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import { amountOrZero, typedNumber } from "../lib/numbers";
 import RowActions from "../components/RowActions";
 import { usePaged } from "../components/Pager";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
@@ -40,7 +41,7 @@ export default function Vendors() {
     return {
       kind: "vendor", name: "", company: "", agency_type: "vendor", contact_person: "",
       phone: "", email: "", city: "", state: "", pincode: "", address: "",
-      gstin: "", pan: "", tds_applicable: false, tds_rate: 0,
+      gstin: "", pan: "", tds_applicable: false, tds_rate: "",
       bank_name: "", bank_account_number: "", bank_ifsc: "", bank_branch: "", upi_id: "",
       category: "", notes: "",
     };
@@ -64,7 +65,7 @@ export default function Vendors() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.post("/vendors", form);
+      await api.post("/vendors", { ...form, tds_rate: amountOrZero(form.tds_rate) });
       setForm(initial());
       setShowForm(false);
       await load();
@@ -197,7 +198,8 @@ export default function Vendors() {
             </label>
             <input className="input-flat" placeholder="TDS %" type="number" min="0" step="0.01"
               disabled={!form.tds_applicable}
-              value={form.tds_rate} onChange={(e) => setForm({ ...form, tds_rate: parseFloat(e.target.value) || 0 })} />
+              aria-label="TDS percent"
+              value={form.tds_rate} onChange={(e) => setForm({ ...form, tds_rate: typedNumber(e.target.value) })} />
           </div>
 
           <div className="overline pt-2">03 · Banking</div>

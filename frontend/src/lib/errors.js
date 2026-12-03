@@ -23,6 +23,13 @@ export function errText(e, fallback = "Something went wrong. Please try again.")
   return fallback;
 }
 
+/** No answer, a rate limit, or the server (or the proxy in front of it) failing:
+ *  try again later. Never a reason to treat the person as signed out. */
+export function serverUnreachable(e) {
+  const status = e?.response?.status;
+  return !e?.response || status === 429 || status >= 500;
+}
+
 // FastAPI validation errors (422) arrive as a list of objects. Screens pass
 // `detail` straight to a toast, and rendering a list of objects throws ("Objects
 // are not valid as a React child"), taking the page down. The API layer calls

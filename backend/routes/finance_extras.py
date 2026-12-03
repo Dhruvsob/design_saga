@@ -20,6 +20,7 @@ from core.audit import audit
 from core.db import db  # noqa: F401  (kept for future use)
 from core.deps import require_user
 from core.downloads import content_disposition
+from core.finance import MONEY_ACCOUNT_QUERY, is_money_account
 from core.helpers import business_today, iso_now, new_id, now_utc
 from core.rbac import has_permission
 from core.scoped_db import sdb
@@ -654,7 +655,7 @@ async def upload_bank_statement(account_id: str, request: Request,
     acc = await sdb.accounts.find_one({"id": account_id}, {"_id": 0})
     if not acc:
         raise HTTPException(404, "Bank account not found")
-    if not (acc.get("is_bank") or acc.get("name") in ("Cash", "Petty Cash")):
+    if not is_money_account(acc):
         raise HTTPException(400, "This account is not a bank / cash account")
 
     raw = await file.read(5 * 1024 * 1024 + 1)
@@ -1064,9 +1065,8 @@ async def bank_reconciliation_summary(request: Request,
     user = await require_user(request, session_token, authorization)
     if not has_permission(user, "finance.read"):
         raise HTTPException(403, "Missing permission: finance.read")
-    accs = await sdb.accounts.find({"$or": [{"is_bank": True}, {"name": "Cash"},
-                                             {"name": "Petty Cash"}]},
-                                    {"_id": 0}).to_list(None)
+    accs = [a for a in await sdb.accounts.find(MONEY_ACCOUNT_QUERY, {"_id": 0}).to_list(None)
+            if is_money_account(a)]
     out = []
     for a in accs:
         stats = {"unmatched": 0, "auto_matched": 0, "matched": 0, "reconciled": 0, "ignored": 0}

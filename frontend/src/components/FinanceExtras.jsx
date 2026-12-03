@@ -9,7 +9,7 @@ import {
 import SearchSelect from "./SearchSelect";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "./RowActions";
-import { isMoneyAccount } from "../lib/cashbank";
+import { isCashAccount, isMoneyAccount } from "../lib/cashbank";
 
 const CURRENCY = (n) => formatINR(n);
 const FREQ = [
@@ -282,7 +282,12 @@ const RuleForm = ({ initial, expenseAccs, banks, vendors, projects, clients, onC
 
 // Bank Reconciliation tab
 export const BankReconciliation = ({ accounts = [] }) => {
-  const banks = useMemo(() => accounts.filter(isMoneyAccount), [accounts]);
+  // Statements come from banks, so real bank accounts come first (and are picked
+  // by default); cash in hand stays at the end of the list.
+  const banks = useMemo(() => {
+    const money = accounts.filter(isMoneyAccount);
+    return [...money.filter((a) => !isCashAccount(a)), ...money.filter(isCashAccount)];
+  }, [accounts]);
   const [selectedBank, setSelectedBank] = useState("");
   const [rows, setRows] = useState([]);
   const [counts, setCounts] = useState({});
@@ -383,7 +388,7 @@ export const BankReconciliation = ({ accounts = [] }) => {
     <div className="space-y-4" data-testid="bank-rec-tab">
       <div>
         <div className="overline">BANK RECONCILIATION</div>
-        <div className="text-xs text-[var(--ink-2)] mt-0.5">Upload your bank statement CSV → we auto-match rows to posted journal entries and flag the rest for review.</div>
+        <div className="text-xs text-[var(--ink-2)] mt-0.5">Upload the statement your bank gives you (CSV). Each line is matched with the money you recorded here; anything that does not match is listed for you to check.</div>
       </div>
 
       <div className="card-flat space-y-3">

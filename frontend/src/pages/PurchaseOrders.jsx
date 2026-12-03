@@ -312,7 +312,9 @@ function PODetail({ poId, canUpdate, canReceive, canReverseGrn, canBill, onClose
       const payload = { expected_delivery: editForm.expected_delivery || null,
         delivery_address: editForm.delivery_address, payment_terms: editForm.payment_terms,
         notes: editForm.notes };
-      if (po.status === "draft") payload.lines = editForm.lines;
+      // Boxes may be left blank while typing; blank counts as 0 (the price box is required).
+      if (po.status === "draft") payload.lines = editForm.lines.map((line) => ({ ...line,
+        quantity: Number(line.quantity) || 0, unit_price: Number(line.unit_price) || 0, tax_rate: Number(line.tax_rate) || 0 }));
       await api.patch(`/purchase-orders/${poId}`, payload);
       setEditing(false); await load(); onChange && onChange();
     } catch (e) { setErr(fmtErr(e?.response?.data?.detail, "Update failed")); }
@@ -360,15 +362,22 @@ function PODetail({ poId, canUpdate, canReceive, canReverseGrn, canBill, onClose
             <input className="input-flat md:col-span-3" placeholder="Notes" value={editForm.notes} onChange={(e) => setEditForm({...editForm, notes: e.target.value})}/>
           </div>
           {po.status === "draft" && <div className="space-y-2">
+            {/* Column names: once the boxes hold numbers, their hints are gone, so say what each box is. */}
+            <div className="grid grid-cols-12 gap-2 text-[11px] text-[var(--ink-3)]" aria-hidden="true">
+              <span className="col-span-3">Item</span><span className="col-span-2">Unit</span>
+              <span className="col-span-2">Quantity</span><span className="col-span-2">Unit price (₹)</span>
+              <span className="col-span-2">GST %</span>
+            </div>
             {editForm.lines.map((line, index) => <div key={index} className="grid grid-cols-12 gap-2">
-              <input placeholder="Item name" required className="input-flat col-span-3" value={line.item_name} onChange={(e) => setEditLine(index, "item_name", e.target.value)}/>
-              <input className="input-flat col-span-2" placeholder="Unit" value={line.unit} onChange={(e) => setEditLine(index, "unit", e.target.value)}/>
-              <input placeholder="0" required type="number" min="0.001" step="0.001" className="input-flat col-span-2" value={line.quantity} onChange={(e) => setEditLine(index, "quantity", Number(e.target.value))}/>
-              <input placeholder="0.00" required type="number" min="0" step="0.01" className="input-flat col-span-2" value={line.unit_price} onChange={(e) => setEditLine(index, "unit_price", Number(e.target.value))}/>
-              <input placeholder="0.00" type="number" min="0" max="100" step="0.01" className="input-flat col-span-2" value={line.tax_rate} onChange={(e) => setEditLine(index, "tax_rate", Number(e.target.value))}/>
-              <button type="button" className="btn-ghost col-span-1 text-[var(--danger)]" disabled={editForm.lines.length === 1} onClick={() => setEditForm({...editForm, lines: editForm.lines.filter((_, i) => i !== index)})}><Trash size={12}/></button>
+              <input placeholder="Item name" aria-label={`Line ${index + 1} item`} required className="input-flat col-span-3" value={line.item_name} onChange={(e) => setEditLine(index, "item_name", e.target.value)}/>
+              <input className="input-flat col-span-2" placeholder="nos" aria-label={`Line ${index + 1} unit`} value={line.unit} onChange={(e) => setEditLine(index, "unit", e.target.value)}/>
+              <input placeholder="Qty" aria-label={`Line ${index + 1} quantity`} required type="number" min="0.001" step="0.001" className="input-flat col-span-2" value={line.quantity} onChange={(e) => setEditLine(index, "quantity", e.target.value === "" ? "" : Number(e.target.value))}/>
+              <input placeholder="Price" aria-label={`Line ${index + 1} unit price`} required type="number" min="0" step="0.01" className="input-flat col-span-2" value={line.unit_price} onChange={(e) => setEditLine(index, "unit_price", e.target.value === "" ? "" : Number(e.target.value))}/>
+              <input placeholder="GST %" aria-label={`Line ${index + 1} GST percent`} type="number" min="0" max="100" step="0.01" className="input-flat col-span-2" value={line.tax_rate} onChange={(e) => setEditLine(index, "tax_rate", e.target.value === "" ? "" : Number(e.target.value))}/>
+              <button type="button" aria-label={`Remove line ${index + 1}`} className="btn-ghost col-span-1 text-[var(--danger)]" disabled={editForm.lines.length === 1} onClick={() => setEditForm({...editForm, lines: editForm.lines.filter((_, i) => i !== index)})}><Trash size={12}/></button>
             </div>)}
-            <button type="button" className="btn-ghost text-xs" onClick={() => setEditForm({...editForm, lines: [...editForm.lines, {item_name:"", description:"", quantity:1, unit:"nos", unit_price:0, tax_rate:0}]})}><Plus size={11}/> Add line</button>
+            {/* Same defaults as a new PO: price blank (hint shows), GST 18%. */}
+            <button type="button" className="btn-ghost text-xs" onClick={() => setEditForm({...editForm, lines: [...editForm.lines, {item_name:"", description:"", quantity:1, unit:"nos", unit_price:"", tax_rate:18}]})}><Plus size={11}/> Add line</button>
           </div>}
           <div className="text-xs text-[var(--ink-2)]">Line items can only be changed while the PO is a draft. Received quantities and matched bills remain protected.</div>
           <div className="flex gap-2"><button className="btn-primary text-xs">Save changes</button><button type="button" className="btn-ghost text-xs" onClick={() => setEditing(false)}>Cancel</button></div>

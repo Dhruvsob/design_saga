@@ -54,9 +54,18 @@ PARAM_COLL = {
     "receivable_id": "collection_receivables", "loc_id": "office_locations", "rec_id": "collection_receivables",
     "record_id": "attendance", "source_id": "invoices", "target_id": "projects", "item_id": "master_data",
     "session_id": "ai_messages", "product_id": "products",
+    # Added 2026-12-04 for the modules built after the 2026-11-15 run.
+    "meeting_id": "meetings", "rfi_id": "rfis", "selection_id": "project_selections",
+    "quotation_id": "quotations_adv",
 }
+# Items kept inside their parent record: the probe takes the child's real ID from
+# the same tenant-A parent it put in the path (a placeholder when the parent has none).
+EMBEDDED = {"action_id": ("meetings", "actions"), "fu_id": ("tasks", "follow_ups"),
+            "note_id": ("leads", "notes_log"), "photo_id": ("site_visits", "photos"),
+            "recipient_id": ("transmittals", "recipients")}
 FIXED = {"rev": "A", "index": "0", "kind": "invoice", "source_type": "invoice", "target_type": "project",
-         "date_str": "2026-11-10", "role": "Employee", "name": "probe", "key": "probe"}
+         "date_str": "2026-11-10", "role": "Employee", "name": "probe", "key": "probe",
+         "reward_id": "probe-reward", "warning_id": "probe-warning", "revision_id": "probe-revision"}
 SKIP = re.compile(r"logout|/pin/|/auth/(login|session|password|register|invite|reset|google)|/portal/|"
                   r"/org/logo/|/org/public/|/files/\{full_path|/platform/")
 BODY_REFS = {"project_id": "projects", "client_id": "clients", "vendor_id": "vendors_acc", "employee_id": "employees",
@@ -159,6 +168,12 @@ for path, ops in openapi["paths"].items():
         for p in params:
             if p in FIXED:
                 url = url.replace("{" + p + "}", FIXED[p])
+                continue
+            if p in EMBEDDED:
+                parent_coll, field = EMBEDDED[p]
+                parent = next((d for c, _, d in ids if c == parent_coll), None) or {}
+                child = next((x for x in parent.get(field) or [] if isinstance(x, dict) and x.get("id")), None)
+                url = url.replace("{" + p + "}", str(child["id"]) if child else f"probe-{p}")
                 continue
             coll = PARAM_COLL.get(p)
             d = cache.setdefault(coll, foreign(coll)) if coll else None

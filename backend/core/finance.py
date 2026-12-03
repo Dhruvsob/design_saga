@@ -9,6 +9,7 @@ Public helpers:
 - `current_fy_label()` → the FY that today's date falls into.
 - `fy_choices(back=5, forward=1)` → dropdown options for the UI.
 """
+import re
 from datetime import date, timedelta
 from typing import Optional, Tuple, List
 
@@ -128,6 +129,32 @@ def is_cash_account(account: Optional[dict]) -> bool:
 
 def is_bank_account(account: Optional[dict]) -> bool:
     return bool((account or {}).get("is_bank")) and not is_cash_account(account)
+
+
+# Accounts that hold value but are not money you can spend (owner data, 2026-11-23:
+# Gold and an equity "drawings" account had been flagged as banks).
+NOT_CASH = re.compile(
+    r"^(investments?\b|gold\b|advance to -|loan from -|accounts (receivable|payable)|input gst|"
+    r"fixed assets|inventory|security deposits?|vendor advances|gst payable|tds)", re.IGNORECASE)
+
+# Mongo filter for the candidates; is_money_account() makes the final call.
+MONEY_ACCOUNT_QUERY = {"type": {"$in": ["asset", None]},
+                       "$or": [{"is_bank": True}, {"name": {"$in": ["Cash", "Petty Cash"]}}]}
+
+
+def is_money_account(account: Optional[dict]) -> bool:
+    """Cash in hand or a real bank: what the dashboard's "Cash & Bank", the cash
+    flow and bank reconciliation count. An expense such as "Bank Charges" is never
+    one, even if an old default chart flagged it (its name starts with "Bank"),
+    and neither is an account that holds other value (gold, investments).
+    Mirrors frontend lib/cashbank.js isMoneyAccount, without the active check:
+    a closed bank's history still belongs in past reports."""
+    a = account or {}
+    if a.get("type") not in (None, "asset"):
+        return False
+    if not (a.get("is_bank") or is_cash_account(a)):
+        return False
+    return not NOT_CASH.search(str(a.get("name") or ""))
 
 
 def is_card_account(account: Optional[dict]) -> bool:
