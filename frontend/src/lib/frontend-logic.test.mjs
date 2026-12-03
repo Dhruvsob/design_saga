@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { visibleNavGroups } from "./navigation.js";
 import { roundPaise } from "./format.js";
 import { documentExpiryState } from "./documents.js";
+import { gateSummary } from "./phaseGate.js";
 
 const groups = [
   { id: "home", label: null, items: [{ to: "/dashboard", perm: "dashboard.read" }] },
@@ -152,4 +153,12 @@ test("staff document expiry: expired, due soon, valid and undated", () => {
   assert.deepEqual(documentExpiryState("2027-02-02", today), { tone: "ok", days: 61, label: "Valid" });
   assert.equal(documentExpiryState("", today), null);
   assert.equal(documentExpiryState("not a date", today), null);
+});
+
+test("stage gate: a phase is done only when every checklist item is ticked", () => {
+  assert.deepEqual(gateSummary([]), { total: 0, ticked: 0, open: 0, labels: [], complete: true });
+  assert.deepEqual(gateSummary(undefined), { total: 0, ticked: 0, open: 0, labels: [], complete: true });
+  assert.deepEqual(gateSummary([{ label: "A", done: true }, { label: "B", done: false }]),
+    { total: 2, ticked: 1, open: 1, labels: ["B"], complete: false });
+  assert.equal(gateSummary([{ label: "A", done: true }]).complete, true);
 });

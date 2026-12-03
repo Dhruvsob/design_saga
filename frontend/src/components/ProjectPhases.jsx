@@ -4,6 +4,7 @@ import { CheckSquare, Square, Warning } from "@phosphor-icons/react";
 import api from "../lib/api";
 import { dateForInput, formatDate, formatINR, roundPaise } from "../lib/format";
 import { feeCalc } from "../lib/fees";
+import { gateSummary } from "../lib/phaseGate";
 
 const STATUS = [
   { value: "not_started", label: "Not started" },
@@ -16,14 +17,91 @@ const STATUS_STYLE = {
   done: "bg-[var(--success-soft)] text-[var(--success)]",
 };
 
+const hasStage = (value) => value !== null && value !== undefined;
+
 /**
- * Project phase plan (PRJ-01): apply an architecture template, then track
- * each phase's status, dates and deliverables. Fee amounts are shown only to
- * users who can see project financials.
+ * Stage gate for one phase: every item must be ticked before the phase can be marked done.
+ * A phase with no items has no gate. The server enforces the rule as well.
+ */
+function StageGate({ phase, canEdit, stage, onChange }) {
+  const [draft, setDraft] = useState("");
+  const items = phase.gate_checklist || [];
+  const gate = gateSummary(items);
+  if (!items.length && !canEdit) return null;
+
+  const standard = stage?.gate || [];
+  let hint = "Tick every item before this phase can be marked done.";
+  if (!items.length) hint = "No checklist yet, so this phase can be marked done at any time.";
+  else if (gate.complete) hint = "Every item is ticked, so this phase can be marked done.";
+
+  const addItem = (event) => {
+    event.preventDefault();
+    const label = draft.trim();
+    if (!label) return;
+    onChange([...items, { label, done: false }]);
+    setDraft("");
+  };
+
+  return (
+    <section className="mt-3 pt-3 border-t border-[var(--line-soft)]" aria-label={`Stage gate for ${phase.name}`}
+             data-testid={`gate-${phase.id}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="text-sm">
+          <span className="font-semibold">Stage gate</span>
+          {items.length > 0 && <span className="text-[var(--ink-3)]"> · {gate.ticked} of {gate.total} ticked</span>}
+          <span className="block text-xs text-[var(--ink-3)]">{hint}</span>
+        </div>
+        {canEdit && !items.length && standard.length > 0 && (
+          <button type="button" className="btn-ghost text-sm" data-testid={`gate-standard-${phase.id}`}
+                  onClick={() => onChange(standard.map((label) => ({ label, done: false })))}>
+            Add the standard checklist
+          </button>
+        )}
+      </div>
+      {items.length > 0 && (
+        <ul className="mt-2 space-y-1" aria-label={`Gate items for ${phase.name}`}>
+          {items.map((g) => (
+            <li key={g.id} className="flex flex-wrap items-center gap-2">
+              <button type="button" disabled={!canEdit} aria-pressed={g.done} data-testid={`gate-item-${g.id}`}
+                      onClick={() => onChange(items.map((x) => (x.id === g.id ? { ...x, done: !x.done } : x)))}
+                      className={`flex items-center gap-2 text-sm text-left px-2 py-1 rounded ${canEdit ? "hover:bg-[var(--hover)]" : ""}`}>
+                {g.done
+                  ? <CheckSquare size={16} weight="fill" className="text-[var(--success)] shrink-0" aria-hidden="true" />
+                  : <Square size={16} className="text-[var(--ink-3)] shrink-0" aria-hidden="true" />}
+                <span className={g.done ? "line-through text-[var(--ink-3)]" : ""}>{g.label}</span>
+              </button>
+              {canEdit && (
+                <button type="button" aria-label={`Remove ${g.label}`}
+                        onClick={() => onChange(items.filter((x) => x.id !== g.id))}
+                        className="text-xs text-[var(--ink-2)] underline px-1">
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <form onSubmit={addItem} className="mt-2 flex flex-wrap gap-2">
+          <input className="input-flat text-sm flex-1 min-w-[12rem]" value={draft} maxLength={160}
+                 onChange={(e) => setDraft(e.target.value)} placeholder="Add a gate item"
+                 aria-label={`New gate item for ${phase.name}`} />
+          <button type="submit" className="btn-ghost text-sm" disabled={!draft.trim()}>Add item</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Project phase plan (PRJ-01): apply an architecture template, then track each phase's
+ * RIBA stage, status, dates, deliverables and stage-gate checklist. Fee amounts are shown
+ * only to users who can see project financials.
  */
 export default function ProjectPhases({ projectId, project, canEdit, canSeeFinancials, onChanged }) {
   const [data, setData] = useState(null);
   const [templates, setTemplates] = useState([]);
+  const [stages, setStages] = useState([]);
   const [choice, setChoice] = useState(project?.engagement_type === "turnkey" ? "turnkey" : "consultancy");
   const [startDate, setStartDate] = useState(project?.start_date || dateForInput(new Date()));
   const [withMilestones, setWithMilestones] = useState(false);
@@ -44,6 +122,9 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
     }
   };
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [projectId]);
+  useEffect(() => {
+    api.get("/riba-stages").then(({ data: list }) => setStages(list)).catch(() => setStages([]));
+  }, []);
 
   const apply = async (event) => {
     event.preventDefault();
@@ -74,6 +155,8 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
   const toggleDeliverable = (phase, id) => patch(phase, {
     deliverables: phase.deliverables.map((d) => (d.id === id ? { ...d, done: !d.done } : d)),
   });
+
+  const stageOf = (value) => stages.find((st) => st.stage === value);
 
   if (error) {
     return (
@@ -123,7 +206,10 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
               <ol className="text-sm grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1" aria-label="Phases in this template">
                 {selected.phases.map((ph, i) => (
                   <li key={ph.name} className="flex justify-between gap-3 border-b border-[var(--line-soft)] py-1">
-                    <span>{i + 1}. {ph.name}</span>
+                    <span>
+                      {i + 1}. {ph.name}
+                      <span className="block text-xs text-[var(--ink-3)]">RIBA {ph.riba_stage} · {ph.riba_label}</span>
+                    </span>
                     <span className="text-[var(--ink-3)] whitespace-nowrap">{ph.weeks} wk · {ph.fee_pct}% fee</span>
                   </li>
                 ))}
@@ -164,8 +250,14 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
           <div>
             <div className="overline">PHASE PLAN · {s.done} OF {s.total} DONE</div>
             <div className="text-sm mt-1">
-              {s.current_phase ? <>Current phase: <strong>{s.current_phase}</strong></> : "All phases complete"}
+              {s.current_phase ? (
+                <>Current phase: <strong>{s.current_phase}</strong>
+                  {hasStage(s.current_riba_stage) && <> · RIBA {s.current_riba_stage}</>}</>
+              ) : "All phases complete"}
               <span className="text-[var(--ink-3)]"> · Deliverables {s.deliverables_done}/{s.deliverables_total}</span>
+              {s.open_gate_items > 0 && (
+                <span className="text-[var(--ink-3)]"> · {s.open_gate_items} gate item{s.open_gate_items === 1 ? "" : "s"} open</span>
+              )}
             </div>
           </div>
           <div className="text-2xl font-display font-bold" data-testid="phase-progress">{s.progress_pct}%</div>
@@ -181,63 +273,88 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
       </div>
 
       <ol className="space-y-3">
-        {data.phases.map((ph, index) => (
-          <li key={ph.id} className="card-flat" data-testid={`phase-${index}`}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-xs text-[var(--ink-3)]">Phase {index + 1}</div>
-                <h4 className="font-semibold text-base">{ph.name}</h4>
-                <div className="text-xs text-[var(--ink-2)] mt-1">
-                  Planned {formatDate(ph.planned_start)} – {formatDate(ph.planned_end)}
-                  {ph.actual_start && <> · Started {formatDate(ph.actual_start)}</>}
-                  {ph.actual_end && <> · Finished {formatDate(ph.actual_end)}</>}
-                  {canSeeFinancials && (
-                    <> · {ph.fee_pct}% fee{feeBase > 0 && <> ({formatINR(roundPaise(feeBase * ph.fee_pct / 100))})</>}</>
+        {data.phases.map((ph, index) => {
+          const stage = stageOf(ph.riba_stage);
+          const gate = gateSummary(ph.gate_checklist);
+          return (
+            <li key={ph.id} className="card-flat" data-testid={`phase-${index}`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs text-[var(--ink-3)]">Phase {index + 1}</div>
+                  <h4 className="font-semibold text-base">{ph.name}</h4>
+                  {hasStage(ph.riba_stage) && (
+                    <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-[var(--hover)] text-[var(--ink-2)]"
+                          data-testid={`phase-riba-${index}`}>
+                      RIBA {ph.riba_stage}{stage && <> · {stage.label}</>}
+                    </span>
                   )}
+                  <div className="text-xs text-[var(--ink-2)] mt-1">
+                    Planned {formatDate(ph.planned_start)} – {formatDate(ph.planned_end)}
+                    {ph.actual_start && <> · Started {formatDate(ph.actual_start)}</>}
+                    {ph.actual_end && <> · Finished {formatDate(ph.actual_end)}</>}
+                    {canSeeFinancials && (
+                      <> · {ph.fee_pct}% fee{feeBase > 0 && <> ({formatINR(roundPaise(feeBase * ph.fee_pct / 100))})</>}</>
+                    )}
+                  </div>
                 </div>
+                {canEdit ? (
+                  <select aria-label={`Status of ${ph.name}`} className={`input-flat !w-auto text-sm ${STATUS_STYLE[ph.status]}`}
+                          value={ph.status} onChange={(e) => patch(ph, { status: e.target.value })}
+                          data-testid={`phase-status-${index}`}>
+                    {STATUS.map((o) => (
+                      <option key={o.value} value={o.value}
+                              disabled={o.value === "done" && ph.status !== "done" && !gate.complete}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className={`text-xs px-2 py-1 rounded ${STATUS_STYLE[ph.status]}`}>
+                    {STATUS.find((o) => o.value === ph.status)?.label}
+                  </span>
+                )}
               </div>
-              {canEdit ? (
-                <select aria-label={`Status of ${ph.name}`} className={`input-flat !w-auto text-sm ${STATUS_STYLE[ph.status]}`}
-                        value={ph.status} onChange={(e) => patch(ph, { status: e.target.value })}
-                        data-testid={`phase-status-${index}`}>
-                  {STATUS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              ) : (
-                <span className={`text-xs px-2 py-1 rounded ${STATUS_STYLE[ph.status]}`}>
-                  {STATUS.find((o) => o.value === ph.status)?.label}
-                </span>
+              {canEdit && (
+                <div className="flex flex-wrap gap-3 mt-3">
+                  <label className="text-xs">Planned start
+                    <input type="date" className="input-flat mt-1 block" value={ph.planned_start || ""}
+                           onChange={(e) => e.target.value && patch(ph, { planned_start: e.target.value })} />
+                  </label>
+                  <label className="text-xs">Planned end
+                    <input type="date" className="input-flat mt-1 block" value={ph.planned_end || ""}
+                           onChange={(e) => e.target.value && patch(ph, { planned_end: e.target.value })} />
+                  </label>
+                  <label className="text-xs">RIBA stage
+                    <select className="input-flat mt-1 block" value={hasStage(ph.riba_stage) ? String(ph.riba_stage) : ""}
+                            onChange={(e) => patch(ph, { riba_stage: e.target.value === "" ? null : Number(e.target.value) })}
+                            data-testid={`phase-riba-select-${index}`}>
+                      <option value="">Not set</option>
+                      {stages.map((st) => <option key={st.stage} value={st.stage}>RIBA {st.stage} · {st.label}</option>)}
+                    </select>
+                  </label>
+                </div>
               )}
-            </div>
-            {canEdit && (
-              <div className="flex flex-wrap gap-3 mt-3">
-                <label className="text-xs">Planned start
-                  <input type="date" className="input-flat mt-1 block" value={ph.planned_start || ""}
-                         onChange={(e) => e.target.value && patch(ph, { planned_start: e.target.value })} />
-                </label>
-                <label className="text-xs">Planned end
-                  <input type="date" className="input-flat mt-1 block" value={ph.planned_end || ""}
-                         onChange={(e) => e.target.value && patch(ph, { planned_end: e.target.value })} />
-                </label>
-              </div>
-            )}
-            {(ph.deliverables || []).length > 0 && (
-              <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1" aria-label={`Deliverables for ${ph.name}`}>
-                {ph.deliverables.map((d) => (
-                  <li key={d.id}>
-                    <button type="button" disabled={!canEdit} onClick={() => toggleDeliverable(ph, d.id)}
-                            aria-pressed={d.done} data-testid={`deliverable-${d.id}`}
-                            className={`flex items-center gap-2 text-sm text-left w-full px-2 py-1 rounded ${canEdit ? "hover:bg-[var(--hover)]" : ""}`}>
-                      {d.done
-                        ? <CheckSquare size={16} weight="fill" className="text-[var(--success)] shrink-0" aria-hidden="true" />
-                        : <Square size={16} className="text-[var(--ink-3)] shrink-0" aria-hidden="true" />}
-                      <span className={d.done ? "line-through text-[var(--ink-3)]" : ""}>{d.name}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
+              {(ph.deliverables || []).length > 0 && (
+                <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1" aria-label={`Deliverables for ${ph.name}`}>
+                  {ph.deliverables.map((d) => (
+                    <li key={d.id}>
+                      <button type="button" disabled={!canEdit} onClick={() => toggleDeliverable(ph, d.id)}
+                              aria-pressed={d.done} data-testid={`deliverable-${d.id}`}
+                              className={`flex items-center gap-2 text-sm text-left w-full px-2 py-1 rounded ${canEdit ? "hover:bg-[var(--hover)]" : ""}`}>
+                        {d.done
+                          ? <CheckSquare size={16} weight="fill" className="text-[var(--success)] shrink-0" aria-hidden="true" />
+                          : <Square size={16} className="text-[var(--ink-3)] shrink-0" aria-hidden="true" />}
+                        <span className={d.done ? "line-through text-[var(--ink-3)]" : ""}>{d.name}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <StageGate phase={ph} canEdit={canEdit} stage={stage}
+                         onChange={(items) => patch(ph, { gate_checklist: items })} />
+            </li>
+          );
+        })}
       </ol>
     </div>
   );
