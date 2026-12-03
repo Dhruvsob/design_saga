@@ -37,11 +37,15 @@ Those notices are closed as soon as the item is decided, and the daily scan
 closes any whose item is no longer waiting, so the bell only keeps asks that
 still need an answer.
 """
+import logging
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 
 from core.db import db
+from core.email_outbox import queue_notifications
 from core.helpers import iso_now, new_id
+
+_log = logging.getLogger("notifications")
 
 
 VALID_KINDS = {
@@ -58,6 +62,7 @@ VALID_KINDS = {
     "collection_reminder", "collection_due", "collection_overdue",
     "client_decision",
     "calendar_sync",
+    "doc_expiry",
     "info",
 }
 
@@ -74,6 +79,7 @@ NOTIFICATION_CATEGORY_BY_KIND = {
     "rfi_assigned": "tasks", "rfi_answered": "tasks", "rfi_overdue": "tasks",
     "meeting": "calendar", "reminder": "calendar", "calendar_sync": "calendar",
     "collection_reminder": "finance", "collection_due": "finance", "collection_overdue": "finance",
+    "doc_expiry": "attendance",
 }
 
 # Account state messages must always reach the affected user.
@@ -150,13 +156,28 @@ async def emit(user_ids: List[str], kind: str, title: str, body: str = "",
         return 0
     if not dedup_key:
         await db.notifications.insert_many(docs)
+        await _queue_email(docs)
         return len(docs)
     inserted = 0
+    created = []
     for doc in docs:
         result = await db.notifications.update_one(
             {"dedup_id": doc["dedup_id"]}, {"$setOnInsert": doc}, upsert=True)
-        inserted += int(getattr(result, "upserted_id", None) is not None)
+        if getattr(result, "upserted_id", None) is not None:
+            inserted += 1
+            created.append(doc)
+    await _queue_email(created)
     return inserted
+
+
+async def _queue_email(docs: list) -> None:
+    """Mirror new reminders into the email outbox. Email never blocks the bell."""
+    if not docs:
+        return
+    try:
+        await queue_notifications(docs)
+    except Exception as exc:  # noqa: BLE001 - the in-app notice has already been written
+        _log.warning("email outbox write failed: %s", type(exc).__name__)
 
 
 async def emit_admins(kind: str, title: str, body: str = "",

@@ -6470,6 +6470,43 @@ async def _bootstrap_default_org():
 
     app.state._collection_reminder_task = asyncio.create_task(_collection_reminder_loop())
 
+    # Reminders for people (core.personal_reminders) and the reminder email outbox
+    # (core.email_outbox). Calendar reminders and the outbox drain run every minute;
+    # both are idempotent, and run_job's lease stops two instances running at once.
+    async def _person_reminder_loop():
+        await asyncio.sleep(40)
+        while True:
+            try:
+                from core.jobs import run_job
+                from core.personal_reminders import run_event_reminders
+                await run_job("event_reminders", run_event_reminders, lease_seconds=300, retries=1)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[Scheduler] event reminders failed: %s", type(exc).__name__)
+            try:
+                from core.jobs import run_job
+                from core.email_outbox import drain
+                await run_job("email_outbox", drain, lease_seconds=300, retries=1)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[Scheduler] email outbox failed: %s", type(exc).__name__)
+            await asyncio.sleep(60)
+
+    app.state._person_reminder_task = asyncio.create_task(_person_reminder_loop())
+
+    # Task and staff-document reminders, from the digest hour each day. Idempotent
+    # per item and day, so the 15-minute cadence cannot send duplicates.
+    async def _daily_person_reminder_loop():
+        await asyncio.sleep(150)
+        while True:
+            try:
+                from core.jobs import run_job
+                from core.personal_reminders import run_daily
+                await run_job("daily_person_reminders", run_daily, lease_seconds=900, retries=1)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[Scheduler] daily reminders failed: %s", type(exc).__name__)
+            await asyncio.sleep(15 * 60)
+
+    app.state._daily_person_reminder_task = asyncio.create_task(_daily_person_reminder_loop())
+
 
 async def _run_recurring_expense_scan():
     """Iterate every org, post any recurring-expense rules whose next_run_date

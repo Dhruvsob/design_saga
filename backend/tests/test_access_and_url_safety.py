@@ -330,6 +330,8 @@ def test_every_mutating_route_has_permission_or_ownership_guard():
         "portal_decide",
         # Acknowledges receipt only for the personal link's own recipient line.
         "portal_acknowledge",
+        # Emails one test message to the caller's own profile address only.
+        "send_test_email",
     }
     guard = re.compile(
         r"^(enforce_permission|enforce_any_permission|has_permission|"

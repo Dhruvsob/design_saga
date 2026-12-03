@@ -87,9 +87,45 @@ Roadmap item 1 from batch 1. A project phase now carries its RIBA Plan of Work 2
 - Browser run against the production build on 127.0.0.1:5173 (the CI setup). The full run covered all three Playwright projects, 279 tests: 151 passed, 3 failed, 112 skipped (checks scoped to other viewports), 13 did not run. The three failures were resource problems on the test machine, not phase logic: Chromium could not start (`spawn UNKNOWN`), a page load hit `ERR_INSUFFICIENT_RESOURCES`, and an accessibility sweep waited 20 s for `main`. The 13 that did not run were the rest of the serial `collections.spec` block after its first test failed. Rerunning those three spec files on desktop gave 17 passed, 1 skipped (a phone-only check), 0 failed. The phases and stage-gates specs passed in the full run on desktop and mobile.
 - Not run: a Docker image build on this machine. The deploy builds the image on the VPS, and the post-merge hook rolls back automatically if its health check fails.
 
+## Batch 3: free email sender and personal reminders
+
+Owner request (2026-12-04): a free email sender, and reminders by email to the particular person for payments, tasks, calendar items, meetings, and staff or project items.
+
+### What changed
+
+- **Free sender, no paid service.** Email goes out through an SMTP account the studio already has, for example a Gmail account with an app password. Nothing is sent until the owner sets these variables on the server:
+  - `EMAIL_REMINDERS_ENABLED=true`, which switches sending on. It needs `SMTP_HOST` and `SMTP_FROM_EMAIL` as well.
+  - `SMTP_PORT` (587 by default, or 465 with `SMTP_SECURITY=ssl`), `SMTP_SECURITY` (`starttls` by default, or `ssl`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_NAME` (default "Gamaa ERP") and `SMTP_TIMEOUT_SECONDS` (default 20).
+  - `APP_BASE_URL` (the address used for links in emails), `REMINDER_DIGEST_HOUR_IST` (default 8) and `EMAIL_DAILY_LIMIT_PER_PERSON` (default 40).
+  - With the switch off, nothing is queued and nothing is sent. The bell still shows every notification.
+- **Who gets what.** A person only gets reminders about themselves. Each notification that is emailed goes to the person it was sent to, and only for the kinds on the allowlist `EMAIL_KINDS` in `backend/core/email_outbox.py`. That covers tasks (assigned, due, overdue), meetings, reminders, RFIs, collections, milestones, invoices, vendor bills, payroll due, leave and attendance decisions, client decisions, staff document expiry and account approval.
+  - **Calendar:** an event reminder fires once, at the set time, for the creator, the attendees and the invited staff ("starting in N min", or "starting now" a few minutes after the start).
+  - **Morning digest** at the digest hour, in business time: tasks due today or tomorrow, to the person they are assigned to; staff documents expiring within 30 days, reminded 30, 14, 7, 1 and 0 days before, then once a week after expiry.
+- **Opt-out.** Each person can switch email off in the bell's notification settings ("Email me reminders"). Account approval and security notices always go out.
+- **Test email.** "Send me a test email" sends one message to the signed-in person's own profile address. It is limited to 5 an hour and stays disabled until the server is configured.
+- **Outbox and limits.** Every email is written to an outbox first, claimed atomically by the worker, retried up to 5 times, and capped at 40 a person a day. Each message carries `Auto-Submitted: auto-generated`, so automatic replies do not loop.
+- **Schedulers** (`backend/server.py`): every 60 seconds, calendar reminders and the outbox; every 15 minutes, the daily digest.
+- **Not built again.** The library link reader (`backend/core/product_import.py`) already imports a link with its image into the library, and meeting action items already become tasks (`backend/routes/meetings.py`). Both were checked against the existing code.
+
+### Decisions for the owner
+
+- Set the SMTP variables on the VPS and choose the sending account. A Gmail app password costs nothing. A studio mailbox on the studio's own domain is better for delivery.
+- Confirm the digest hour (8:00 IST), the daily cap of 40 a person, and the staff document reminder days (30, 14, 7, 1 and 0, then weekly after expiry).
+- Approve the production deploy. A production push needs the owner's OK each time.
+
+### Verification (batch 3)
+
+- Backend unit suite, CI command (the 15 legacy live files excluded), run serially with `-n 0`: 869 passed, 0 failed. `backend/tests/test_email_reminders.py` has 18 tests covering the disabled path, the daily cap, the rate limit, dedup, retry and the message headers.
+- The access audit lists `send_test_email` as self-service: it emails only the caller's own profile address.
+- Bandit with the CI flags (`-ll -ii`): no issues identified. Repository secret scan: passed.
+- Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; production build passes.
+- Browser check on the local QA stack: the bell's notification settings show the EMAIL section. With no SMTP configured, the status line reads "Email is not set up on this server yet, so reminders stay in the bell", and the test-email button is disabled. No email was sent, because this environment has no SMTP account.
+- Not done: a real email send, and deployment. Both wait for the owner's SMTP settings and approval.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
-2. Unbilled-fee view; professional registration tracking beyond documents.
-3. Owner decisions above (Emergent files, root tests, UX audit branch, documentation consolidation, and the RIBA mapping and gate wording).
-4. E2E coverage for Library, Timesheets and Super Admin.
+2. Done in batch 3, waiting for deployment: the email sender and personal reminders. No email is sent until the owner sets the SMTP variables.
+3. Unbilled-fee view; professional registration tracking beyond documents.
+4. Owner decisions above (Emergent files, root tests, UX audit branch, documentation consolidation, and the RIBA mapping and gate wording).
+5. E2E coverage for Library, Timesheets and Super Admin.

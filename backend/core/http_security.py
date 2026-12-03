@@ -91,6 +91,7 @@ RATE_RULES = [
     ("GET", re.compile(r"(\.csv|/csv|/pdf|/export[^/]*|/payslip[^/]*)$"), "export", 30, 60),
     ("POST", re.compile(r"/logo(/upload)?$|/bank-statement|/import|/files/upload$|/documents/upload$|^/api/products/[^/]+/files$"), "upload", 20, 300),
     ("POST", re.compile(r"^/api/site-visits/[^/]+/photos$"), "site_photo", 60, 300),
+    ("POST", re.compile(r"^/api/notifications/test-email$"), "test_email", 5, 3600),
 ]
 EXPORT_RE = re.compile(r"(\.csv|/csv|/pdf|/export[^/]*|/payslip[^/]*)$")
 

@@ -8,6 +8,7 @@ from typing import Optional
 from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel
 
+from core import email_outbox, mailer
 from core.limits import MAX_LIST_ROWS
 from core.db import db
 from core.scoped_db import sdb
@@ -27,6 +28,7 @@ class NotificationPreferencesIn(BaseModel):
     finance: bool = True
     attendance: bool = True
     calendar: bool = True
+    email: bool = True
 
 
 def _preference_response(row: Optional[dict] = None) -> dict:
@@ -36,6 +38,7 @@ def _preference_response(row: Optional[dict] = None) -> dict:
         "finance": row.get("finance", True),
         "attendance": row.get("attendance", True),
         "calendar": row.get("calendar", True),
+        "email": row.get("email", True),
     }
 
 
@@ -93,6 +96,34 @@ async def update_notification_preferences(
         upsert=True,
     )
     return values
+
+
+@router.get("/notifications/email-status")
+async def get_email_status(request: Request,
+                           session_token: Optional[str] = Cookie(default=None),
+                           authorization: Optional[str] = Header(default=None)):
+    """Whether email is set up and switched on. Booleans only; no host or password."""
+    await require_user(request, session_token, authorization)
+    return email_outbox.status()
+
+
+@router.post("/notifications/test-email")
+async def send_test_email(request: Request,
+                          session_token: Optional[str] = Cookie(default=None),
+                          authorization: Optional[str] = Header(default=None)):
+    """One test email to the signed-in person's own address. Works once SMTP is
+    set, even before reminders are switched on. Rate limited in core.http_security."""
+    user = await require_user(request, session_token, authorization)
+    address = str(user.get("email") or "").strip()
+    if not mailer.valid_address(address):
+        raise HTTPException(status_code=400, detail="Add a valid email address to your profile first")
+    if not mailer.configured():
+        raise HTTPException(status_code=503, detail="Email is not set up on this server yet")
+    try:
+        await email_outbox.send_test(address, user.get("name") or "")
+    except mailer.MailError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"ok": True, "sent_to": mailer.masked_address(address)}
 
 
 @router.get("/notifications")

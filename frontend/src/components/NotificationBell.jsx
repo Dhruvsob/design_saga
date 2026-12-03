@@ -13,6 +13,15 @@ const PREFERENCE_LABELS = [
   ["calendar", "Calendar"],
 ];
 
+// What the email line says: the server's setup first, then the person's own switch.
+function emailLine(status, optedOut) {
+  if (!status) return "Email status is unavailable right now.";
+  if (!status.configured) return "Email is not set up on this server yet, so reminders stay in the bell.";
+  if (optedOut) return "Email is off for your account. Reminders stay in the bell.";
+  if (!status.enabled) return "Email reminders are switched off on this server, so reminders stay in the bell for now.";
+  return `Reminders also arrive by email, up to ${status.daily_limit} a day.`;
+}
+
 const KIND_COLOR = {
   task_assigned: "bg-[var(--info-soft)] text-[var(--accent-strong)]",
   task_due: "bg-[var(--warning-soft)] text-[var(--warning)]",
@@ -64,6 +73,8 @@ export default function NotificationBell() {
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [preferences, setPreferences] = useState(null);
+  const [emailStatus, setEmailStatus] = useState(null);
+  const [emailNote, setEmailNote] = useState("");
   // Items waiting for this user's decision (leave, late arrival, correction,
   // site check-in). Empty for anyone who cannot decide.
   const [approvals, setApprovals] = useState({ items: [], counts: { total: 0 }, can_decide: false });
@@ -146,7 +157,21 @@ export default function NotificationBell() {
     try {
       const { data } = await api.get("/notifications/preferences");
       setPreferences(data);
+      setEmailStatus(await api.get("/notifications/email-status").then((r) => r.data).catch(() => null));
+      setEmailNote("");
       setSettingsOpen(true);
+    } finally { setBusy(false); }
+  };
+
+  const sendTestEmail = async () => {
+    setBusy(true);
+    setEmailNote("");
+    try {
+      const { data } = await api.post("/notifications/test-email");
+      setEmailNote(`Test email sent to ${data.sent_to}. Check the inbox, and the spam folder if it is not there.`);
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      setEmailNote(typeof detail === "string" ? detail : "The test email could not be sent.");
     } finally { setBusy(false); }
   };
 
@@ -254,6 +279,32 @@ export default function NotificationBell() {
                     />
                   </label>
                 ))}
+              </div>
+              <div className="mt-4 border-t border-[var(--line)] pt-4" data-testid="notif-email-section">
+                <div className="overline mb-1">EMAIL</div>
+                <label className="min-h-12 flex items-center justify-between gap-4 py-2 cursor-pointer">
+                  <span className="text-sm font-semibold">Email me reminders</span>
+                  <input
+                    type="checkbox"
+                    checked={preferences?.email !== false}
+                    onChange={(e) => setPreferences((cur) => ({ ...cur, email: e.target.checked }))}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                    data-testid="notif-pref-email"
+                  />
+                </label>
+                <div className="text-xs text-[var(--ink-2)]" data-testid="notif-email-status">
+                  {emailLine(emailStatus, preferences?.email === false)}
+                </div>
+                <button
+                  type="button"
+                  onClick={sendTestEmail}
+                  disabled={busy || !emailStatus?.configured}
+                  className="btn-ghost text-xs mt-2"
+                  data-testid="notif-test-email"
+                >Send me a test email</button>
+                {emailNote && (
+                  <div className="text-xs text-[var(--ink-2)] mt-2" data-testid="notif-test-email-result">{emailNote}</div>
+                )}
               </div>
               <div className="text-xs text-[var(--ink-2)] mt-3">
                 Account approval and security notices remain enabled.
