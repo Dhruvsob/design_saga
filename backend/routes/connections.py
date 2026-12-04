@@ -179,6 +179,8 @@ async def _security_card(org_id: str, since: str) -> dict:
         {"org_id": org_id, "is_active": {"$ne": False}}, {"_id": 0, "user_id": 1})]
     with_pin = await db.user_app_locks.count_documents({"user_id": {"$in": people}, "enabled": True}) if people else 0
     two_step = await db.user_two_factor.count_documents({"user_id": {"$in": people}, "enabled": True}) if people else 0
+    org_doc = await db.organizations.find_one({"org_id": org_id}, {"_id": 0, "security_policy": 1}) or {}
+    admins_must = bool((org_doc.get("security_policy") or {}).get("admins_must_use_two_step"))
     audited = await db.audit_log.count_documents({"org_id": org_id, "at": {"$gte": since}})
     no_pin = len(people) - with_pin
     summary = "Every change is recorded in the Audit Log, and each person has a personal App PIN."
@@ -190,6 +192,7 @@ async def _security_card(org_id: str, since: str) -> dict:
         "facts": [
             {"label": "People with an App PIN", "value": f"{with_pin} of {len(people)}"},
             {"label": "People with two-step sign-in", "value": f"{two_step} of {len(people)}"},
+            {"label": "Admins must use two-step", "value": "Yes" if admins_must else "No"},
             {"label": "Changes recorded, last 30 days", "value": audited},
         ],
         "link": "/settings/audit",

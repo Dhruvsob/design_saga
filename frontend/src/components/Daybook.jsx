@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../lib/api";
 import { PERIOD_PRESETS, computeRange, periodLabel } from "../lib/period";
 import { downloadFile } from "../lib/download";
-import { empName, formatDate, formatINR } from "../lib/format";
+import { empName, formatDate, formatINR, plainEntryText } from "../lib/format";
 import { TransactionDetail } from "./TransactionDetail";
 import {
   MagnifyingGlass, ArrowDown, ArrowUp, ArrowsLeftRight,
@@ -314,7 +314,7 @@ export const Daybook = ({ accounts = [], clients = [], vendors = [], projects = 
                 <td className="p-3 font-mono text-xs whitespace-nowrap">{formatDate(e.date)}</td>
                 <td className="p-3"><DirBadge dir={e._dir} /></td>
                 <td className="p-3 max-w-[280px]">
-                  <div className="truncate">{e.narration || "—"}</div>
+                  <div className="truncate">{plainEntryText(e.narration) || "—"}</div>
                   {e.reference && <div className="text-[10px] text-[var(--ink-3)] font-mono">Ref: {e.reference}</div>}
                 </td>
                 <td className="p-3 text-xs text-[var(--ink-2)] max-w-[180px] truncate">{e._accounts || "—"}</td>

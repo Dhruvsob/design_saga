@@ -70,3 +70,13 @@ def session_digest(token: str) -> str:
 
 def session_lookup_values(token: str) -> list:
     return [session_digest(token), token]
+
+
+_PAYMENT_METHOD_WORDS = {"bank_transfer": "bank transfer", "upi": "UPI", "cheque": "cheque", "cash": "cash",
+                         "credit_card": "credit card", "card": "card", "online": "online payment", "other": "other"}
+
+
+def payment_method_words(code) -> str:
+    """Plain words for a payment method code, for text people read (2026-12-04)."""
+    key = str(code or "").strip()
+    return _PAYMENT_METHOD_WORDS.get(key, key.replace("_", " ") or "payment")

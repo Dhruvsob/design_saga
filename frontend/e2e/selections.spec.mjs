@@ -82,8 +82,15 @@ test("the client accepts the exact quotation version from the portal", async ({ 
   const card = portal.locator('[data-testid^="portal-approval-"]').filter({ hasText: "Juhu interiors" });
   await expect(card).toContainText("Quotation");
   await card.getByTestId("portal-approve").click();
+  // A quotation is signed: a typed name and a ticked box (2026-12-04).
+  await expect(card.getByTestId("portal-signed-name")).toHaveValue("Anita Mehta");
   await card.getByTestId("portal-decision-confirm").click();
-  await expect(portal.getByText(/is approved/)).toBeVisible();
+  await expect(card.getByRole("alert")).toContainText("Tick the box");
+  await card.getByTestId("portal-signed-name").fill("Anita R Mehta");
+  await card.getByTestId("portal-sign-agree").check();
+  await card.getByTestId("portal-decision-confirm").click();
+  await expect(portal.getByText(/is signed and approved/)).toBeVisible();
+  await expect(portal.getByTestId("portal-decided")).toContainText("Signed as Anita R Mehta");
 
   await page.reload();
   await expect(page.getByTestId("client-acceptance")).toContainText("Accepted by Anita Mehta");
@@ -99,7 +106,7 @@ test("an approved variation is added to the fee milestones once", async ({ page 
     kind: "variation", title, amount: 85000, days: 5 } }));
   // The client approves with their personal link (public portal API).
   const portal = await ctx.post(`/api/portal/${token}/approvals/${v.id}/decision`, {
-    data: { decision: "approve" }, headers: { Cookie: "" } });
+    data: { decision: "approve", signed_name: "Anita Mehta", agreed: true }, headers: { Cookie: "" } });
   expect(portal.ok()).toBeTruthy();
 
   await page.goto(`/projects/${project.id}`);

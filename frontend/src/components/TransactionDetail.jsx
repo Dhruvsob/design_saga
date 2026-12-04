@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
-import { formatDate, formatINR } from "../lib/format";
+import { formatDate, formatINR, plainEntryText } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
 import {
   X, ArrowSquareOut, PencilSimple, ArrowUUpLeft, FloppyDisk, Warning, Trash,
@@ -180,7 +180,7 @@ export const TransactionDetail = ({ entry, onClose, onChanged }) => {
           <div className="min-w-0">
             <div className="overline text-[var(--accent-strong)]">TRANSACTION DETAIL</div>
             <div className="font-display font-bold text-xl truncate" data-testid="txn-detail-narration">
-              {entry.narration || "Journal entry"}
+              {plainEntryText(entry.narration) || "Journal entry"}
             </div>
             <div className="text-xs text-[var(--ink-2)] mt-0.5 font-mono">
               {formatDate(entry.date)}{entry.reference ? ` · Ref ${entry.reference}` : ""}{entry.created_by_name ? ` · by ${entry.created_by_name}` : ""}

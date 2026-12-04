@@ -6,7 +6,7 @@ import {
 } from "@phosphor-icons/react";
 import api from "../lib/api";
 import { askForm, confirmAction } from "../lib/confirm";
-import { formatDate, formatINR } from "../lib/format";
+import { formatDate, formatDateTime, formatINR } from "../lib/format";
 import { safeFileUrl } from "../lib/url";
 import RowActions from "./RowActions";
 
@@ -237,6 +237,16 @@ export default function ProjectApprovals({ projectId, files = [], onCount }) {
                       <div className="text-sm mt-1">
                         <b>{a.decided_by_name}</b> {a.status === "approved" ? "approved" : "asked for changes"} on {formatDate(a.decided_at)}
                         {a.decision_comment && <span className="text-[var(--ink-2)]">: “{a.decision_comment}”</span>}
+                      </div>
+                    )}
+                    {a.signature && (
+                      <div className="text-xs mt-1 text-[var(--ink-2)]" data-testid={`approval-signature-${a.id}`}
+                           title={`Fingerprint ${a.signature.fingerprint}${a.signature.device ? `\nDevice: ${a.signature.device}` : ""}`}>
+                        Signed as <span className="font-display font-semibold text-[var(--ink)]">{a.signature.name}</span>
+                        {" "}on {formatDateTime(a.signature.at)}
+                        {a.signature.intact === false
+                          ? <span className="text-[var(--danger)] font-semibold"> · Changed after signing</span>
+                          : <span> · Matches what was signed</span>}
                       </div>
                     )}
                     {a.closed_reason && !a.decided_at && <div className="text-xs text-[var(--ink-3)] mt-1">{a.closed_reason}</div>}

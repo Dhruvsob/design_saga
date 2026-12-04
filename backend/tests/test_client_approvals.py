@@ -198,8 +198,16 @@ def ask_drawing():
     return run(ap.request_approval("p1", ap.ApprovalIn(kind="drawing", drawing_id="drw_1"), request=None))
 
 
-def decide(token, approval_id, decision="approve", comment=None):
-    return run(ap.portal_decide(token, approval_id, ap.ClientDecisionIn(decision=decision, comment=comment)))
+def portal_request():
+    from starlette.requests import Request
+    return Request({"type": "http", "method": "POST", "path": "/api/portal/x", "client": ("203.0.113.9", 1),
+                    "headers": [(b"user-agent", b"Test phone")], "scheme": "https", "server": ("gamaa.in", 443)})
+
+
+def decide(token, approval_id, decision="approve", comment=None, signed_name="Mrs Mehta", agreed=True):
+    sign = {"signed_name": signed_name, "agreed": agreed} if decision == "approve" else {}
+    return run(ap.portal_decide(token, approval_id, ap.ClientDecisionIn(decision=decision, comment=comment, **sign),
+                                portal_request()))
 
 
 # ---------------------------------------------------------------- personal links
@@ -354,3 +362,41 @@ def test_summary_counts_approved_variations(env):
     assert out["summary"]["variations_approved_amount"] == 45000
     assert out["summary"]["variations_approved_days"] == 7
     assert out["people"][0]["name"] == "Mrs Mehta" and "token_hash" not in out["people"][0]
+
+
+def test_approving_a_cost_change_needs_a_typed_signature(env):
+    token = add_person()["token"]
+    v = run(ap.request_approval("p1", ap.ApprovalIn(kind="variation", title="Extra wardrobe", amount=30000),
+                                request=None))
+    for name, agreed, words in ((None, True, "Type your full name"), (" a ", True, "Type your full name"),
+                                ("Sunita Mehta", None, "Tick the box"), ("Sunita Mehta", False, "Tick the box")):
+        with pytest.raises(HTTPException) as err:
+            decide(token, v["id"], signed_name=name, agreed=agreed)
+        assert err.value.status_code == 400 and words in err.value.detail
+    assert env.raw.approvals.rows[-1]["status"] == "pending"          # nothing saved
+    assert decide(token, v["id"], signed_name="  Sunita   Mehta ")["status"] == "approved"
+    sig = env.raw.approvals.rows[-1]["signature"]
+    assert sig["name"] == "Sunita Mehta" and sig["contact_name"] == "Mrs Mehta"
+    assert sig["consent"] == ap.SIGN_CONSENT and len(sig["fingerprint"]) == 64
+    assert sig["device"] == "Test phone" and "203.0.113.9" not in str(sig)   # address kept only as a hash
+    audit_row = next(x for x in env.audits if x["action"] == "approval.client.approved")
+    assert audit_row["meta"]["signed_name"] == "Sunita Mehta"
+    # The studio sees whether the request still matches what was signed.
+    listed = run(ap.list_approvals("p1", request=None))
+    mine = next(r for r in listed["approvals"] if r["id"] == v["id"])
+    assert mine["signature"]["intact"] is True
+    env.raw.approvals.rows[-1]["amount"] = 35000
+    listed = run(ap.list_approvals("p1", request=None))
+    assert next(r for r in listed["approvals"] if r["id"] == v["id"])["signature"]["intact"] is False
+
+
+def test_drawings_and_free_changes_need_no_signature(env):
+    token = add_person()["token"]
+    a = ask_drawing()
+    free = run(ap.request_approval("p1", ap.ApprovalIn(kind="variation", title="Swap tiles", amount=0), request=None))
+    ctx = run(portal.resolve(env.raw, token))
+    flags = {r["id"]: r["needs_signature"] for r in run(ap.for_portal(env.raw, ctx, token))}
+    assert flags == {a["id"]: False, free["id"]: False}
+    assert decide(token, a["id"], signed_name=None, agreed=None)["status"] == "approved"
+    assert "signature" not in env.raw.approvals.rows[0]
+    assert decide(token, free["id"], decision="changes", comment="Too dark")["status"] == "changes_requested"

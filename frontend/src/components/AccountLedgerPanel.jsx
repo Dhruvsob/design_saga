@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { PERIOD_PRESETS, computeRange, periodLabel } from "../lib/period";
 import { downloadFile } from "../lib/download";
-import { dateForInput, formatDate, formatINR } from "../lib/format";
+import { dateForInput, formatDate, formatINR, plainEntryText } from "../lib/format";
 import { TransactionDetail } from "./TransactionDetail";
 import {
   X, MagnifyingGlass, Bank, ArrowSquareOut, DownloadSimple, Printer, Plus,
@@ -276,7 +276,7 @@ export const AccountLedgerPanel = ({ account, accounts = [], onClose, clients = 
                   data-testid={`ledger-row-${r.journal_id}`}>
                   <td className="p-3 font-mono text-xs whitespace-nowrap">{formatDate(r.date)}</td>
                   <td className="p-3">
-                    <div>{r.narration || "—"}</div>
+                    <div>{plainEntryText(r.narration) || "—"}</div>
                     {r.reference && <div className="text-[10px] text-[var(--ink-3)] font-mono">Ref: {r.reference}</div>}
                   </td>
                   <td className="p-3 text-right font-mono text-[var(--success)]">{r.debit ? CURRENCY(r.debit) : "—"}</td>

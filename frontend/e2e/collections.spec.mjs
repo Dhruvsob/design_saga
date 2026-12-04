@@ -306,7 +306,7 @@ test("adding a lead with a phone number already on file asks before creating a d
   await page.getByTestId("lead-name").fill(`Again ${uid()}`);
   await page.getByTestId("lead-form").getByPlaceholder(/phone/i).fill(`+91 ${phone}`);
   await page.getByTestId("lead-submit").click();
-  await expect(page.getByTestId("confirm-dialog")).toContainText("already a lead with this phone number");
+  await expect(page.getByTestId("confirm-dialog")).toContainText("same phone number");
   await page.getByTestId("confirm-cancel").click();
   const same = (await json(ctx.get("/api/leads"))).filter((l) => String(l.phone || "").replace(/\D/g, "").endsWith(phone));
   expect(same, "cancel keeps a single lead").toHaveLength(1);

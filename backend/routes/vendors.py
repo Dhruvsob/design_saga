@@ -36,7 +36,7 @@ import hashlib
 
 from core.db import db
 from core.scoped_db import sdb
-from core.helpers import business_today, iso_now, new_id
+from core.helpers import business_today, iso_now, new_id, payment_method_words
 from core.deps import require_user
 from core.tenancy import user_org_id
 from core.rbac import has_permission
@@ -1135,7 +1135,7 @@ async def _create_vendor_payment_locked(user: dict, payload: VendorPaymentIn, ba
         })
     je_lines.append({
         "account_id": bank_acc["id"], "debit": 0, "credit": float(payload.amount),
-        "description": f"Paid via {payload.payment_method}",
+        "description": f"Paid by {payment_method_words(payload.payment_method)}",
     })
 
     pmt = payload.model_dump()

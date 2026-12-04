@@ -114,3 +114,20 @@ def test_client_statement_pdf_renders_opening_and_running_balances():
         _org(), from_date="2026-11-01", to_date="2026-11-30",
     )
     assert pdf.startswith(b"%PDF") and len(pdf) > 2000
+
+
+def test_quotation_pdf_prints_the_clients_online_signature_for_that_version_only():
+    sig = {"name": "Sunita Mehta", "at": "2026-12-04T10:15:00+00:00", "fingerprint": "ab" * 32}
+    doc = {"type": "turnkey", "number": "QT-9", "version": 2, "client_name": "Mehta",
+           "cost": {"grand_total": 450000},
+           "approval": {"client_status": "approved", "client_version": 2, "client_total": 450000,
+                        "client_signature": sig}}
+    signed = server.client_signature_for_pdf(doc)
+    assert signed["name"] == "Sunita Mehta"
+    assert "2026-12-04 10:15 UTC" in signed["line"] and "Ref abababababab" in signed["line"]
+    assert server.generate_quotation_pdf_adv(doc, _org(None)).startswith(b"%PDF")
+    assert server.client_signature_for_pdf({**doc, "version": 3}) is None              # edited since
+    assert server.client_signature_for_pdf({**doc, "cost": {"grand_total": 500000}}) is None
+    assert server.client_signature_for_pdf(
+        {**doc, "approval": {**doc["approval"], "client_status": "changes_requested"}}) is None
+    assert server.client_signature_for_pdf({"version": 1}) is None

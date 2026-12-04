@@ -22,6 +22,9 @@ function approvalFileUrl(value) {
   return safeExternalUrl(value);
 }
 
+// Same words the server stores with each signature.
+const SIGN_CONSENT = "I agree that typing my name here is my signature, and that I approve this as shown, including the amount.";
+
 const ACK_LABEL = { awaiting: "Awaiting receipt", partly_acknowledged: "Partly acknowledged", acknowledged: "Received" };
 
 function TransmittalCard({ t, onAcknowledge }) {
@@ -90,16 +93,21 @@ function Section({ label, title, children, testid }) {
 function ApprovalCard({ a, viewer, studio, onDecide }) {
   const [mode, setMode] = useState(null);     // null | "approve" | "changes"
   const [comment, setComment] = useState("");
+  const [signedName, setSignedName] = useState(viewer.name || "");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const file = approvalFileUrl(a.file_url);
   const submit = async (e) => {
     e.preventDefault();
     if (mode === "changes" && !comment.trim()) { setError("Say what should change."); return; }
+    const signing = mode === "approve" && a.needs_signature;
+    if (signing && signedName.replace(/[^\p{L}\p{N}]/gu, "").length < 2) { setError("Type your full name to sign."); return; }
+    if (signing && !agreed) { setError("Tick the box to confirm your signature."); return; }
     setBusy(true);
     setError("");
     try {
-      await onDecide(a, mode, comment.trim());
+      await onDecide(a, mode, comment.trim(), signing ? { signed_name: signedName.trim(), agreed: true } : {});
     } catch (ex) {
       setError(ex?.response?.data?.detail || "Could not save your decision. Please try again.");
       setBusy(false);
@@ -135,13 +143,28 @@ function ApprovalCard({ a, viewer, studio, onDecide }) {
               <textarea placeholder="Comment" className="input-flat w-full mt-1 min-h-[84px]" value={comment} maxLength={1000}
                 onChange={(e) => setComment(e.target.value)} autoFocus data-testid="portal-decision-comment" />
             </label>
+            {mode === "approve" && a.needs_signature && (
+              <div className="border border-[var(--line)] p-3 space-y-2" data-testid="portal-signature">
+                <div className="overline">SIGN</div>
+                <label className="block text-xs text-[var(--ink-2)]">
+                  Type your full name
+                  <input className="input-flat w-full mt-1 font-display text-lg" value={signedName} maxLength={80}
+                         autoComplete="name" onChange={(e) => setSignedName(e.target.value)} data-testid="portal-signed-name" />
+                </label>
+                <label className="flex items-start gap-2 text-xs cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
+                         data-testid="portal-sign-agree" />
+                  <span>{SIGN_CONSENT}</span>
+                </label>
+              </div>
+            )}
             {mode === "approve" && (
-              <p className="text-xs text-[var(--ink-3)]">You are approving this as {viewer.name}. {studio} will see your name, the date and time.</p>
+              <p className="text-xs text-[var(--ink-3)]">You are approving this as {viewer.name}. {studio} will see your name, the date and time{a.needs_signature ? ", and your signature" : ""}.</p>
             )}
             {error && <p className="text-sm text-[var(--danger)]" role="alert">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <button className="btn-primary" disabled={busy} data-testid="portal-decision-confirm">
-                {busy ? "Saving…" : mode === "approve" ? "Confirm approval" : "Send back to the studio"}
+                {busy ? "Saving…" : mode === "approve" ? (a.needs_signature ? "Sign and approve" : "Confirm approval") : "Send back to the studio"}
               </button>
               <button type="button" className="btn-ghost" onClick={() => { setMode(null); setError(""); }} disabled={busy}>Cancel</button>
             </div>
@@ -192,9 +215,11 @@ export default function ClientPortal() {
     setMsg("");
   };
 
-  const decide = async (a, mode, comment) => {
-    await api.post(`/portal/${token}/approvals/${a.id}/decision`, { decision: mode === "approve" ? "approve" : "changes", comment: comment || null });
-    setNotice(mode === "approve" ? `Thank you. "${a.title}" is approved.` : `Thanks. The studio has your comments on "${a.title}".`);
+  const decide = async (a, mode, comment, signature = {}) => {
+    await api.post(`/portal/${token}/approvals/${a.id}/decision`, { decision: mode === "approve" ? "approve" : "changes", comment: comment || null, ...signature });
+    setNotice(mode === "approve"
+      ? `Thank you. "${a.title}" is ${signature.signed_name ? "signed and approved" : "approved"}.`
+      : `Thanks. The studio has your comments on "${a.title}".`);
     await load();
   };
 
@@ -376,6 +401,7 @@ export default function ClientPortal() {
                     <div className="text-xs text-[var(--ink-2)]">
                       {KIND[a.kind]}{a.kind === "variation" ? ` · ${signed(Number(a.amount || 0))}` : ""} · {a.decided_by_name} · {formatDate(a.decided_at)}
                     </div>
+                    {a.signed_name && <div className="text-xs mt-1 text-[var(--ink-2)]">Signed as <span className="font-display font-semibold">{a.signed_name}</span></div>}
                     {a.decision_comment && <div className="text-sm mt-1 [overflow-wrap:anywhere]">“{a.decision_comment}”</div>}
                   </div>
                   <span className={`status-chip ${cls}`}>{label}</span>

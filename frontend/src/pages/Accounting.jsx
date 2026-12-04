@@ -534,6 +534,9 @@ function OwnerWithdrawalForm({ accounts, banks, onClose, onSaved }) {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {   // opened before the accounts loaded
+    if (!form.paid_from_account_id && banks[0]?.id) setForm((f) => ({ ...f, paid_from_account_id: banks[0].id }));
+  }, [banks, form.paid_from_account_id]);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -748,6 +751,15 @@ function ClientRefundForm({ banks, clients, projects, incomeAccounts, onClose, o
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Opened before the account lists loaded: fill the defaults once they arrive.
+  useEffect(() => {
+    setForm((f) => {
+      const bank = f.bank_account_id || banks[0]?.id || "";
+      const income = f.income_account_id || fee?.id || "";
+      return bank === f.bank_account_id && income === f.income_account_id
+        ? f : { ...f, bank_account_id: bank, income_account_id: income };
+    });
+  }, [banks, fee?.id]);
   const clientProjects = projects.filter((p) => p.client_id === form.client_id);
   const submit = async (event) => {
     event.preventDefault();
@@ -1893,6 +1905,7 @@ function CollectionsDue({ banks, incomeAccounts, clients, projects, vendors, onS
 const isIncentiveName = (name) => /commission|incentive/i.test(String(name || ""));
 
 const PAYMENT_METHOD_CODES = ["cash", "bank_transfer", "upi", "cheque", "credit_card", "online", "other"];
+const METHOD_OPTION_LABEL = { cash: "Cash", bank_transfer: "Bank transfer", upi: "UPI", cheque: "Cheque", credit_card: "Credit card", online: "Online", other: "Other" };
 
 function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txnAccs, clients, projects, vendors, employees, journal, page, onPage, onSubmit, loadFailed = false }) {
   const [detail, setDetail] = useState(null);
@@ -2074,7 +2087,7 @@ function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txn
           )}
 
           <select aria-label="Payment method" className="input-flat" value={form.payment_method} onChange={(e) => { const method = e.target.value; const compatible = compatibleAccount(payAccounts, method); setForm({ ...form, payment_method: method, [kind === "income" ? "bank_account_id" : "paid_from_account_id"]: compatible?.id || (kind === "income" ? form.bank_account_id : form.paid_from_account_id) }); }}>
-            {PAYMENT_METHOD_CODES.filter((m) => activeMethods.includes(m) || m === form.payment_method).map((m) => <option key={m}>{m}</option>)}
+            {PAYMENT_METHOD_CODES.filter((m) => activeMethods.includes(m) || m === form.payment_method).map((m) => <option key={m} value={m}>{METHOD_OPTION_LABEL[m] || m}</option>)}
           </select>
           <input className="input-flat" placeholder="Reference no." value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
           <input className="input-flat md:col-span-3" placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />

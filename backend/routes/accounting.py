@@ -21,7 +21,7 @@ import hashlib
 
 from core.db import db
 from core.scoped_db import current_org_id, sdb
-from core.helpers import business_today, now_utc, iso_now, new_id
+from core.helpers import business_today, now_utc, iso_now, new_id, payment_method_words
 from core.deps import require_user
 from core.downloads import content_disposition
 from core.rbac import has_any_permission, has_permission
@@ -2063,7 +2063,7 @@ async def create_income(payload: IncomeIn, request: Request,
                 raise HTTPException(status_code=409, detail="Accounts Receivable account is unavailable")
             income = receivable
 
-    narration = payload.notes or f"Payment received via {payload.payment_method}"
+    narration = payload.notes or f"Payment received by {payment_method_words(payload.payment_method)}"
     if cash_basis_invoice:
         # Split the receipt between revenue and the GST it contains, in the
         # invoice's own proportion, so GST on money received is not booked as income.

@@ -171,3 +171,13 @@ export function statusLabel(code) {
   const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+// Older entries were saved as "Payment received via bank_transfer"; show the
+// method in plain words without changing the saved record (2026-12-04).
+const METHOD_WORDS = { bank_transfer: "bank transfer", credit_card: "credit card", upi: "UPI", cash: "cash",
+  cheque: "cheque", online: "online payment", card: "card", other: "other" };
+export function plainEntryText(text) {
+  if (typeof text !== "string") return text;
+  return text.replace(/\bvia (bank_transfer|credit_card|upi|cash|cheque|online|card|other)\b/g,
+    (_m, code) => `by ${METHOD_WORDS[code]}`);
+}

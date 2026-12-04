@@ -46,6 +46,18 @@ class TwoFactorCodeIn(BaseModel):
     password: Optional[str] = Field(default=None, max_length=200)
 
 
+class TwoFactorPolicyIn(BaseModel):
+    admins_must_use: bool
+
+
+async def admins_must_use_two_step(org_id: Optional[str]) -> bool:
+    """The studio's rule that every admin uses two-step sign-in."""
+    if not org_id:
+        return False
+    org = await db.organizations.find_one({"org_id": org_id}, {"_id": 0, "security_policy": 1}) or {}
+    return bool((org.get("security_policy") or {}).get("admins_must_use_two_step"))
+
+
 # ------------------------------------------------------------------ helpers
 def _as_utc(value):
     from routes.auth import _utc_datetime
@@ -251,9 +263,14 @@ async def two_factor_status(request: Request,
     doc = await db.user_two_factor.find_one({"user_id": user["user_id"]}, {"_id": 0}) or {}
     full = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "password_hash": 1}) or {}
     pending_until = _as_utc(doc.get("pending_expires_at"))
+    admins_must = await admins_must_use_two_step(user.get("org_id"))
+    is_admin = has_permission(user, "*.*")
     return {
         "available": tf.available(),
         "enabled": bool(doc.get("enabled")),
+        "is_admin": is_admin,
+        "admins_must_use": admins_must,
+        "required_for_you": bool(admins_must and is_admin and not doc.get("enabled")),
         "enabled_at": doc.get("enabled_at"),
         "last_used_at": doc.get("last_used_at"),
         "recovery_codes_left": len(doc.get("recovery_hashes") or []) if doc.get("enabled") else 0,
@@ -372,6 +389,44 @@ async def two_factor_new_recovery_codes(payload: TwoFactorCodeIn, request: Reque
 
 
 # ------------------------------------------------------------------ admin
+@router.put("/auth/two-factor/policy")
+async def set_two_factor_policy(payload: TwoFactorPolicyIn, request: Request,
+                                session_token: Optional[str] = Cookie(default=None),
+                                authorization: Optional[str] = Header(default=None)):
+    """Ask every admin of the studio to use two-step sign-in. Admins without it
+    see a reminder on every page until they set it up; nobody is locked out.
+    Turning it on needs two-step on the account of the admin doing it."""
+    admin = await require_user(request, session_token, authorization)
+    if not has_permission(admin, "*.*"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    _require_own_change_allowed(request)
+    org_id = admin.get("org_id")
+    if not org_id:
+        raise HTTPException(status_code=400, detail="This setting belongs to a studio account.")
+    if payload.admins_must_use and not await two_factor_enabled(admin["user_id"]):
+        raise HTTPException(status_code=409,
+                            detail="Turn on two-step sign-in for your own account first, from Security.")
+    before = await admins_must_use_two_step(org_id)
+    await db.organizations.update_one(
+        {"org_id": org_id},
+        {"$set": {"security_policy.admins_must_use_two_step": payload.admins_must_use,
+                  "security_policy.updated_at": iso_now(),
+                  "security_policy.updated_by": admin["user_id"]}})
+    if before != payload.admins_must_use:
+        await audit(admin, "org.two_factor_policy", target=org_id, target_type="organization",
+                    meta={"admins_must_use": payload.admins_must_use}, org_id=org_id)
+        if payload.admins_must_use:
+            try:
+                from core.notifications import emit_admins
+                await emit_admins("info", "Admins now need two-step sign-in",
+                                  f"{admin.get('name') or 'An admin'} asked every admin to turn it on. "
+                                  "Open Security (the shield next to your name) to set it up.",
+                                  link="/dashboard?security=1", priority="high", org_id=org_id)
+            except Exception:
+                pass
+    return {"admins_must_use": payload.admins_must_use}
+
+
 @router.post("/rbac/users/{user_id}/two-factor/reset")
 async def admin_reset_two_factor(user_id: str, request: Request,
                                  session_token: Optional[str] = Cookie(default=None),

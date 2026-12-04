@@ -539,3 +539,38 @@ test("desktop alerts are a per-person choice on each computer", () => {
   N.permission = "default";
   assert.equal(alertSupport({ Notification: N }), "supported");
 });
+
+import { alignmentPositions, byteCapacity, formatBits, makeQr, qrPath, rsRemainder, versionBits } from "./qrcode.js";
+
+test("QR code: error correction and format bits match the standard's examples", () => {
+  const data = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17];
+  assert.deepEqual(rsRemainder(data, 10), [196, 35, 39, 119, 235, 215, 231, 226, 93, 23]);
+  assert.equal(formatBits(0, 0).toString(2).padStart(15, "0"), "101010000010010");
+  assert.equal(formatBits(0, 5).toString(2).padStart(15, "0"), "100000011001110");
+  assert.equal(versionBits(7), 0x7c94);
+  assert.deepEqual([1, 2, 5, 9, 10, 20].map(byteCapacity), [14, 26, 84, 180, 213, 666]);
+  assert.deepEqual(alignmentPositions(20), [6, 34, 62, 90]);
+});
+
+test("QR code: an authenticator link fits, with finder squares in three corners", () => {
+  const uri = "otpauth://totp/Gamaa%20ERP:someone%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Gamaa%20ERP&algorithm=SHA1&digits=6&period=30";
+  const qr = makeQr(uri);
+  assert.equal(qr.size, qr.version * 4 + 17);
+  for (const [x, y] of [[0, 0], [qr.size - 7, 0], [0, qr.size - 7]]) {
+    assert.equal(qr.modules[y][x], true);
+    assert.equal(qr.modules[y + 1][x + 1], false);
+    assert.equal(qr.modules[y + 3][x + 3], true);
+  }
+  assert.equal(qr.modules[qr.size - 8][8], true);
+  assert.match(qrPath(qr), /^M\d+,\d+h1v1h-1z/);
+  assert.throws(() => makeQr("x".repeat(700)), /too long/);
+});
+
+import { plainEntryText } from "./format.js";
+
+test("old entry text shows the payment method in plain words", () => {
+  assert.equal(plainEntryText("Payment received via bank_transfer"), "Payment received by bank transfer");
+  assert.equal(plainEntryText("Paid via credit_card"), "Paid by credit card");
+  assert.equal(plainEntryText("Fee for the via_duct project"), "Fee for the via_duct project");
+  assert.equal(plainEntryText(null), null);
+});

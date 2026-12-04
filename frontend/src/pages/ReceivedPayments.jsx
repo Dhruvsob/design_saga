@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { HandCoins, ArrowSquareOut, Notebook, FilePdf } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import api from "../lib/api";
-import { formatDate } from "../lib/format";
+import { formatDate, plainEntryText } from "../lib/format";
 import PageHero from "../components/PageHero";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
 import { usePaged } from "../components/Pager";
@@ -76,7 +76,7 @@ export default function ReceivedPayments() {
                   <td className="p-3 text-xs whitespace-nowrap">{formatDate(r.date)}</td>
                   <td className="p-3"><div className="font-semibold">{r.party || "—"}</div><div className="text-xs text-[var(--ink-2)]">{r.project_name || ""}</div></td>
                   <td className="p-3">{link ? <Link to={link} className="text-[var(--accent-strong)] hover:underline">{r.source_label}</Link> : r.source_label}
-                    <div className="text-xs text-[var(--ink-3)] truncate max-w-[260px]">{r.narration}</div></td>
+                    <div className="text-xs text-[var(--ink-3)] truncate max-w-[260px]">{plainEntryText(r.narration)}</div></td>
                   <td className="p-3 text-xs">{r.account}</td>
                   <td className="p-3 text-xs font-mono">{r.reference || "—"}</td>
                   <td className="p-3 text-right tabular-nums font-semibold text-[var(--success)]">{inr(r.amount)}</td>

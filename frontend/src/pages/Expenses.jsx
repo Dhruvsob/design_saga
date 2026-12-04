@@ -498,6 +498,7 @@ function ExpenseDetail({ expId, accounts, isAdmin, isFinance, canCreate, canMana
   const [exp, setExp] = useState(null);
   const [comment, setComment] = useState("");
   const [payFrom, setPayFrom] = useState(accounts[0]?.id || "");
+  useEffect(() => { if (!payFrom && accounts[0]?.id) setPayFrom(accounts[0].id); }, [accounts, payFrom]);   // accounts loaded late
   const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
 
   const load = async () => { try { const { data } = await api.get(`/expenses/${expId}`); setExp(data); } catch (e) { setErr(fmtErr(e?.response?.data?.detail)); } };

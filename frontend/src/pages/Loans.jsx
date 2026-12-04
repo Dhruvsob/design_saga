@@ -192,6 +192,9 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
     tenure_months: 36, start_date: dateForInput(new Date()), emi_day: "",   // blank: the day you pay is entered
     disbursement_account_id: accounts[0]?.id || "", account_number: "", notes: "",
   });
+  useEffect(() => {   // accounts loaded after the form opened
+    if (!f.disbursement_account_id && accounts[0]?.id) setF((x) => ({ ...x, disbursement_account_id: accounts[0].id }));
+  }, [accounts, f.disbursement_account_id]);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
 
   // Live EMI preview
@@ -263,6 +266,7 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
 function LoanDetailModal({ loanId, accounts, canEdit, canDelete, canTransact, onClose, onArchived, onChange }) {
   const [loan, setLoan] = useState(null);
   const [payFrom, setPayFrom] = useState(accounts[0]?.id || "");
+  useEffect(() => { if (!payFrom && accounts[0]?.id) setPayFrom(accounts[0].id); }, [accounts, payFrom]);   // accounts loaded late
   const [busyIdx, setBusyIdx] = useState(-1);
   const [err, setErr] = useState("");
   const [prepayAmt, setPrepayAmt] = useState("");

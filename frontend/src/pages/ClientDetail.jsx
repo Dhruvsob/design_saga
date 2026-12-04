@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
 import CommentsPanel from "../components/CommentsPanel";
 import ActivityTimeline from "../components/ActivityTimeline";
-import { formatDate, formatINR, statusLabel } from "../lib/format";
+import { formatDate, formatINR, statusLabel, plainEntryText } from "../lib/format";
 import {
   ArrowLeft, PencilSimple, Archive, ArrowCounterClockwise, CaretRight, X, Warning, Plus, FilePdf,
 } from "@phosphor-icons/react";
@@ -230,7 +230,7 @@ export default function ClientDetail() {
                     {(ledger.entries || []).map((e, i) => (
                       <tr key={i} className="border-b border-[var(--line-soft)]">
                         <td className="px-4 py-2 font-mono text-xs">{formatDate(e.date)}</td>
-                        <td className="px-4 py-2 text-sm">{e.narration || e.memo || "—"}</td>
+                        <td className="px-4 py-2 text-sm">{plainEntryText(e.narration || e.memo) || "—"}</td>
                         <td className="px-4 py-2 font-mono text-xs text-right text-[var(--success)]">{e.inflow ? inr(e.inflow) : "—"}</td>
                         <td className="px-4 py-2 font-mono text-xs text-right text-[var(--danger)]">{e.outflow ? inr(e.outflow) : "—"}</td>
                         <td className="px-4 py-2 font-mono text-xs text-right font-semibold">{inr(e.balance ?? e.running_balance)}</td>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { makeQr, qrPath } from "../lib/qrcode";
 import { Check, Copy, DeviceMobile, DownloadSimple, ShieldCheck, Warning } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import api from "../lib/api";
@@ -12,6 +13,24 @@ import {
 // Two-step sign-in with an authenticator app (2026-12-04), inside the Security
 // dialog. Confirm steps are inline because the shared confirm dialog would
 // open behind this one.
+
+// Black on white whatever the theme, because phone cameras read that best.
+function SetupQr({ uri }) {
+  const qr = useMemo(() => {
+    try { return uri ? makeQr(uri) : null; } catch { return null; }
+  }, [uri]);
+  if (!qr) return null;
+  const side = qr.size + 8;
+  return (
+    <div className="mt-2 inline-block rounded-lg bg-white p-1 border border-[var(--line)]">
+      <svg viewBox={`0 0 ${side} ${side}`} width="176" height="176" shapeRendering="crispEdges"
+           role="img" aria-label="QR code to scan with your authenticator app" data-testid="two-step-qr">
+        <rect width={side} height={side} fill="#fff" />
+        <path d={qrPath(qr)} fill="#000" />
+      </svg>
+    </div>
+  );
+}
 
 async function copyText(text, what) {
   try {
@@ -86,6 +105,40 @@ function RecoveryCodes({ codes, account, onDone }) {
           <Check size={14} /> Done
         </button>
       </div>
+    </div>
+  );
+}
+
+// Studio rule, for admins: every admin should use two-step sign-in. Nobody is
+// locked out; admins without it see a reminder on every page.
+function AdminRule({ status, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const on = Boolean(status.admins_must_use);
+  const change = async () => {
+    setBusy(true); setError("");
+    try {
+      const { data } = await api.put("/auth/two-factor/policy", { admins_must_use: !on });
+      onChanged(Boolean(data.admins_must_use));
+      toast.success(data.admins_must_use ? "Every admin will be asked to use two-step sign-in" : "Rule turned off");
+    } catch (e) {
+      setError(errText(e, "Could not change the rule."));
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-4 rounded-lg border border-[var(--line)] p-3" data-testid="two-step-admin-rule">
+      <label className="flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" className="mt-0.5" checked={on} disabled={busy} onChange={change}
+               data-testid="two-step-admin-rule-toggle" />
+        <span className="text-sm">
+          <span className="font-semibold">Ask every admin to use it</span>
+          <span className="block text-[11px] text-[var(--ink-3)] mt-0.5">
+            Admins can change anything, so their accounts matter most. Admins without two-step see a reminder on every page until they set it up.
+            {!status.enabled && !on && " Turn it on for yourself first."}
+          </span>
+        </span>
+      </label>
+      {error && <div className="text-xs text-[var(--danger)] mt-2" role="alert">{error}</div>}
     </div>
   );
 }
@@ -205,17 +258,27 @@ export default function TwoStepSignIn() {
             </div>
           </div>
         ) : status.available ? (
-          <div className="flex justify-end mt-3">
+          <div className="mt-3">
+          {status.required_for_you && (
+            <div className="mb-3 rounded-lg border border-[var(--warning)] p-3 text-xs text-[var(--ink)]" role="note" data-testid="two-step-required">
+              Your studio asks every admin to use two-step sign-in. It takes about two minutes.
+            </div>
+          )}
+          <div className="flex justify-end">
             <button type="button" className="btn-primary" data-testid="two-step-set-up"
                     onClick={() => (status.needs_password ? reset("password") : startSetup())} disabled={busy}>
               <DeviceMobile size={14} /> Set up two-step sign-in
             </button>
+          </div>
           </div>
         ) : (
           <div className="text-xs text-[var(--ink-3)] mt-3">Not available on this server yet. Ask your administrator.</div>
         )
       )}
       {status && step === "summary" && !status.needs_password && error && <div className="mt-2">{errorLine}</div>}
+      {status && step === "summary" && status.is_admin && (
+        <AdminRule status={status} onChanged={(next) => setStatus((s) => ({ ...s, admins_must_use: next }))} />
+      )}
 
       {step === "password" && (
         <form onSubmit={startSetup} className="space-y-3 mt-3">
@@ -234,7 +297,11 @@ export default function TwoStepSignIn() {
           <ol className="list-decimal pl-5 space-y-2 text-sm text-[var(--ink-2)]">
             <li>On your phone, open an authenticator app: Google Authenticator, Microsoft Authenticator or similar (free).</li>
             <li>
-              Add an account, choose <b>Enter a setup key</b>, and type this key. Name it {setup.issuer}; choose time-based if asked.
+              Add an account and scan this code with the app.
+              <SetupQr uri={setup.uri} />
+              <div className="mt-1 text-xs">
+                Can't scan? Choose <b>Enter a setup key</b> instead and type this key. Name it {setup.issuer}; choose time-based if asked.
+              </div>
               <div className="mt-2 flex items-center gap-2">
                 <code className="flex-1 min-w-0 break-all rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 font-mono text-sm text-[var(--ink)] select-all"
                       data-testid="two-step-key">{setup.key}</code>

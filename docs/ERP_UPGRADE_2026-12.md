@@ -576,6 +576,55 @@ Two free features from roadmap item 8. Both use only what browsers and phones al
 - **Require two-step sign-in for Admins?** Not built. It could be a studio setting that asks Admins and Directors to set it up at their next sign-in.
 - **Keep `AUDIT_HMAC_KEY` unchanged.** Changing it on the server would make every saved authenticator key unreadable. People could still sign in with a recovery code or after an admin reset.
 
+## Batch 11: health check, the QR code, an admin rule, and signed client approvals
+
+The owner asked for everything added so far to be checked, for the open items to be finished, and for useful new features.
+
+### Health check of everything added so far
+
+The full browser suite (93 tests on desktop) and the bug sweep were run against the local stack.
+
+- 84 tests passed. The other three were looked at one by one:
+  - **Refund form (real bug, fixed).** If the form opened before the account lists loaded, "Paid from" and "Fee income" stayed blank, and saving failed with "Please fill out this field". The form now fills them in once the lists arrive. Four other forms had the same gap and got the same fix: owner withdrawal, paying an expense claim, a new loan, and a loan payment.
+  - **Lead duplicate warning (test out of date).** The test still expected the wording from before batch 8. It now checks the current message.
+  - **Vendor bill from a purchase order (a browser stall).** It passed when run again alone.
+- **Bug sweep (one wording bug, fixed).** "bank_transfer" showed as raw text on Received payments and in the Daybook. It came from entry text written by the server ("Payment received via bank_transfer"). New entries now say "Payment received by bank transfer". Older entries are shown in plain words too, without changing the saved record. The payment-method picker on the Accounting form also showed raw codes; it now shows plain names.
+
+### What changed
+
+- **QR code for two-step setup.** Setup now shows a QR code to scan, with the typed key kept as a fallback. The QR code is drawn by a small encoder written for this ERP (`frontend/src/lib/qrcode.js`), so no new package was needed. It was checked in three ways:
+  - against published reference values: the error-correction example, format and version bits, capacities, and alignment positions;
+  - by reading back every size from 1 to 20 with a separate decoder, written from the standard without sharing the encoder's code;
+  - by reading back the QR code from the live setup screen, which gave the account's exact authenticator link.
+- **Ask every admin to use two-step sign-in.** A switch in Security, for admins only. Turning it on needs two-step on the account of the admin doing it. Admins without two-step see a reminder at the top of every page, with "Set it up now". Nobody is locked out. Turning it on tells the other admins in the bell. Every change is recorded in the Audit Log, and the Connections page shows whether the rule is on.
+- **Signed client approvals.** In the client portal, approving a quotation, or a change that moves the cost, now asks the client to type their full name and tick "I agree that typing my name here is my signature…". The record keeps:
+  - the typed name, time, contact, the consent wording and device;
+  - the source address, as a hash only;
+  - a fingerprint of exactly what was approved.
+
+  The studio sees "Signed as … · Matches what was signed" on the project's Client approvals. If the request is edited afterwards, it shows "Changed after signing". The quotation PDF prints the typed name on the client signature line with "Signed online … Ref …", but only for the exact version and total that was signed. Drawings, documents, selections and changes with no cost stay one click. A new version sent to the client clears the old signature.
+
+### Verification (batch 11)
+
+- Backend: 937 passed (new tests for the admin rule, the signature rules and the signed PDF line). Bandit found nothing, and the secret scan passed.
+- Frontend: lint passed with no warnings, the JSX check passed, the logic tests passed (42, including the QR reference values), and the build passed.
+- Browser suite: the three earlier failures, plus the updated portal tests, passed when run again (6 of 6). The portal quotation test now:
+  - checks that approving without the tick is refused;
+  - signs with a changed name;
+  - checks "Signed as …" in the client's record.
+- Browser checks on the local stack:
+  - the admin switch refused to turn on before the admin had two-step;
+  - setup showed the QR code, which decoded to the account's link;
+  - two-step turned on with a code worked out as an authenticator app would;
+  - the switch then turned on;
+  - the reminder banner appeared for an admin without two-step, and its button opened Security with the note;
+  - the portal refused an approval without a name, then accepted a signed one;
+  - the studio saw the signature line;
+  - the signing form fitted a phone screen.
+- Not checked in the browser:
+  - a real phone scanning the QR code. The live QR code decoded correctly with the separate decoder, but no phone camera was available;
+  - the signed quotation PDF as an image (covered by a backend test). Consultancy proposals use a different PDF and do not print the signature yet.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
@@ -585,9 +634,10 @@ Two free features from roadmap item 8. Both use only what browsers and phones al
 5. E2E coverage for Library, Timesheets and Super Admin.
 6. Done in batch 5, deployed on 2026-12-04: the profitability card never shows the project value as the fee.
 7. Done in batch 6, deployed on 2026-12-04: overdue task escalation, the reminder fix for tasks assigned on the board, registration numbers, and task dictation.
-8. Free, for later: Google Meet links (with the owner testing on their own Google account), e-signature on client approvals, mood boards and webhooks. The duplicate check was done in batch 8, the daily site report in batch 9, and desktop alerts and two-step sign-in in batch 10.
+8. Free, for later: Google Meet links (with the owner testing on their own Google account), mood boards and webhooks. Signed client approvals were done in batch 11. The duplicate check was done in batch 8, the daily site report in batch 9, and desktop alerts and two-step sign-in in batch 10.
 9. Done in batch 7, deployed on 2026-12-04: the security review, plain server error messages, surviving a server restart, blank number boxes, the Bank Charges fix, and plain-language Accounting.
 10. Practice-management gaps from batch 7: win rate by lead source was done in batch 8; the lessons-learned record and sub-consultant pass-through with markup were done in batch 9.
 11. Done in batch 8, deployed on 2026-12-04: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.
 12. Done in batch 9, deployed on 2026-12-04: daily site reports, lessons learned, and vendor costs billed to the client with a markup.
-13. Done in batch 10, deployed on 2026-12-04: two-step sign-in with an authenticator app, and desktop alerts. A QR code for setup and an Admin-only requirement wait for the owner's decision.
+13. Done in batch 10, deployed on 2026-12-04: two-step sign-in with an authenticator app, and desktop alerts. The QR code for setup and the admin rule were added in batch 11, without a new package.
+14. Batch 11 (not deployed yet): the health check and its fixes, the QR code, the admin two-step rule, and signed client approvals.

@@ -4457,6 +4457,24 @@ def _client_rate(item: dict) -> float:
     return float(rate + percent_of(rate, item.get("margin_pct", 0) or 0))
 
 
+def client_signature_for_pdf(doc: dict) -> Optional[dict]:
+    """The client's online signature, only when it is for this exact version
+    and total (a later edit makes a new version, which prints unsigned)."""
+    approval = doc.get("approval") or {}
+    sig = approval.get("client_signature")
+    if approval.get("client_status") != "approved" or not isinstance(sig, dict) or not sig.get("name"):
+        return None
+    if int(approval.get("client_version") or 0) != int(doc.get("version") or 1):
+        return None
+    total = float((doc.get("cost") or {}).get("grand_total") or 0)
+    if approval.get("client_total") is not None and abs(float(approval["client_total"]) - total) > 0.5:
+        return None
+    when = str(sig.get("at") or "")[:16].replace("T", " ")
+    return {"name": sig["name"],
+            "line": f"Signed online by {sig['name']} on {when} UTC in the client portal. "
+                    f"Ref {str(sig.get('fingerprint') or '')[:12]}"}
+
+
 def generate_quotation_pdf_adv(doc: dict, org: Optional[dict] = None) -> bytes:
     from core.pdf_brand import Brand, BrandedPDF, draw_letterhead, draw_bank_block
     brand = Brand(org)
@@ -4824,6 +4842,17 @@ def generate_quotation_pdf_adv(doc: dict, org: Optional[dict] = None) -> bytes:
     pdf.cell(75, 5, _safe("Authorised signatory"), 0, 0)
     pdf.set_xy(115, y + 32)
     pdf.cell(75, 5, _safe("Authorised signatory"), 0, 1)
+    signed = client_signature_for_pdf(doc)
+    if signed:
+        # Signed online in the client portal: the typed name sits on the line.
+        pdf.set_text_color(*ink)
+        pdf.set_xy(115, y + 15)
+        pdf.set_font("Helvetica", "I", 15)
+        pdf.cell(75, 9, _safe(signed["name"]), 0, 1)
+        pdf.set_xy(115, y + 37)
+        pdf.set_font("Helvetica", "", 7.5)
+        pdf.set_text_color(*grey)
+        pdf.multi_cell(75, 3.6, _safe(signed["line"]))
 
     # Payment details from Company Settings, for advance/milestone payments.
     if brand.has_bank:

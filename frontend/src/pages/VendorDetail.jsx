@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../lib/api";
-import { dateForInput, formatDate, roundPaise, formatINR } from "../lib/format";
+import { dateForInput, formatDate, roundPaise, formatINR, plainEntryText } from "../lib/format";
 import { safeFileUrl } from "../lib/url";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
@@ -597,7 +597,7 @@ function Ledger({ data }) {
                   }`}>{e.type}</span>
                 </Td>
                 <Td className="font-mono text-xs">{e.ref}</Td>
-                <Td>{e.narration}</Td>
+                <Td>{plainEntryText(e.narration)}</Td>
                 <Td className="text-right font-mono">{e.debit ? INR_D(e.debit) : "—"}</Td>
                 <Td className="text-right font-mono">{e.credit ? INR_D(e.credit) : "—"}</Td>
                 <Td className="text-right font-mono font-semibold">{INR(e.balance)}</Td>

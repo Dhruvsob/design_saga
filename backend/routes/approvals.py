@@ -81,6 +81,53 @@ class PersonIn(FiniteModel):
 class ClientDecisionIn(FiniteModel):
     decision: Literal["approve", "changes"]
     comment: Optional[str] = Field(default=None, max_length=1000)
+    # Typed signature, needed to approve anything that changes money (2026-12-04).
+    signed_name: Optional[str] = Field(default=None, max_length=80)
+    agreed: Optional[bool] = None
+
+
+SIGN_CONSENT = ("I agree that typing my name here is my signature, and that I approve this "
+                "as shown, including the amount.")
+
+
+def needs_signature(a: dict) -> bool:
+    """Approving a quotation, or a change that moves the cost, is signed."""
+    if a.get("kind") == "quotation":
+        return True
+    return a.get("kind") == "variation" and bool(a.get("amount"))
+
+
+def signature_fingerprint(a: dict) -> str:
+    """A short fingerprint of exactly what was approved, so a later edit to
+    the request shows up as a different fingerprint."""
+    import hashlib
+    import json
+    keys = ("id", "kind", "title", "description", "amount", "days", "rev", "file_id",
+            "quotation_id", "quotation_version", "quotation_updated_at", "selection_id", "requested_at")
+    canonical = json.dumps({k: a.get(k) for k in keys}, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _signature(a: dict, payload: "ClientDecisionIn", contact: dict, request: Request, now: str) -> Optional[dict]:
+    typed = re.sub(r"\s+", " ", (payload.signed_name or "")).strip()
+    if not needs_signature(a) and not typed:
+        return None
+    if len(re.sub(r"[^\w]", "", typed)) < 2:
+        raise HTTPException(status_code=400, detail="Type your full name to sign.")
+    if payload.agreed is not True:
+        raise HTTPException(status_code=400, detail="Tick the box to confirm your signature.")
+    from routes.auth import _request_ip_hash
+    return {
+        "name": typed,
+        "at": now,
+        "contact_id": contact.get("id"),
+        "contact_name": contact.get("name"),
+        "contact_email": contact.get("email"),
+        "consent": SIGN_CONSENT,
+        "fingerprint": signature_fingerprint(a),
+        "src": _request_ip_hash(request)[:16],
+        "device": (request.headers.get("user-agent") or "")[:160],
+    }
 
 
 def _require(user: dict, perm: str) -> None:
@@ -124,6 +171,11 @@ async def list_approvals(project_id: str, request: Request,
     people = await sdb.portal_access.find(
         {"project_id": project_id, "revoked_at": None}, {"_id": 0, "token_hash": 0}) \
         .sort("created_at", 1).to_list(MAX_PEOPLE * 2)
+    for row in rows:
+        sig = row.get("signature")
+        if isinstance(sig, dict):
+            # Still matches what was signed? False if the request was edited afterwards.
+            sig["intact"] = sig.get("fingerprint") == signature_fingerprint(row)
     return {"approvals": rows, "people": [portal.contact_view(p) for p in people],
             "summary": summarise(rows), "can_manage": has_permission(user, "projects.update")}
 
@@ -302,7 +354,7 @@ async def send_quotation_for_acceptance(quotation_id: str, request: Request,
                          "internal_response": "Approved when sent to the client"})
     approval.update({"client_status": "pending", "client_requested_at": now,
                      "client_approval_id": approval_id, "client_by": None, "client_at": None,
-                     "client_response": None})
+                     "client_response": None, "client_signature": None})
     result = await sdb.quotations_adv.update_one(
         {"id": quotation_id, "updated_at": q.get("updated_at"), "converted_project_id": None},
         {"$set": {"approval": approval, "status": "sent", "updated_at": now}})
@@ -424,6 +476,8 @@ async def for_portal(database, ctx: dict, token: str) -> list[dict]:
     out = []
     for r in rows:
         item = {k: r.get(k) for k in keep}
+        item["needs_signature"] = needs_signature(r)
+        item["signed_name"] = (r.get("signature") or {}).get("name")
         if r.get("kind") == "quotation":
             item["file_url"] = f"/api/portal/{token}/approvals/{r['id']}/file"
             item["file_name"] = f"{r.get('title') or 'Quotation'}.pdf"
@@ -460,7 +514,7 @@ async def portal_approval_file(token: str, approval_id: str):
 
 
 @router.post("/portal/{token}/approvals/{approval_id}/decision")
-async def portal_decide(token: str, approval_id: str, payload: ClientDecisionIn):
+async def portal_decide(token: str, approval_id: str, payload: ClientDecisionIn, request: Request):
     ctx = await portal.resolve(db, token)
     contact = ctx["contact"]
     if not contact:
@@ -478,6 +532,7 @@ async def portal_decide(token: str, approval_id: str, payload: ClientDecisionIn)
     status = "approved" if payload.decision == "approve" else "changes_requested"
     who = contact.get("name") or "Client"
     now = iso_now()
+    signature = _signature(a, payload, contact, request, now) if status == "approved" else None
 
     if a.get("kind") == "selection":
         sel = await db.project_selections.find_one({**owned, "id": a.get("selection_id")}, {"_id": 0})
@@ -508,7 +563,8 @@ async def portal_decide(token: str, approval_id: str, payload: ClientDecisionIn)
         {**owned, "id": approval_id, "status": "pending"},
         {"$set": {"status": status, "decided_at": now, "decided_by_contact_id": contact["id"],
                   "decided_by_name": who, "decided_by_email": contact.get("email"),
-                  "decision_comment": comment, "decided_via": "client_portal"},
+                  "decision_comment": comment, "decided_via": "client_portal",
+                  **({"signature": signature} if signature else {})},
          "$push": {"history": _event(status, f"{who} (client)", comment)}})
     if not result.modified_count:
         raise HTTPException(status_code=409, detail="This request changed just now. Refresh the page.")
@@ -529,6 +585,7 @@ async def portal_decide(token: str, approval_id: str, payload: ClientDecisionIn)
                       "approval.client_by_email": contact.get("email"),
                       "approval.client_response": comment, "approval.client_version": a.get("quotation_version"),
                       "approval.client_total": a.get("amount"),
+                      "approval.client_signature": signature,
                       "status": "approved" if accepted else "under_review", "updated_at": now}})
         if not written.modified_count:
             await _supersede(owned, approval_id, now, "The quotation changed before the decision was saved")
@@ -559,7 +616,9 @@ async def portal_decide(token: str, approval_id: str, payload: ClientDecisionIn)
                           "via": "client_portal", "by": who, "approval_id": approval_id})
     await audit(actor, f"approval.client.{status}", target=approval_id, target_type="approval", org_id=org_id,
                 meta={"project_id": project_id, "kind": a.get("kind"), "title": a.get("title"),
-                      "amount": a.get("amount"), "comment": comment, "by": who})
+                      "amount": a.get("amount"), "comment": comment, "by": who,
+                      **({"signed_name": signature["name"], "fingerprint": signature["fingerprint"]}
+                         if signature else {})})
     try:
         from core.notifications import emit
         verb = "approved" if status == "approved" else "asked for changes to"

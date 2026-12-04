@@ -104,8 +104,16 @@ def person():
     return run(ap.add_portal_person("p1", ap.PersonIn(name="Mrs Mehta", email="mehta@example.com"), request=None))
 
 
-def decide(token, approval_id, decision="approve", comment=None):
-    return run(ap.portal_decide(token, approval_id, ap.ClientDecisionIn(decision=decision, comment=comment)))
+def portal_request():
+    from starlette.requests import Request
+    return Request({"type": "http", "method": "POST", "path": "/api/portal/x", "client": ("203.0.113.9", 1),
+                    "headers": [(b"user-agent", b"Test phone")], "scheme": "https", "server": ("gamaa.in", 443)})
+
+
+def decide(token, approval_id, decision="approve", comment=None, signed_name="Mrs Mehta", agreed=True):
+    sign = {"signed_name": signed_name, "agreed": agreed} if decision == "approve" else {}
+    return run(ap.portal_decide(token, approval_id, ap.ClientDecisionIn(decision=decision, comment=comment, **sign),
+                                portal_request()))
 
 
 def new_selection(**kw):

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import api from "../lib/api";
-import { dateForInput, formatDate, formatDateTime, formatINR } from "../lib/format";
+import { dateForInput, formatDate, formatDateTime, formatINR, plainEntryText } from "../lib/format";
 import {
   Plus, X, PencilSimple, Trash, Play, ClockCounterClockwise, Warning, Pause,
   DownloadSimple, ClockClockwise, CaretDown, CaretRight,
@@ -623,7 +623,7 @@ const LinkJEDialog = ({ row, accountId, onClose, onLinked }) => {
               className="w-full text-left p-3 border-t border-[var(--line-soft)] hover:bg-[var(--surface-2)] block">
               <div className="flex items-center justify-between">
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold truncate">{je.narration || "—"}</div>
+                  <div className="text-sm font-semibold truncate">{plainEntryText(je.narration) || "—"}</div>
                   <div className="text-xs text-[var(--ink-2)]">{formatDate(je.date)} · {je.reference || ""} · {je.source}</div>
                 </div>
                 <div className="font-mono font-semibold text-sm">{CURRENCY(je.total)}</div>

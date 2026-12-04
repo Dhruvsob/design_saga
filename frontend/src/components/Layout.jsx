@@ -142,6 +142,19 @@ export default function Layout({ children }) {
     navigate({ pathname: location.pathname, search: rest ? `?${rest}` : "" }, { replace: true });
   }, [location.pathname, location.search, navigate]);
 
+  // The studio's "every admin uses two-step sign-in" rule: remind admins who
+  // have not set it up. Checked again whenever the Security dialog closes.
+  const [twoStepNeeded, setTwoStepNeeded] = useState(false);
+  const checkTwoStep = hasPerm("*.*") && !isSuperAdmin && !user?.support_access;
+  useEffect(() => {
+    if (!checkTwoStep || pinSettingsOpen) return undefined;
+    let live = true;
+    api.get("/auth/two-factor")
+      .then(({ data }) => { if (live) setTwoStepNeeded(Boolean(data?.required_for_you)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [checkTwoStep, pinSettingsOpen]);
+
   // Let the shared sign-in page greet this device's user with their studio.
   // Platform staff and support sessions never overwrite it.
   useEffect(() => {
@@ -409,6 +422,12 @@ export default function Layout({ children }) {
           <div role="status" className="px-4 lg:px-8 py-2 bg-[var(--warning-soft)] border-b border-[#F3E2C2] text-xs text-[var(--warning)] no-print" data-testid="grace-banner">
             The plan renewal is overdue. Everything keeps working until {formatDate(subState.grace_ends_on)}; after that editing pauses until it is paid.
             {hasPerm("*.*") && <> See <NavLink to="/settings/company" className="underline underline-offset-2">Company settings → Plan &amp; usage</NavLink>.</>}
+          </div>
+        )}
+        {twoStepNeeded && (
+          <div role="status" className="px-4 lg:px-8 py-2 bg-[var(--warning-soft)] border-b border-[#F3E2C2] text-xs text-[var(--warning)] no-print" data-testid="two-step-needed-banner">
+            Your studio asks every admin to use two-step sign-in.{" "}
+            <button type="button" className="underline underline-offset-2 font-semibold" onClick={() => setPinSettingsOpen(true)}>Set it up now</button>
           </div>
         )}
         <div className="p-4 lg:p-8 fade-in"><PageErrorBoundary resetKey={location.pathname}>{children}</PageErrorBoundary></div>

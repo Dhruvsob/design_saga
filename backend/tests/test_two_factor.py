@@ -384,3 +384,88 @@ def test_google_sign_in_asks_for_the_code_too(monkeypatch):
             client.close()
 
     asyncio.run(main())
+
+
+def test_studio_can_ask_admins_to_use_two_step(monkeypatch):
+    """The admin rule: only an admin who uses two-step can turn it on; admins
+    without it are told on every page (nobody is locked out); staff are not affected."""
+    import core.audit as audit_module
+    import core.db as db_module
+    import core.notifications as notifications_module
+    import routes.two_factor as tf_routes
+
+    monkeypatch.setenv("AUDIT_HMAC_KEY", "unit-test-key-0123456789abcdef")
+    org = f"org_test_{uuid.uuid4().hex[:8]}"
+    admin = {"user_id": f"admin_{org}", "org_id": org, "name": "Ravi", "role": "Admin",
+             "approval_status": "approved", "is_active": True, "permissions": ["*.*"]}
+    other_admin = {"user_id": f"admin2_{org}", "org_id": org, "name": "Meera", "role": "Admin",
+                   "approval_status": "approved", "is_active": True, "permissions": ["*.*"]}
+    staff = {"user_id": f"staff_{org}", "org_id": org, "name": "Asha", "role": "Designer",
+             "approval_status": "approved", "is_active": True}
+    acting = {"as": admin}
+
+    async def current(*_a, **_k):
+        return dict(acting["as"])
+
+    async def no_email(_docs):
+        return None
+
+    async def main():
+        client = AsyncIOMotorClient(os.environ["MONGO_URL"])
+        db = client[os.environ["DB_NAME"]]
+        for module in (db_module, audit_module, tf_routes, notifications_module):
+            monkeypatch.setattr(module, "db", db)
+        monkeypatch.setattr(tf_routes, "require_user", current)
+        monkeypatch.setattr(notifications_module, "_queue_email", no_email)
+        await db.organizations.insert_one({"org_id": org, "name": "Test studio", "is_active": True})
+        await db.users.insert_many([dict(admin), dict(other_admin), dict(staff)])
+
+        def req():
+            r = _request("/api/auth/two-factor/policy", "PUT")
+            r.state.auth_session = {"session_token": "x", "created_at": now_utc()}
+            return r
+
+        async def status():
+            return await tf_routes.two_factor_status(req())
+
+        try:
+            assert (await status())["required_for_you"] is False
+            # Turning it on without using two-step yourself is refused.
+            with pytest.raises(HTTPException) as err:
+                await tf_routes.set_two_factor_policy(tf_routes.TwoFactorPolicyIn(admins_must_use=True), req())
+            assert err.value.status_code == 409
+            await db.user_two_factor.insert_one({"user_id": admin["user_id"], "enabled": True,
+                                                 "secret_enc": tf.seal(tf.new_secret()), "recovery_hashes": []})
+            out = await tf_routes.set_two_factor_policy(tf_routes.TwoFactorPolicyIn(admins_must_use=True), req())
+            assert out == {"admins_must_use": True}
+            mine = await status()
+            assert mine["admins_must_use"] and mine["is_admin"] and not mine["required_for_you"]
+            acting["as"] = other_admin
+            assert (await status())["required_for_you"] is True          # reminded until set up
+            acting["as"] = staff
+            assert (await status())["required_for_you"] is False         # staff are not affected
+            with pytest.raises(HTTPException) as err:
+                await tf_routes.set_two_factor_policy(tf_routes.TwoFactorPolicyIn(admins_must_use=False), req())
+            assert err.value.status_code == 403
+            notes = [n["user_id"] async for n in db.notifications.find({"org_id": org})]
+            assert other_admin["user_id"] in notes
+            # Turning it off needs no code, and both changes are recorded.
+            acting["as"] = admin
+            await tf_routes.set_two_factor_policy(tf_routes.TwoFactorPolicyIn(admins_must_use=False), req())
+            acting["as"] = other_admin
+            assert (await status())["required_for_you"] is False
+            rows = [a["meta"]["admins_must_use"] async for a in
+                    db.audit_log.find({"org_id": org, "action": "org.two_factor_policy"})]
+            assert rows == [True, False]
+        finally:
+            uids = [admin["user_id"], other_admin["user_id"], staff["user_id"]]
+            for coll in ("user_two_factor", "notifications"):
+                await db[coll].delete_many({"user_id": {"$in": uids}})
+            await db.notifications.delete_many({"org_id": org})
+            await db.users.delete_many({"org_id": org})
+            await db.organizations.delete_many({"org_id": org})
+            await db.audit_log.delete_many({"org_id": org})
+            await db.audit_chain.delete_many({"chain": org})
+            client.close()
+
+    asyncio.run(main())
