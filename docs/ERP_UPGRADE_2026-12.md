@@ -625,6 +625,16 @@ The full browser suite (93 tests on desktop) and the bug sweep were run against 
   - a real phone scanning the QR code. The live QR code decoded correctly with the separate decoder, but no phone camera was available;
   - the signed quotation PDF as an image (covered by a backend test). Consultancy proposals use a different PDF and do not print the signature yet.
 
+### Deploy (batch 11)
+
+- The owner approved the production deploy, and it was done on 2026-12-04 (115ee6a, backup 20261204T184041Z). No setting changes were needed. Afterwards:
+  - the live code had the QR code, the admin switch and reminder, the portal's "Sign and approve", and the studio's signature line;
+  - the new admin-rule route asked for sign-in;
+  - all services were healthy, with no backend errors;
+  - the indexes were ensured.
+
+  Signed-in use on production was not tested. The first real QR scan and the first signed client approval are worth a look.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
@@ -640,4 +650,4 @@ The full browser suite (93 tests on desktop) and the bug sweep were run against 
 11. Done in batch 8, deployed on 2026-12-04: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.
 12. Done in batch 9, deployed on 2026-12-04: daily site reports, lessons learned, and vendor costs billed to the client with a markup.
 13. Done in batch 10, deployed on 2026-12-04: two-step sign-in with an authenticator app, and desktop alerts. The QR code for setup and the admin rule were added in batch 11, without a new package.
-14. Batch 11 (not deployed yet): the health check and its fixes, the QR code, the admin two-step rule, and signed client approvals.
+14. Done in batch 11, deployed on 2026-12-04: the health check and its fixes, the QR code, the admin two-step rule, and signed client approvals.
