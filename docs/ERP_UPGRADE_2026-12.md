@@ -565,7 +565,13 @@ Two free features from roadmap item 8. Both use only what browsers and phones al
 
 ### Decisions for the owner
 
-- **Deploy batch 10 to gamaa.in?** Production already has the server key that two-step sign-in needs (`AUDIT_HMAC_KEY`, required at start-up), so no setting changes are needed.
+- The production deploy of batch 10 was approved and done on 2026-12-04 (6f861c1, backup 20261204T133347Z). No setting changes were needed. Afterwards:
+  - the sign-in code step, the Security section, the alert switch and Reset 2-step were in the live code;
+  - every new route asked for sign-in, and the code check refused an empty request;
+  - all services were healthy, with no backend errors;
+  - the new indexes were created.
+
+  Signed-in use on production was not tested. Desktop alerts popping up still need a check on a real computer browser.
 - **QR code for setup.** Phones can scan a QR code instead of typing the key. Drawing one needs a small free library, such as segno (pure Python, BSD licence). Adding a package was not allowed in this session, so the owner decides. Until then, people type the key or tap the one-tap link on the phone.
 - **Require two-step sign-in for Admins?** Not built. It could be a studio setting that asks Admins and Directors to set it up at their next sign-in.
 - **Keep `AUDIT_HMAC_KEY` unchanged.** Changing it on the server would make every saved authenticator key unreadable. People could still sign in with a recovery code or after an admin reset.
@@ -584,4 +590,4 @@ Two free features from roadmap item 8. Both use only what browsers and phones al
 10. Practice-management gaps from batch 7: win rate by lead source was done in batch 8; the lessons-learned record and sub-consultant pass-through with markup were done in batch 9.
 11. Done in batch 8, deployed on 2026-12-04: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.
 12. Done in batch 9, deployed on 2026-12-04: daily site reports, lessons learned, and vendor costs billed to the client with a markup.
-13. Done in batch 10, not yet deployed: two-step sign-in with an authenticator app, and desktop alerts. A QR code for setup and an Admin-only requirement wait for the owner's decision.
+13. Done in batch 10, deployed on 2026-12-04: two-step sign-in with an authenticator app, and desktop alerts. A QR code for setup and an Admin-only requirement wait for the owner's decision.
