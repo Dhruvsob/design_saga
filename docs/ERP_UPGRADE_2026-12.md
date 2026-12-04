@@ -470,7 +470,13 @@ Owner request (2026-12-04): start batch 9. It builds three of the larger pieces 
 
 ### Decisions for the owner
 
-- Approve the production deploy of batch 9.
+- The production deploy of batch 9 was approved and done on 2026-12-04 (10cc379, backup 20261204T125632Z). Afterwards:
+  - the new screens' code was live;
+  - every new route asked for sign-in;
+  - all services were healthy;
+  - the new indexes were created with no errors.
+
+  Signed-in use on production was not tested.
 - Whether a costs invoice should take a default GST rate instead of starting at no GST. It starts at no GST now, so nothing is charged that the studio has not checked.
 
 ## Roadmap
@@ -486,4 +492,4 @@ Owner request (2026-12-04): start batch 9. It builds three of the larger pieces 
 9. Done in batch 7, deployed on 2026-12-04: the security review, plain server error messages, surviving a server restart, blank number boxes, the Bank Charges fix, and plain-language Accounting.
 10. Practice-management gaps from batch 7: win rate by lead source was done in batch 8; the lessons-learned record and sub-consultant pass-through with markup were done in batch 9.
 11. Done in batch 8, deployed on 2026-12-04: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.
-12. Done in batch 9, waiting for deployment: daily site reports, lessons learned, and vendor costs billed to the client with a markup.
+12. Done in batch 9, deployed on 2026-12-04: daily site reports, lessons learned, and vendor costs billed to the client with a markup.
