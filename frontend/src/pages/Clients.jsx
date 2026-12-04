@@ -9,6 +9,7 @@ import {
   Plus, MagnifyingGlass, PencilSimple, Archive, ArrowCounterClockwise, CaretRight, X,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import { confirmNotDuplicate } from "../lib/duplicateCheck";
 import RowActions from "../components/RowActions";
 import { ArrowSquareOut } from "@phosphor-icons/react";
 import { usePaged } from "../components/Pager";
@@ -60,6 +61,7 @@ export default function Clients() {
       if (editing) {
         await api.patch(`/clients/${editing.id}`, form);
       } else {
+        if (!await confirmNotDuplicate("client", form)) return;
         await api.post("/clients", form);
       }
       setForm(EMPTY); setShowForm(false); setEditing(null);

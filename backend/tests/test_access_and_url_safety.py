@@ -332,6 +332,9 @@ def test_every_mutating_route_has_permission_or_ownership_guard():
         "portal_acknowledge",
         # Emails one test message to the caller's own profile address only.
         "send_test_email",
+        # Sign out the caller's own other devices: every query is filtered by
+        # the caller's user_id, like logout (test_devices.py).
+        "sign_out_device", "sign_out_other_devices",
     }
     guard = re.compile(
         r"^(enforce_permission|enforce_any_permission|has_permission|"

@@ -2,7 +2,7 @@
 
 Owner direction (2026-12-03): upgrade every module, remove what is unnecessary, unwanted or unused, add what is missing and needed, and make each module proper, organized and easy to use. Order: basics first, then smart features, then unique features for an architecture practice. The brand palette is unchanged.
 
-Batch 1 (staff document expiry, dead-code removal and dependency advisories) is described first, then each later batch in order. Batch 7 (security review, crash-proofing and plain-language accounting) is the most recent.
+Batch 1 (staff document expiry, dead-code removal and dependency advisories) is described first, then each later batch in order. Batch 8 (the owner's requests checked, duplicate warnings, signed-in devices and a Connections page) is the most recent.
 
 ## How the inventory was taken
 
@@ -29,7 +29,7 @@ No business data, backend endpoint or screen was removed. No package version tha
 
 - **Emergent platform files:** `.emergent/` (cron scripts that call the Emergent API), `.gitconfig` (an Emergent identity), `test_result.md`, `test_reports/`, root `backend_test.py`. The deployed app does not use them, but the Emergent tooling might.
 - **Root `tests/`:** four manual scripts that call `localhost:8001` directly. CI does not run them, and their coverage (recurring expenses, favourite accounts, commission statement PDF, bank reconciliation) is not in `backend/tests/`. Converting them to pytest would be the right fix.
-- **UX audit branch `claude/ux-pass-20261202`:** 18 commits of accessibility labels, tap targets and empty states. It merges cleanly into this line. Not merged yet.
+- **UX audit branch `claude/ux-pass-20261202`:** 18 commits of accessibility labels, tap targets and empty states. Merged in batch 8.
 - **Documentation sprawl:** about 60 files under `docs/` plus several at the repo root, many of them dated "FINAL" reports. Consolidating them needs a decision.
 - **RIBA mapping and gate wording (batch 2):** the stage for each template phase, and the two standard checklist items per stage, were chosen without owner input. See batch 2 below. Confirm them or send changes.
 
@@ -295,15 +295,102 @@ Practice-management features that architecture firms expect, researched on vendo
 - One click on "Add to Collections Due" sets no reminder. Say if it should remind on each invoice's due date instead.
 - Say whether any of the free self-hosted tools above should run on the shared VPS.
 
+## Batch 8: the owner's requests checked, duplicate warnings, signed-in devices and a Connections page
+
+Owner request (2026-12-04): check that every suggestion, idea and request the owner has given is built, take the best of them, leave nothing out, and continue with the remaining work. Free tools only, and nothing that weakens security.
+
+### How the requests were checked
+
+Each request from November and December was compared with the code. Nearly all were already built, and many are marked in the code with the date of the request. This batch builds the gaps that are free and need no owner decision:
+
+- the UX branch that was still waiting to be merged;
+- a warning before a client, vendor or lead is added twice;
+- a bug: converting a lead from a returning client created a second client;
+- a list of the devices where an account is signed in;
+- one page that shows whether each free connection is working (the "Integration Hub" idea from the feature list);
+- win rate by lead source, a gap found in batch 7.
+
+What is still not built, and why, is listed at the end of this batch.
+
+### What changed
+
+- **UX pass merged.** The 18 commits of `claude/ux-pass-20261202` are in: accessible names on buttons and form fields, larger tap areas on phones, empty states that say what to do next, and Try again where a list fails to load. Two files overlapped with batch 7 (purchase orders and vendor detail). The batch 7 blank number boxes were kept, and the branch's field names were added to them. The only style change is a minimum height for checkbox rows on phones. No colour changed.
+- **A warning before adding a client, vendor or lead twice.** Before a new one is saved, the app looks for a record that may be the same:
+  - the same name, ignoring capitals, punctuation, "M/s", "Pvt Ltd", "&" or "and", and the dots in initials, so "K.P.R. Associates Pvt. Ltd." matches "KPR Associates";
+  - the same phone number (its last 10 digits), email or GSTIN.
+
+  If one is found, a dialog lists up to 5 records and what matched, for example "KPR Associates (archived): same phone number and name", with Add anyway and Go back. Archived clients and inactive vendors are included, so they can be restored instead of added again.
+  - The server says only which fields matched. It never sends back a stored phone number or email, and the check is a POST so they never travel in a URL.
+  - A vendor's phone, email and GSTIN are compared only for people allowed to see vendor contacts. For everyone else only the name is compared.
+  - A new lead is compared with open leads and, for people who can see clients, with clients. A won, lost or converted lead is a closed enquiry, so a new enquiry from the same person is not flagged. When only a client matches, the dialog says "This may be a returning client".
+  - If the check itself fails, saving goes ahead.
+  - Code: `backend/core/duplicates.py`, `backend/routes/duplicates.py` (`POST /duplicates/check`), `frontend/src/lib/duplicates.js` and `frontend/src/lib/duplicateCheck.js`.
+- **Bug fixed: a returning client's lead created a second client.** Converting a lead always created a new client, so a client who came back with a new project ended up with two client records and their history split between them. Now, when the lead matches an existing client, Convert asks "Is this an existing client?" and offers to put the new project under that client or to create a new one.
+  - The server checks that the chosen client exists and is not archived. An archived client is refused with "This client is archived. Restore the client first, or convert the lead into a new client."
+  - Using an existing client needs permission to see clients. Creating a new client still needs permission to add clients.
+  - The audit record says whether an existing client was used.
+  - Code: `convert_lead_to_project` in `backend/server.py` and `convert` in `frontend/src/pages/Leads.jsx`.
+- **Signed-in devices.** The App Lock window (App PIN and security, in the sidebar) now lists where the account is signed in: the browser and system, for example "Chrome on Windows", when it signed in and when it was last active. This device comes first.
+  - Any other device can be signed out, or all of them at once with "Sign out all other devices". Each sign-out is recorded in the Audit Log.
+  - To show this, the server keeps each session's browser description (up to 300 characters) and when it was last used, updated at most every 5 minutes. It stores no IP addresses. If that update fails, the request still goes through.
+  - The list identifies a session by a one-way fingerprint, never by its token.
+  - Sessions that started before this update show "Unknown device" until they are next used.
+  - Code: `backend/core/devices.py`, `_note_session_use` in `backend/core/deps.py`, the session endpoints in `backend/routes/auth.py` (`GET /auth/sessions`, `DELETE /auth/sessions/{id}` and `POST /auth/sessions/sign-out-others`) and `SignedInDevices` in `frontend/src/components/AppPinLock.jsx`.
+- **Connections page.** Company Settings has a new Connections tab, for admins only. It shows in one place whether each free service the ERP relies on is working (Working, Needs a look or Not set up), and what to do if it is not:
+  - **Email:** whether the sender is set up, reminder emails sent, waiting and not sent in the last 7 days, and how many people have an email address. "Send me a test email" tries the sender.
+  - **Google Calendar:** people connected, people who must reconnect, changes waiting to sync, and the last sync. When Google's Testing mode is the likely reason connections stopped, it says so.
+  - **WhatsApp:** how many clients and vendors have a phone number for the reminder buttons.
+  - **Attendance map:** the office and project site locations that check-in uses.
+  - **Automatic jobs:** the six background jobs (meeting and event reminders, reminder emails, daily task and document reminders, check-out reminders, due and overdue checks, and recurring expenses), each shown as On time, Late, Failing or Not run yet.
+  - **Security:** how many people have an App PIN, and how many changes the Audit Log recorded in the last 30 days.
+
+  The page shows counts and states only: no passwords, tokens, server names, email addresses or error text. Code: `backend/routes/connections.py` (`GET /system/connections`), `frontend/src/components/Connections.jsx` and `frontend/src/lib/connections.js`.
+- **Win rate by lead source.** The CRM page has a Win rate by source panel above the board. Its headline gives the overall rate, for example "60% of closed leads won (3 won, 2 lost, 4 still open)". Opened, it lists each source with its leads, won, lost, still open and win rate. Win rate is won ÷ (won + lost), and a lead counts as won when it is marked Won or converted to a project. Leads without a source are grouped as "Not recorded". Code: `frontend/src/lib/leadStats.js`.
+
+### Verification (batch 8)
+
+- Backend tests added:
+  - `test_duplicates.py`, 3 tests: how names, phone numbers and emails are compared; that a match says what matched and never the stored values; and the endpoint against the test database (workspaces kept apart, archived records, a returning client, closed leads not flagged, and the vendor and client permission rules).
+  - `test_conversion_safety.py`, 3 more: a returning client's lead converts under the existing client with no second client, a missing client gives 404 and an archived one 409.
+  - `test_devices.py`, 4 tests: device names; listing and signing out devices, which never touches another person's sessions or the device in use; the last-used time written at most every 5 minutes; and a failed write never blocking the request.
+  - `test_connections.py`, 2 tests: late and failing jobs, and the page itself, for admins only and with no stored error text, server name, token or email address in the answer.
+- The route-guard test lists the two new sign-out endpoints as reviewed: every query in them is limited to the caller's own sessions, like Sign out.
+- Backend unit suite, CI command (the 15 legacy live files excluded), run serially with `-n 0`: 921 passed, 0 failed. The first run had 1 failure: the route-guard test flagged the two sign-out endpoints until they were reviewed and listed.
+- Bandit with the CI flags: no medium or high issues. Repository secret scan: passed.
+- Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; frontend unit tests: 30 passed, 4 of them new (duplicate wording, device times, connection states and win rate); production build passes.
+- Browser checks on the local QA stack (production build):
+  - Connections showed "2 working · 2 need a look · 2 not set up", with every job On time.
+  - A new client with an existing client's name opened the warning.
+  - A new lead with an existing client's name showed "This may be a returning client", listing only that client and not their earlier, converted lead. Go back saved nothing.
+  - Converting a lead under the existing client added the project "QA Client UX - Residential" to that client, and no second client was made. The win rate panel then showed 100%.
+  - App Lock listed "Chrome on Windows", marked This device and Active now, first, then the older test sessions, each with Sign out.
+  - The backend was restarted during the check. The open page waited, kept its session and then asked for the App PIN, as batch 7 intended.
+- Not tested in the browser: the vendor warning (the same code as the client warning, covered by the backend test), signing out another device (covered by the backend test), and the test email (no email sender is set up locally).
+
+### Not built, and why
+
+- **Paid services:** the WhatsApp Business API, SMS, Razorpay payment links, paid Google Maps features and paid AI. Left out until the owner wants paid tools.
+- **Separate services to host:** n8n, ntfy, Apprise, Documenso, Nextcloud, Listmonk and Cal.com. Each is another program to run and keep updated on the shared VPS, so each needs an owner decision. xeokit also needs one because of its AGPL licence.
+- **Needs the owner to test:** Google Meet links on calendar events, because they change the live Google Calendar sync.
+- **Larger pieces, for later:** desktop alerts, a daily site report, two-step sign-in, e-signature on client approvals, mood boards, webhooks, a lessons-learned record at project close, and sub-consultant costs passed through with a markup.
+- **Testing and tidying:** E2E coverage for Library, Timesheets and Super Admin, and converting the four root test scripts to pytest.
+- **Owner decisions still open:** the Emergent files, documentation consolidation, and the RIBA mapping and gate wording (see "Kept on purpose" above).
+
+### Decisions for the owner
+
+- Approve the production deploy of batch 8.
+- Say which of the larger pieces above should come next.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
-2. Done in batch 3, waiting for deployment: the email sender and personal reminders. No email is sent until the owner sets the SMTP variables.
+2. Done in batch 3, deployed on 2026-12-04: the email sender and personal reminders. No email is sent until the owner sets the SMTP variables.
 3. Done in batch 4: the unbilled-fee view. Done in batch 6: professional registration numbers on staff documents.
-4. Owner decisions above (Emergent files, root tests, UX audit branch, documentation consolidation, and the RIBA mapping and gate wording).
+4. Owner decisions above (Emergent files, root tests, documentation consolidation, and the RIBA mapping and gate wording).
 5. E2E coverage for Library, Timesheets and Super Admin.
-6. Done in batch 5, waiting for deployment: the profitability card never shows the project value as the fee.
-7. Done in batch 6, waiting for deployment: overdue task escalation, the reminder fix for tasks assigned on the board, registration numbers, and task dictation.
-8. Free, for later: Google Meet links (with the owner testing on their own Google account), desktop alerts, a daily site report, two-step sign-in, e-signature on client approvals, mood boards, webhooks and a duplicate-client check.
-9. Done in batch 7, waiting for deployment: the security review, plain server error messages, surviving a server restart, blank number boxes, the Bank Charges fix, and plain-language Accounting.
-10. Practice-management gaps from batch 7, for later: a lessons-learned record at project close, win rate by lead source, and sub-consultant pass-through with markup.
+6. Done in batch 5, deployed on 2026-12-04: the profitability card never shows the project value as the fee.
+7. Done in batch 6, deployed on 2026-12-04: overdue task escalation, the reminder fix for tasks assigned on the board, registration numbers, and task dictation.
+8. Free, for later: Google Meet links (with the owner testing on their own Google account), desktop alerts, a daily site report, two-step sign-in, e-signature on client approvals, mood boards and webhooks. The duplicate check was done in batch 8.
+9. Done in batch 7, deployed on 2026-12-04: the security review, plain server error messages, surviving a server restart, blank number boxes, the Bank Charges fix, and plain-language Accounting.
+10. Practice-management gaps from batch 7, for later: a lessons-learned record at project close, and sub-consultant pass-through with markup. Win rate by lead source was done in batch 8.
+11. Done in batch 8, waiting for deployment: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.

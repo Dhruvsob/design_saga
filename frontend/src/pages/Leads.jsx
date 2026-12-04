@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
@@ -7,7 +7,10 @@ import useMasterData from "../hooks/useMasterData";
 import { Plus, ArrowRight, Trash, DotsSixVertical, PencilSimple, Eye, X, Check, ClockCounterClockwise, NotePencil } from "@phosphor-icons/react";
 import PageHero from "../components/PageHero";
 import { formatDateTime, statusLabel } from "../lib/format";
-import { confirmAction } from "../lib/confirm";
+import { askForm, confirmAction } from "../lib/confirm";
+import { confirmNotDuplicate, findDuplicates } from "../lib/duplicateCheck";
+import { describeMatch, returningClient } from "../lib/duplicates";
+import { overallWinRate, winRateBySource } from "../lib/leadStats";
 import RowActions from "../components/RowActions";
 
 const FALLBACK_STAGES = ["New", "Qualified", "Proposal", "Negotiation", "Won", "Lost"];
@@ -56,14 +59,9 @@ export default function Leads() {
 
   const submit = async (e) => {
     e.preventDefault();
-    // Same person entered twice? Compare phone (last 10 digits) and email with existing leads.
-    const digits = (v) => String(v || "").replace(/\D/g, "").slice(-10);
-    const phone = digits(form.phone);
-    const email = String(form.email || "").trim().toLowerCase();
-    const dupe = leads.find((l) => (phone.length === 10 && digits(l.phone) === phone)
-      || (email && String(l.email || "").trim().toLowerCase() === email));
-    if (dupe && !await confirmAction(
-      `${dupe.name} is already a lead with this ${phone && digits(dupe.phone) === phone ? "phone number" : "email"} (stage: ${dupe.stage || "New"}). Add another lead anyway?`)) return;
+    // Same person entered twice, or a returning client? The server compares
+    // phone (last 10 digits), email and name with open leads and existing clients.
+    if (!await confirmNotDuplicate("lead", { name: form.name, phone: form.phone, email: form.email })) return;
     await api.post("/leads", { ...form, budget: Number(form.budget || 0) });
     setShowForm(false);
     setForm({ name: "", email: "", phone: "", source: "Website", project_type: "Residential", budget: "", location: "", stage: "New" });
@@ -173,9 +171,30 @@ export default function Leads() {
   };
 
   const convert = async (id) => {
+    // A returning client should get the new project under their existing
+    // client record, not a second client with a split history.
+    const lead = leads.find((l) => l.id === id);
+    let body;
+    if (lead && hasPerm("clients.read")) {
+      const existing = returningClient(await findDuplicates("lead",
+        { name: lead.name, phone: lead.phone, email: lead.email, exclude_id: lead.id }));
+      if (existing) {
+        const choice = await askForm({
+          title: "Is this an existing client?",
+          body: `${describeMatch(existing, "lead")}.`,
+          confirmLabel: "Convert",
+          fields: [{ name: "client", label: "Put the new project under", defaultValue: existing.id, options: [
+            { value: existing.id, label: `${existing.name} (existing client)` },
+            { value: "new", label: "A new client made from this lead" },
+          ] }],
+        });
+        if (!choice) return;
+        if (choice.client !== "new") body = { client_id: choice.client };
+      }
+    }
     try {
-      const { data } = await api.post(`/leads/${id}/convert`);
-      toast.success("Lead converted — client & project created", {
+      const { data } = await api.post(`/leads/${id}/convert`, body);
+      toast.success(body ? "Lead converted: project added under the existing client" : "Lead converted: client and project created", {
         action: { label: "Open project", onClick: () => navigate(`/projects/${data.project_id}`) },
       });
     } catch (e) {
@@ -185,6 +204,7 @@ export default function Leads() {
   };
   // A converted lead links to its project; converting it again is refused.
   const convertible = (l) => canConvert && !l.converted_project_id && l.stage !== "Won" && l.stage !== "Lost";
+  const sourceStats = useMemo(() => winRateBySource(leads), [leads]);
 
   return (
     <div className="space-y-8" data-testid="crm-page">
@@ -215,6 +235,8 @@ export default function Leads() {
           <button className="btn-primary" type="submit" data-testid="lead-submit">Save lead</button>
         </form>
       )}
+
+      {sourceStats.length > 0 && <WinRateBySource rows={sourceStats} />}
 
       {/* Kanban */}
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 border-t border-l border-[var(--line)] stagger">
@@ -436,5 +458,64 @@ export default function Leads() {
         </div>
       )}
     </div>
+  );
+}
+
+// Which sources bring work that is won (2026-12-04). Folded into one line so
+// the pipeline stays the first thing on the page; open it for the table.
+function WinRateBySource({ rows }) {
+  const all = overallWinRate(rows);
+  const headline = all.winRate === null
+    ? `No lead has been won or lost yet (${all.open} open)`
+    : `${all.winRate}% of closed leads won (${all.won} won, ${all.lost} lost, ${all.open} still open)`;
+  return (
+    <details className="card-flat group" data-testid="lead-win-rate">
+      <summary className="cursor-pointer list-none flex flex-wrap items-baseline justify-between gap-2">
+        <span>
+          <span className="overline mr-2">WIN RATE BY SOURCE</span>
+          <span className="text-sm text-[var(--ink-2)]">{headline}</span>
+        </span>
+        <span className="text-xs text-[var(--accent-strong)] font-semibold group-open:hidden">Show by source</span>
+        <span className="text-xs text-[var(--accent-strong)] font-semibold hidden group-open:inline">Hide</span>
+      </summary>
+      <div className="overflow-x-auto mt-4">
+        <table className="w-full text-sm min-w-[560px]">
+          <thead className="text-xs text-[var(--ink-3)]">
+            <tr>
+              <th className="text-left p-2 font-semibold">Source</th>
+              <th className="text-right p-2 font-semibold">Leads</th>
+              <th className="text-right p-2 font-semibold">Won</th>
+              <th className="text-right p-2 font-semibold">Lost</th>
+              <th className="text-right p-2 font-semibold">Still open</th>
+              <th className="text-left p-2 font-semibold w-1/3">Win rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.source} className="border-t border-[var(--line)]" data-testid={`win-rate-${r.source}`}>
+                <td className="p-2 font-semibold">{r.source}</td>
+                <td className="p-2 text-right tabular">{r.total}</td>
+                <td className="p-2 text-right tabular">{r.won}</td>
+                <td className="p-2 text-right tabular">{r.lost}</td>
+                <td className="p-2 text-right tabular">{r.open}</td>
+                <td className="p-2">
+                  {r.winRate === null ? (
+                    <span className="text-xs text-[var(--ink-3)]">None closed yet</span>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 flex-1 rounded-full bg-[var(--hover)] overflow-hidden" aria-hidden="true">
+                        <div className="h-full bg-[var(--accent)]" style={{ width: `${r.winRate}%` }} />
+                      </div>
+                      <span className="tabular text-xs font-semibold w-10 text-right">{r.winRate}%</span>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-[11px] text-[var(--ink-3)] mt-2">Win rate is won ÷ (won + lost). A lead counts once it is won, converted to a project or lost.</p>
+      </div>
+    </details>
   );
 }

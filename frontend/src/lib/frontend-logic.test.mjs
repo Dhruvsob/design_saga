@@ -7,6 +7,10 @@ import { gateSummary } from "./phaseGate.js";
 import { UNBILLED_STATUS_LABEL, phaseShareWarning, unbilledNote } from "./unbilled.js";
 import { dictationErrorMessage, parseDictatedTask, speechRecognitionCtor } from "./dictation.js";
 import { amountOrZero, blankIfZero, installNumberWheelGuard, shouldBlurOnWheel, typedNumber } from "./numbers.js";
+import { describeMatch, duplicateBody, duplicateTitle, returningClient } from "./duplicates.js";
+import { lastActiveText, otherDevicesCount } from "./devices.js";
+import { cardState, connectionsSummary, everyText, jobState } from "./connections.js";
+import { NO_SOURCE, overallWinRate, winRateBySource } from "./leadStats.js";
 
 test("number boxes stay blank until typed in, and a blank box is saved as 0", () => {
   assert.equal(typedNumber(""), "");          // cleared box stays empty (no 0 snapping back)
@@ -300,4 +304,73 @@ test("stage gate: a phase is done only when every checklist item is ticked", () 
   assert.deepEqual(gateSummary([{ label: "A", done: true }, { label: "B", done: false }]),
     { total: 2, ticked: 1, open: 1, labels: ["B"], complete: false });
   assert.equal(gateSummary([{ label: "A", done: true }]).complete, true);
+});
+
+test("the duplicate warning says what matched and offers the existing client for a lead", () => {
+  const client = { id: "cli_1", kind: "client", name: "KPR Associates", archived: false, matched_on: ["phone", "name"] };
+  const openLead = { id: "lead_1", kind: "lead", name: "Meet Patel", archived: false, matched_on: ["email"] };
+  const inactive = { id: "vnd_1", kind: "vendor", name: "Light House", archived: true, matched_on: ["gstin"] };
+  assert.equal(describeMatch(client, "client"), "KPR Associates: same phone number and name");
+  assert.equal(describeMatch(client, "lead"), "KPR Associates (existing client): same phone number and name");
+  assert.equal(describeMatch(inactive, "vendor"), "Light House (inactive): same GSTIN");
+  const body = duplicateBody([openLead], "lead");
+  assert.match(body, /^• Meet Patel: same email/);
+  assert.match(body, /followed up twice\. Add a new lead anyway\?$/);
+  assert.match(duplicateBody([client], "client"), /split their history and accounts\. Add a new client anyway\?$/);
+  assert.equal(returningClient([openLead, client]), client);
+  assert.equal(returningClient([openLead, { ...client, archived: true }]), null);
+  assert.equal(returningClient(undefined), null);
+  // A lead that only matches a client is a returning client, not a duplicate lead.
+  assert.equal(duplicateTitle([client], "lead"), "This may be a returning client");
+  assert.match(duplicateBody([client], "lead"), /put the new project under the existing client\.$/);
+  assert.equal(duplicateTitle([openLead, client], "lead"), "This lead may already exist");
+  assert.equal(duplicateTitle([client], "client"), "This client may already exist");
+});
+
+test("signed-in devices say when each was last used, in plain words", () => {
+  const now = new Date(2026, 11, 4, 15, 0);
+  const at = (d, h, m = 0) => new Date(2026, 11, d, h, m).toISOString();
+  assert.equal(lastActiveText(at(4, 14, 55), now), "Active now");
+  assert.equal(lastActiveText(at(4, 14, 30), now), "Active 30 minutes ago");
+  assert.equal(lastActiveText(at(4, 13, 0), now), "Active 2 hours ago");
+  assert.equal(lastActiveText(at(3, 22, 0), now), "Active yesterday");
+  assert.equal(lastActiveText(at(1, 9, 0), now), "Active 3 days ago");
+  assert.equal(lastActiveText(new Date(2026, 10, 20, 9, 0).toISOString(), now), "Last active 20/11/2026");
+  assert.equal(lastActiveText(null, now), "Last use not known");
+  assert.equal(otherDevicesCount([{ current: true }, { current: false }, { current: false }]), 2);
+  assert.equal(otherDevicesCount(null), 0);
+});
+
+test("the Connections page names each state and schedule in plain words", () => {
+  assert.equal(everyText(1), "Every minute");
+  assert.equal(everyText(15), "Every 15 minutes");
+  assert.equal(everyText(360), "Every 6 hours");
+  assert.equal(cardState("attention").label, "Needs a look");
+  assert.equal(cardState("unknown").label, "Not set up");
+  assert.equal(jobState("failing").chip, "chip-high");
+  assert.equal(connectionsSummary([{ state: "ok" }, { state: "ok" }, { state: "attention" }, { state: "off" }]),
+    "2 working · 1 needs a look · 1 not set up");
+  assert.equal(connectionsSummary([{ state: "attention" }, { state: "attention" }]), "2 need a look");
+  assert.equal(connectionsSummary([]), "");
+});
+
+test("win rate by lead source counts only closed leads", () => {
+  const leads = [
+    { source: "Referral", stage: "Won" },
+    { source: "Referral", stage: "Proposal", converted_project_id: "prj_1" },   // converted counts as won
+    { source: "Referral", stage: "Lost" },
+    { source: "Instagram", stage: "Lost" },
+    { source: "Instagram", stage: "New" },
+    { source: " ", stage: "New" },
+  ];
+  const rows = winRateBySource(leads);
+  assert.deepEqual(rows.map((r) => [r.source, r.total, r.won, r.lost, r.open, r.winRate]), [
+    ["Referral", 3, 2, 1, 0, 67],
+    ["Instagram", 2, 0, 1, 1, 0],
+    [NO_SOURCE, 1, 0, 0, 1, null],                // nothing closed yet: no rate, not 0%
+  ]);
+  const all = overallWinRate(rows);
+  assert.deepEqual([all.total, all.won, all.lost, all.open, all.winRate], [6, 2, 2, 2, 50]);
+  assert.equal(overallWinRate([]).winRate, null);
+  assert.deepEqual(winRateBySource(undefined), []);
 });

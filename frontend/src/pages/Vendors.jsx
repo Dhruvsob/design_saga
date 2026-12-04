@@ -9,6 +9,7 @@ import {
   CaretRight, X, HardHat, PencilSimple, Archive,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import { confirmNotDuplicate } from "../lib/duplicateCheck";
 import { amountOrZero, typedNumber } from "../lib/numbers";
 import RowActions from "../components/RowActions";
 import { usePaged } from "../components/Pager";
@@ -65,6 +66,7 @@ export default function Vendors() {
     e.preventDefault();
     setSaving(true);
     try {
+      if (!await confirmNotDuplicate("vendor", form)) return;
       await api.post("/vendors", { ...form, tds_rate: amountOrZero(form.tds_rate) });
       setForm(initial());
       setShowForm(false);

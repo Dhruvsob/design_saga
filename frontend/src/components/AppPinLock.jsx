@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Backspace, LockKey, ShieldCheck, SignOut, X } from "@phosphor-icons/react";
+import { Backspace, DeviceMobile, Desktop, LockKey, ShieldCheck, SignOut, X } from "@phosphor-icons/react";
+import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
+import api from "../lib/api";
+import { errText } from "../lib/errors";
+import { formatDateTime } from "../lib/format";
+import { lastActiveText, otherDevicesCount } from "../lib/devices";
 
 const cleanPin = (value) => value.replace(/\D/g, "").slice(0, 6);
 const validPin = (value) => value.length === 4 || value.length === 6;
@@ -158,6 +163,113 @@ export function PinLockOverlay() {
   );
 }
 
+// Where this account is signed in (2026-12-04). A phone that was lost or a
+// laptop that was handed back can be signed out from here. The confirm step is
+// inline because the shared confirm dialog would open behind this one.
+function SignedInDevices() {
+  const [sessions, setSessions] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [asking, setAsking] = useState("");      // a session id, or "others"
+  const [busy, setBusy] = useState(false);
+
+  const load = () => api.get("/auth/sessions")
+    .then(({ data }) => { setSessions(data?.sessions || []); setLoadError(""); })
+    .catch((e) => setLoadError(errText(e, "Could not load your devices.")));
+  useEffect(() => { load(); }, []);
+
+  const signOut = async (session) => {
+    setBusy(true);
+    try {
+      await api.delete(`/auth/sessions/${session.id}`);
+      toast.success(`${session.device} is signed out`);
+    } catch (e) {
+      toast.error(errText(e, "Could not sign that device out"));
+    } finally {
+      setBusy(false); setAsking(""); load();
+    }
+  };
+
+  const signOutOthers = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.post("/auth/sessions/sign-out-others");
+      const n = data?.signed_out || 0;
+      toast.success(n === 1 ? "1 other device is signed out" : `${n} other devices are signed out`);
+    } catch (e) {
+      toast.error(errText(e, "Could not sign the other devices out"));
+    } finally {
+      setBusy(false); setAsking(""); load();
+    }
+  };
+
+  const others = otherDevicesCount(sessions);
+  return (
+    <section className="mt-6 pt-4 border-t border-[var(--line)]" aria-labelledby="devices-title" data-testid="signed-in-devices">
+      <div id="devices-title" className="overline text-[var(--accent-strong)]">SIGNED-IN DEVICES</div>
+      <p className="text-xs text-[var(--ink-2)] mt-1">Where your account is signed in now. Sign out a device you no longer use or do not recognise.</p>
+      {loadError && (
+        <div className="text-xs text-[var(--danger)] mt-3" role="alert">
+          {loadError} <button type="button" className="underline" onClick={load}>Try again</button>
+        </div>
+      )}
+      {!sessions && !loadError && <div className="text-xs text-[var(--ink-3)] mt-3">Loading your devices…</div>}
+      {sessions && (
+        <ul className="mt-3 space-y-2">
+          {sessions.map((s) => {
+            const Icon = s.phone ? DeviceMobile : Desktop;
+            return (
+              <li key={s.id} className="flex items-start gap-3 rounded-lg border border-[var(--line)] p-3" data-testid={`device-${s.current ? "current" : s.id}`}>
+                <Icon size={20} className="text-[var(--ink-2)] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold flex flex-wrap items-center gap-2">
+                    {s.device}
+                    {s.current && <span className="status-chip chip-approved !text-[10px]">This device</span>}
+                  </div>
+                  <div className="text-[11px] text-[var(--ink-3)] mt-0.5">
+                    Signed in {formatDateTime(s.signed_in_at)} · {s.current ? "Active now" : lastActiveText(s.last_active_at)}
+                  </div>
+                  {asking === s.id && (
+                    <div className="flex flex-wrap items-center gap-2 mt-2 text-xs" role="group" aria-label={`Sign out ${s.device}?`}>
+                      <span className="text-[var(--ink-2)]">Sign this device out?</span>
+                      <button type="button" className="btn-primary !h-8 !px-3" disabled={busy} onClick={() => signOut(s)} data-testid="device-signout-confirm">
+                        {busy ? "Signing out…" : "Sign out"}
+                      </button>
+                      <button type="button" className="btn-ghost !h-8 !px-3" disabled={busy} onClick={() => setAsking("")}>Keep</button>
+                    </div>
+                  )}
+                </div>
+                {!s.current && asking !== s.id && (
+                  <button type="button" className="btn-ghost !h-8 !px-3 text-xs shrink-0" onClick={() => setAsking(s.id)}
+                          aria-label={`Sign out ${s.device}`} data-testid="device-signout">
+                    <SignOut size={13} /> Sign out
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {others > 0 && (
+        asking === "others" ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 mt-3 text-xs" role="group" aria-label="Sign out all other devices?">
+            <span className="text-[var(--ink-2)]">Sign out {others === 1 ? "the other device" : `all ${others} other devices`}?</span>
+            <button type="button" className="btn-primary !h-8 !px-3" disabled={busy} onClick={signOutOthers} data-testid="devices-signout-others-confirm">
+              {busy ? "Signing out…" : "Sign them out"}
+            </button>
+            <button type="button" className="btn-ghost !h-8 !px-3" disabled={busy} onClick={() => setAsking("")}>Keep</button>
+          </div>
+        ) : (
+          <div className="flex justify-end mt-3">
+            <button type="button" className="btn-ghost text-xs" onClick={() => setAsking("others")} data-testid="devices-signout-others">
+              <SignOut size={13} /> Sign out all other devices
+            </button>
+          </div>
+        )
+      )}
+    </section>
+  );
+}
+
 export function PinSecurityDialog({ onClose }) {
   const { user, setupPin, lockNow } = useAuth();
   const enabled = Boolean(user?.app_pin_enabled);
@@ -185,7 +297,7 @@ export function PinSecurityDialog({ onClose }) {
   return (
     <div className="fixed inset-0 z-[600] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0 bg-black/40" />
-      <div className="relative w-full max-w-md bg-white border border-[var(--line)] shadow-2xl p-6 rounded-xl" onClick={(event) => event.stopPropagation()} data-testid="pin-security-dialog">
+      <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white border border-[var(--line)] shadow-2xl p-6 rounded-xl" onClick={(event) => event.stopPropagation()} data-testid="pin-security-dialog">
         <div className="flex items-start justify-between gap-3 mb-5">
           <div>
             <div className="overline text-[var(--accent-strong)]">PERSONAL SECURITY</div>
@@ -209,6 +321,7 @@ export function PinSecurityDialog({ onClose }) {
                 <LockKey size={14} /> Lock now
               </button>
             </div>
+            <SignedInDevices />
           </div>
         )}
 

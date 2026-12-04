@@ -309,6 +309,12 @@ class LeadStageUpdate(BaseModel):
     stage: str
 
 
+class LeadConvertIn(BaseModel):
+    # An existing client to put the new project under (a returning client).
+    # Without it, conversion creates a new client from the lead.
+    client_id: Optional[str] = Field(default=None, max_length=80)
+
+
 class LeadUpdate(BaseModel):
     name: Optional[str] = None
     email: Optional[str] = None
@@ -1267,13 +1273,26 @@ async def delete_lead(lead_id: str, request: Request,
 
 @api.post("/leads/{lead_id}/convert")
 async def convert_lead_to_project(lead_id: str, request: Request,
+                                   payload: Optional[LeadConvertIn] = None,
                                    session_token: Optional[str] = Cookie(default=None),
                                    authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
     _require_perm(user, "leads.update")
-    # Conversion always creates both records. Lead-edit access must not become
-    # an indirect way to bypass the client and project creation boundaries.
-    _require_perm(user, "clients.create")
+    # Conversion creates a project, and a client unless an existing one is
+    # chosen. Lead-edit access must not become an indirect way to bypass the
+    # client and project creation boundaries.
+    existing_client = None
+    if payload and payload.client_id:
+        _require_perm(user, "clients.read")
+        existing_client = await sdb.clients.find_one(
+            {"id": payload.client_id}, {"_id": 0, "id": 1, "name": 1, "archived": 1})
+        if not existing_client:
+            raise HTTPException(status_code=404, detail="Client not found")
+        if existing_client.get("archived"):
+            raise HTTPException(status_code=409, detail=(
+                "This client is archived. Restore the client first, or convert the lead into a new client."))
+    else:
+        _require_perm(user, "clients.create")
     _require_perm(user, "projects.create")
     await enforce_project_limit(user.get("org_id"))
     # Reserve this conversion atomically. Without this claim, two near-simultaneous
@@ -1303,7 +1322,7 @@ async def convert_lead_to_project(lead_id: str, request: Request,
                 detail="This lead was already converted. Open the existing project instead of converting again.")
         raise HTTPException(status_code=409, detail="Lead conversion is already in progress")
 
-    client_id = new_id("cli_")
+    client_id = existing_client["id"] if existing_client else new_id("cli_")
     project_id = new_id("prj_")
     client_doc = {
         "id": client_id,
@@ -1319,7 +1338,7 @@ async def convert_lead_to_project(lead_id: str, request: Request,
         "id": project_id,
         "name": f"{lead.get('name')} - {lead.get('project_type', 'Project')}",
         "client_id": client_id,
-        "client_name": lead.get("name"),
+        "client_name": existing_client["name"] if existing_client else lead.get("name"),
         "project_type": lead.get("project_type", "Residential"),
         "budget": lead.get("budget", 0),
         "stage": "Requirement",
@@ -1329,7 +1348,8 @@ async def convert_lead_to_project(lead_id: str, request: Request,
         "from_lead_id": lead_id,
     }
     try:
-        await sdb.clients.insert_one(dict(client_doc))
+        if not existing_client:
+            await sdb.clients.insert_one(dict(client_doc))
         await sdb.projects.insert_one(dict(project))
         finalized = await sdb.leads.update_one(
             {"id": lead_id, "conversion_claim": conversion_claim,
@@ -1343,14 +1363,16 @@ async def convert_lead_to_project(lead_id: str, request: Request,
         # These IDs are generated for this claim, so cleanup cannot touch any
         # pre-existing client/project. Release the claim so a retry is safe.
         await sdb.projects.delete_one({"id": project_id})
-        await sdb.clients.delete_one({"id": client_id})
+        if not existing_client:
+            await sdb.clients.delete_one({"id": client_id})
         await sdb.leads.update_one(
             {"id": lead_id, "conversion_claim": conversion_claim},
             {"$unset": {"conversion_claim": "", "conversion_claimed_at": ""}},
         )
         raise
     await audit_log(user, "lead.convert", target=lead_id, target_type="lead",
-                    meta={"project_id": project_id, "client_id": client_id})
+                    meta={"project_id": project_id, "client_id": client_id,
+                          "existing_client": bool(existing_client)})
     await audit_log(user, "project.create", target=project_id, target_type="project",
                     meta={"name": project.get("name"), "from_lead": lead_id})
     return {"project_id": project_id, "client_id": client_id}
@@ -6158,6 +6180,8 @@ from routes.google_calendar import router as google_calendar_router  # noqa: E40
 from routes.finance_extras import router as finance_extras_router  # noqa: E402
 from routes.money_in import router as money_in_router  # noqa: E402
 from routes.contact import router as contact_router  # noqa: E402
+from routes.duplicates import router as duplicates_router  # noqa: E402
+from routes.connections import router as connections_router  # noqa: E402
 api.include_router(tasks_router)
 api.include_router(phases_router)
 api.include_router(attendance_router)
@@ -6191,6 +6215,8 @@ api.include_router(google_calendar_router)
 api.include_router(finance_extras_router)
 api.include_router(money_in_router)
 api.include_router(contact_router)
+api.include_router(duplicates_router)
+api.include_router(connections_router)
 from routes.site_visits import router as site_visits_router  # noqa: E402
 api.include_router(site_visits_router)
 from routes.period_close import router as period_close_router  # noqa: E402

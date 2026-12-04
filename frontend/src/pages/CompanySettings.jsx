@@ -6,9 +6,10 @@ import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
 import MasterDataManager from "../components/MasterDataManager";
 import PlanUsage from "../components/PlanUsage";
+import Connections from "../components/Connections";
 import {
   Palette, Buildings, Upload, Check, Warning, PaintBrush, ImageSquare, X,
-  ListChecks, Gauge,
+  ListChecks, Gauge, PlugsConnected,
 } from "@phosphor-icons/react";
 
 const BRAND_PDF_COLOUR = "#76705E";   // matches backend core.pdf_brand.BRAND_PRIMARY
@@ -161,6 +162,7 @@ export default function CompanySettings() {
           { key: "profile",  label: "Company Profile", Icon: Buildings },
           { key: "masterdata", label: "Master Data", Icon: ListChecks },
           { key: "plan", label: "Plan & usage", Icon: Gauge },
+          { key: "connections", label: "Connections", Icon: PlugsConnected },
         ].map(({ key, label, Icon }) => (
           <button key={key} onClick={() => setTab(key)}
             className={`px-4 py-3 text-sm font-semibold border-b-2 transition ${
@@ -361,6 +363,7 @@ export default function CompanySettings() {
       )}
 
       {tab === "plan" && <PlanUsage />}
+      {tab === "connections" && <Connections />}
 
       {tab === "masterdata" && (
         <div className="space-y-4">

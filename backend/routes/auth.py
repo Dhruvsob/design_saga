@@ -599,6 +599,101 @@ async def disable_app_pin(payload: AppPinIn, request: Request,
 
 
 # ==================================================
+# SIGNED-IN DEVICES (self)
+# ==================================================
+async def _my_live_sessions(user: dict) -> list:
+    rows = await db.user_sessions.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0, "session_token": 1, "created_at": 1, "last_seen_at": 1,
+         "expires_at": 1, "user_agent": 1},
+    ).to_list(200)
+    now = now_utc()
+    live = []
+    for row in rows:
+        expires = row.get("expires_at")
+        if isinstance(expires, str):
+            try:
+                expires = datetime.fromisoformat(expires)
+            except ValueError:
+                expires = None          # unreadable: list it, so it can still be signed out
+        if isinstance(expires, datetime) and expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if isinstance(expires, datetime) and expires < now:
+            continue
+        live.append(row)
+    return live
+
+
+def _iso(value):
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.isoformat()
+    return value
+
+
+@router.get("/auth/sessions")
+async def list_my_sessions(request: Request,
+                           session_token: Optional[str] = Cookie(default=None),
+                           authorization: Optional[str] = Header(default=None)):
+    """Where this account is signed in. The current browser is listed first."""
+    from core.devices import device_label, is_phone, session_public_id
+    user = await require_user(request, session_token, authorization)
+    current = _current_auth_session(request).get("session_token")
+    out = []
+    for row in await _my_live_sessions(user):
+        out.append({
+            "id": session_public_id(row["session_token"]),
+            "device": device_label(row.get("user_agent")),
+            "phone": is_phone(row.get("user_agent")),
+            "signed_in_at": _iso(row.get("created_at")),
+            "last_active_at": _iso(row.get("last_seen_at") or row.get("created_at")),
+            "current": row["session_token"] == current,
+        })
+    current_rows = [s for s in out if s["current"]]
+    others = sorted((s for s in out if not s["current"]),
+                    key=lambda s: str(s["last_active_at"] or ""), reverse=True)
+    return {"sessions": current_rows + others}
+
+
+@router.delete("/auth/sessions/{session_id}")
+async def sign_out_device(session_id: str, request: Request,
+                          session_token: Optional[str] = Cookie(default=None),
+                          authorization: Optional[str] = Header(default=None)):
+    """Sign out one other device. This browser signs out with Sign out instead."""
+    from core.devices import device_label, session_public_id
+    user = await require_user(request, session_token, authorization)
+    current = _current_auth_session(request).get("session_token")
+    target = next((row for row in await _my_live_sessions(user)
+                   if session_public_id(row["session_token"]) == session_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="That device is already signed out.")
+    if target["session_token"] == current:
+        raise HTTPException(status_code=400, detail="This is the device you are using. Use Sign out instead.")
+    await db.user_sessions.delete_one({"user_id": user["user_id"], "session_token": target["session_token"]})
+    await audit(user, "auth.session.sign_out_device", target=user["user_id"], target_type="user",
+                meta={"device": device_label(target.get("user_agent"))})
+    return {"ok": True}
+
+
+@router.post("/auth/sessions/sign-out-others")
+async def sign_out_other_devices(request: Request,
+                                 session_token: Optional[str] = Cookie(default=None),
+                                 authorization: Optional[str] = Header(default=None)):
+    """Sign out every device except this one, for example after losing a phone."""
+    user = await require_user(request, session_token, authorization)
+    current = _current_auth_session(request).get("session_token")
+    if not current:
+        raise HTTPException(status_code=400, detail="Could not tell which device this is. Sign in again and retry.")
+    result = await db.user_sessions.delete_many(
+        {"user_id": user["user_id"], "session_token": {"$ne": current}})
+    count = int(getattr(result, "deleted_count", 0) or 0)
+    await audit(user, "auth.session.sign_out_others", target=user["user_id"], target_type="user",
+                meta={"signed_out": count})
+    return {"ok": True, "signed_out": count}
+
+
+# ==================================================
 # CHANGE PASSWORD (self)
 # ==================================================
 # ==================================================

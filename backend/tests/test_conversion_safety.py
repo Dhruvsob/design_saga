@@ -481,3 +481,56 @@ def test_status_cannot_directly_convert_and_concurrent_updates_have_one_winner(m
 
     asyncio.run(check())
     assert quotations.row["status"] in {"approved", "rejected"}
+
+
+def _admin_converter(monkeypatch, leads, clients, projects):
+    monkeypatch.setattr(
+        server, "sdb", SimpleNamespace(leads=leads, clients=clients, projects=projects),
+    )
+
+    async def user(*_args, **_kwargs):
+        return {"user_id": "admin", "name": "Admin", "org_id": "org_a"}
+
+    async def no_audit(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(server, "require_user", user)
+    monkeypatch.setattr(server, "has_permission", lambda *_args: True)
+    monkeypatch.setattr(server, "audit_log", no_audit)
+
+
+def test_returning_client_lead_converts_under_the_existing_client(monkeypatch):
+    """2026-12-04: converting a lead from someone who is already a client used to
+    create a second client record, splitting that client's history and ledger."""
+    leads, clients, projects = _LeadCollection(), _Rows(), _Rows()
+    clients.rows.append({"id": "cli_old", "name": "Ritika Shah", "phone": "9825012345"})
+    _admin_converter(monkeypatch, leads, clients, projects)
+
+    out = asyncio.run(server.convert_lead_to_project(
+        "lead_1", _request(), server.LeadConvertIn(client_id="cli_old")))
+
+    assert out["client_id"] == "cli_old"
+    assert [c["id"] for c in clients.rows] == ["cli_old"]          # no second client
+    assert projects.rows[0]["client_id"] == "cli_old"
+    assert projects.rows[0]["client_name"] == "Ritika Shah"
+    assert leads.row["converted_project_id"] == projects.rows[0]["id"]
+
+
+@pytest.mark.parametrize(("client_row", "status"), [
+    (None, 404),
+    ({"id": "cli_old", "name": "Old Client", "archived": True}, 409),
+])
+def test_converting_under_a_missing_or_archived_client_is_refused(monkeypatch, client_row, status):
+    leads, clients, projects = _LeadCollection(), _Rows(), _Rows()
+    if client_row:
+        clients.rows.append(client_row)
+    _admin_converter(monkeypatch, leads, clients, projects)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(server.convert_lead_to_project(
+            "lead_1", _request(), server.LeadConvertIn(client_id="cli_old")))
+
+    assert exc.value.status_code == status
+    assert not leads.row.get("conversion_claim")      # refused before the lead was claimed
+    assert projects.rows == []
+    assert len(clients.rows) == (1 if client_row else 0)

@@ -1,4 +1,5 @@
 """FastAPI dependencies for authentication + permission checks."""
+import logging
 from typing import Optional
 from datetime import datetime, timezone
 from fastapi import HTTPException, Request, Cookie, Header
@@ -64,6 +65,42 @@ def apply_session_context(user: Optional[dict], session: dict) -> Optional[dict]
     return contextual
 
 
+_log = logging.getLogger("deps")
+
+
+def _as_utc(value):
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    if isinstance(value, datetime) and value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value if isinstance(value, datetime) else None
+
+
+async def _note_session_use(session: dict, request: Request) -> None:
+    """Note when, and in which browser, a session was last used, for the
+    signed-in devices list. At most once every few minutes per session; a
+    failed note never blocks the request."""
+    from .devices import TOUCH_EVERY, clean_user_agent
+    last = _as_utc(session.get("last_seen_at"))
+    now = now_utc()
+    agent = clean_user_agent(request.headers.get("user-agent"))
+    # The browser is noted once; a client that sends none is not written on every request.
+    new_agent = bool(agent) and not session.get("user_agent")
+    if last and now - last < TOUCH_EVERY and not new_agent:
+        return
+    try:
+        update = {"last_seen_at": now}
+        if new_agent:
+            update["user_agent"] = agent
+        await db.user_sessions.update_one({"session_token": session["session_token"]}, {"$set": update})
+        session.update(update)
+    except Exception:
+        _log.warning("could not note session use", exc_info=True)
+
+
 async def get_current_user(
     request: Request,
     session_token: Optional[str] = Cookie(default=None),
@@ -95,6 +132,7 @@ async def get_current_user(
     from .session_lock import ensure_session_pin_policy
     session = await ensure_session_pin_policy(session, session["user_id"])
     request.state.auth_session = session
+    await _note_session_use(session, request)
 
     user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
     user = apply_session_context(user, session)
