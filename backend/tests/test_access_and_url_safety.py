@@ -280,8 +280,12 @@ def test_every_api_route_has_authentication_or_reviewed_public_delegation():
         # (core.portal.resolve, tenant-bound, rate-limited).
         "portal_approval_file", "portal_decide",
         "portal_transmittal_file", "portal_transmittal_pdf", "portal_acknowledge",
+        # Second step of sign-in: a 256-bit challenge (hash stored, 5 min,
+        # 5 tries, given only after the password or Google was right) plus a
+        # code from the person's authenticator app is the credential.
+        "verify_two_factor",
     }
-    auth_calls = {"require_user", "require_super_admin", "get_current_user", "require_platform_owner"}
+    auth_calls ={"require_user", "require_super_admin", "get_current_user", "require_platform_owner"}
     backend = Path(__file__).resolve().parents[1]
     sources = [backend / "server.py", *(backend / "routes").glob("*.py")]
     missing = []
@@ -335,8 +339,11 @@ def test_every_mutating_route_has_permission_or_ownership_guard():
         # Sign out the caller's own other devices: every query is filtered by
         # the caller's user_id, like logout (test_devices.py).
         "sign_out_device", "sign_out_other_devices",
+        # Second sign-in step: signs in only the account its challenge was
+        # issued to, after a right authenticator or recovery code (test_two_factor.py).
+        "verify_two_factor",
     }
-    guard = re.compile(
+    guard =re.compile(
         r"^(enforce_permission|enforce_any_permission|has_permission|"
         r"has_any_permission|require_permission|require_super_admin|"
         r"require_platform_owner|is_super_admin|notification_owner_filter|"

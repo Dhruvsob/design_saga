@@ -215,6 +215,8 @@ async def _clear_lockout_for_user(user: dict):
         idents.append(str(user["email"]).lower())
     if user.get("employee_id"):
         idents.append(str(user["employee_id"]).lower())
+    if user.get("user_id"):
+        idents.append(f"2fa:{user['user_id']}".lower())     # wrong two-step codes
     if idents:
         await db.login_attempts.delete_many({"identifier": {"$in": idents}})
 
@@ -424,13 +426,27 @@ async def login_password(payload: LoginPasswordIn, response: Response, request: 
     await ensure_user_access(user)
 
     await _clear_attempts(ident)
+    # Two-step sign-in: the password was right, but no session exists until
+    # the authenticator code is checked too.
+    from routes.two_factor import start_two_factor_if_enabled
+    challenge = await start_two_factor_if_enabled(user, "password", ip_hash)
+    if challenge:
+        return challenge
+    return await complete_login(user, response, method="password", ip_hash=ip_hash)
+
+
+async def complete_login(user: dict, response: Response, *, method: str, ip_hash: str,
+                         extra_meta: Optional[dict] = None) -> dict:
+    """Create the session for a person whose sign-in checks all passed, and
+    return what the app needs to open (shared by password, Google and the
+    two-step code)."""
     await db.users.update_one(
         {"user_id": user["user_id"]},
         {"$set": {"last_login": iso_now()}},
     )
     token = await _set_session_cookie(response, user["user_id"])
     await audit(user, "auth.login", target=user["user_id"], target_type="user",
-                meta={"method": "password", "src": ip_hash[:12]})
+                meta={"method": method, "src": ip_hash[:12], **(extra_meta or {})})
     fresh = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
     try:
         from core.deps import resolve_permissions
@@ -930,7 +946,8 @@ async def delete_user(user_id: str, request: Request,
     if target.get("is_active") is not False and target.get("approval_status") != "rejected":
         raise HTTPException(status_code=409, detail="Deactivate this user first, then delete")
     org_id = target.get("org_id")
-    for coll in ("user_sessions", "user_app_locks", "notifications", "notification_preferences",
+    for coll in ("user_sessions", "user_app_locks", "user_two_factor", "two_factor_challenges",
+                 "notifications", "notification_preferences",
                  "user_favorite_accounts", "google_calendar_connections", "google_calendar_sync_queue",
                  "google_calendar_synced_events", "ai_messages"):
         await db[coll].delete_many({"user_id": user_id})

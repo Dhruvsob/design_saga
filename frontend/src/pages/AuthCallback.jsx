@@ -28,6 +28,15 @@ export default function AuthCallback() {
           { session_id: sessionId },
           { headers: { "X-Session-ID": sessionId } }
         );
+        if (data.two_factor_required) {
+          // Google confirmed who this is; the code step happens on the sign-in
+          // page. The challenge stays in memory (router state), never in the URL.
+          navigate("/login", {
+            replace: true,
+            state: { twoFactor: { challenge: data.challenge, expiresIn: data.expires_in, method: data.method } },
+          });
+          return;
+        }
         if (data.session_token) setSessionToken(data.session_token);
         await refresh();
         // clear hash

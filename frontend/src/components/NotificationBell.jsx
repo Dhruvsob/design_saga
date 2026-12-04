@@ -5,6 +5,7 @@ import { formatDate } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
 import { Bell, Check, X, ArrowClockwise, SlidersHorizontal, CaretLeft } from "@phosphor-icons/react";
 import ApprovalInbox from "./ApprovalInbox";
+import { DesktopAlertSetting } from "./DesktopAlerts";
 
 const PREFERENCE_LABELS = [
   ["tasks", "Tasks"],
@@ -307,6 +308,7 @@ export default function NotificationBell() {
                   <div className="text-xs text-[var(--ink-2)] mt-2" data-testid="notif-test-email-result">{emailNote}</div>
                 )}
               </div>
+              <DesktopAlertSetting />
               <div className="text-xs text-[var(--ink-2)] mt-3">
                 Account approval and security notices remain enabled.
               </div>

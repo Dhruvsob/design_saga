@@ -567,10 +567,14 @@ async def create_session(request: Request, response: Response):
     session_token = data.get("session_token")
 
     # Upsert user
+    from routes.two_factor import start_two_factor_if_enabled, two_factor_enabled
     existing = await db.users.find_one({"email": email}, {"_id": 0})
+    two_step = bool(existing) and await two_factor_enabled(existing["user_id"])
     if existing:
         user_id = existing["user_id"]
-        update_set = {"name": name, "picture": picture, "last_login": iso(now_utc())}
+        update_set = {"name": name, "picture": picture}
+        if not two_step:   # with two-step on, the code step records the sign-in
+            update_set["last_login"] = iso(now_utc())
         # Super-admin guarantee: force-elevate to SuperAdmin on every sign-in
         if _is_super_admin(email):
             if _normalize_role(existing.get("role")) != "SuperAdmin":
@@ -614,6 +618,14 @@ async def create_session(request: Request, response: Response):
             "last_login": iso(now_utc()),
         }
         await db.users.insert_one(dict(user))
+
+    # Two-step sign-in: Google confirmed who this is, but no session exists
+    # until the authenticator code is checked too.
+    if two_step:
+        from routes.auth import _request_ip_hash
+        challenge = await start_two_factor_if_enabled(user, "google", _request_ip_hash(request))
+        if challenge:
+            return challenge
 
     # Store session
     expires_at = now_utc() + timedelta(days=7)
@@ -830,10 +842,19 @@ async def rbac_users(request: Request,
         locked_idents = {a["_id"] for a in agg}
     except Exception:
         locked_idents = set()
+    two_step_on = set()
+    try:
+        ids = [u["user_id"] for u in users if u.get("user_id")]
+        async for row in db.user_two_factor.find({"user_id": {"$in": ids}, "enabled": True},
+                                                  {"_id": 0, "user_id": 1}):
+            two_step_on.add(row["user_id"])
+    except Exception:
+        two_step_on = set()
     out = []
     for u in users:
         is_locked = ((u.get("email") or "").lower() in locked_idents) or \
-                    ((str(u.get("employee_id") or "").lower()) in locked_idents)
+                    ((str(u.get("employee_id") or "").lower()) in locked_idents) or \
+                    (f"2fa:{u.get('user_id')}".lower() in locked_idents)
         out.append({
             "user_id": u.get("user_id"),
             "email": u.get("email"),
@@ -844,6 +865,7 @@ async def rbac_users(request: Request,
             "approval_status": u.get("approval_status", "approved"),
             "is_active": u.get("is_active", True),
             "is_locked": is_locked,
+            "two_factor_enabled": u.get("user_id") in two_step_on,
             "created_at": u.get("created_at"),
             "last_login": u.get("last_login"),
         })
@@ -6205,6 +6227,7 @@ from routes.connections import router as connections_router  # noqa: E402
 from routes.site_reports import router as site_reports_router  # noqa: E402
 from routes.lessons import router as lessons_router  # noqa: E402
 from routes.recoverable_costs import router as recoverable_costs_router  # noqa: E402
+from routes.two_factor import router as two_factor_router  # noqa: E402
 api.include_router(tasks_router)
 api.include_router(phases_router)
 api.include_router(attendance_router)
@@ -6243,6 +6266,7 @@ api.include_router(connections_router)
 api.include_router(site_reports_router)
 api.include_router(lessons_router)
 api.include_router(recoverable_costs_router)
+api.include_router(two_factor_router)
 from routes.site_visits import router as site_visits_router  # noqa: E402
 api.include_router(site_visits_router)
 from routes.period_close import router as period_close_router  # noqa: E402

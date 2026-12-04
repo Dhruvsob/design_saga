@@ -45,6 +45,8 @@ class _Database:
                 {"user_id": "user_b", "email": "b@example.com", "employee_id": "EMP-B"},
             ]),
             "user_sessions": _Collection(),
+            "user_two_factor": _Collection(),
+            "two_factor_challenges": _Collection(),
             "login_attempts": _Collection(),
             "audit_chain": _Collection(),
             "organizations": _Collection(),
@@ -98,9 +100,12 @@ def test_tenant_purge_removes_every_registered_collection_and_login_identity(mon
     assert fake_db.user_sessions.delete_many_queries == [
         {"user_id": {"$in": ["user_a", "user_b"]}},
     ]
+    # Two-step sign-in keys, pending sign-ins and wrong-code lockouts go too.
+    assert fake_db.user_two_factor.delete_many_queries == [{"user_id": {"$in": ["user_a", "user_b"]}}]
+    assert fake_db.two_factor_challenges.delete_many_queries == [{"user_id": {"$in": ["user_a", "user_b"]}}]
     identifiers = fake_db.login_attempts.delete_many_queries[0]["identifier"]["$in"]
     assert identifiers == [
-        "a@example.com", "b@example.com", "ds0007", "emp-b", "user_a", "user_b",
+        "2fa:user_a", "2fa:user_b", "a@example.com", "b@example.com", "ds0007", "emp-b", "user_a", "user_b",
     ]
     for name in platform.TENANT_PURGE_COLLECTIONS:
         assert {"org_id": "org_a"} in fake_db[name].delete_many_queries

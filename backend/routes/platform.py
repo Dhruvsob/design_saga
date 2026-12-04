@@ -559,6 +559,9 @@ async def delete_org(org_id: str, request: Request,
     if user_ids:
         await db.user_sessions.delete_many({"user_id": {"$in": user_ids}})
         await db.user_app_locks.delete_many({"user_id": {"$in": user_ids}})
+        await db.user_two_factor.delete_many({"user_id": {"$in": user_ids}})
+        await db.two_factor_challenges.delete_many({"user_id": {"$in": user_ids}})
+        login_identifiers |= {f"2fa:{uid}".lower() for uid in user_ids}
     if login_identifiers:
         await db.login_attempts.delete_many(
             {"identifier": {"$in": sorted(login_identifiers)}})

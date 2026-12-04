@@ -6,6 +6,7 @@ import api from "../lib/api";
 import { errText } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
 import { lastActiveText, otherDevicesCount } from "../lib/devices";
+import TwoStepSignIn from "./TwoStepSignIn";
 
 const cleanPin = (value) => value.replace(/\D/g, "").slice(0, 6);
 const validPin = (value) => value.length === 4 || value.length === 6;
@@ -280,6 +281,13 @@ export function PinSecurityDialog({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // Escape closes the dialog, like the app's other dialogs.
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const save = async (event) => {
     event.preventDefault();
     if (enabled && !validPin(currentPin)) return setError("Enter your current 4- or 6-digit PIN.");
@@ -301,9 +309,9 @@ export function PinSecurityDialog({ onClose }) {
         <div className="flex items-start justify-between gap-3 mb-5">
           <div>
             <div className="overline text-[var(--accent-strong)]">PERSONAL SECURITY</div>
-            <h2 className="font-display font-bold text-2xl mt-1">App Lock</h2>
+            <h2 className="font-display font-bold text-2xl mt-1">Security</h2>
           </div>
-          <button className="btn-icon" onClick={onClose} aria-label="Close App Lock settings"><X size={16} /></button>
+          <button className="btn-icon" onClick={onClose} aria-label="Close security settings"><X size={16} /></button>
         </div>
 
         {mode === "summary" && (
@@ -311,7 +319,7 @@ export function PinSecurityDialog({ onClose }) {
             <div className="flex items-start gap-3 py-4 border-y border-[var(--line)]">
               <ShieldCheck size={24} className="text-[var(--success)] shrink-0" weight="fill" />
               <div>
-                <div className="font-semibold">Personal PIN enabled</div>
+                <div className="font-semibold">App Lock: personal PIN on</div>
                 <div className="text-xs text-[var(--ink-2)] mt-1">This account locks after five minutes without activity. Each user has a separate PIN.</div>
               </div>
             </div>
@@ -321,6 +329,7 @@ export function PinSecurityDialog({ onClose }) {
                 <LockKey size={14} /> Lock now
               </button>
             </div>
+            <TwoStepSignIn />
             <SignedInDevices />
           </div>
         )}

@@ -158,6 +158,45 @@ async def unread_count(request: Request,
     return {"unread_count": n}
 
 
+@router.get("/notifications/alert-check")
+async def alert_check(request: Request,
+                      session_token: Optional[str] = Cookie(default=None),
+                      authorization: Optional[str] = Header(default=None)):
+    """What desktop alerts need (owner, 2026-12-04): how many unread and, only
+    while the app is unlocked, the newest few. Works behind the App PIN lock so
+    a person still hears that something arrived, but then says nothing about
+    what it is. Reading it does not count as activity, so it never keeps the
+    app unlocked."""
+    from core.deps import ensure_user_access, get_current_user
+    from core.session_lock import session_pin_locked
+    user = await get_current_user(request, session_token, authorization)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    await ensure_user_access(user)
+    session = getattr(request.state, "auth_session", None) or {}
+    locked = bool(session.get("pin_setup_required")) or session_pin_locked(session)
+    unread = notification_owner_filter(user, read=False)
+    count = await db.notifications.count_documents(unread)
+    newest = await db.notifications.find(
+        unread, {"_id": 0, "id": 1, "title": 1, "body": 1, "link": 1, "created_at": 1},
+    ).sort("created_at", -1).to_list(5)
+    out = {
+        "unread_count": count,
+        "newest_unread_at": newest[0].get("created_at") if newest else None,
+        "locked": locked,
+        "items": [],
+    }
+    if not locked:
+        out["items"] = [{
+            "id": n.get("id"),
+            "title": str(n.get("title") or "")[:120],
+            "body": str(n.get("body") or "")[:240],
+            "link": n.get("link"),
+            "created_at": n.get("created_at"),
+        } for n in newest]
+    return out
+
+
 @router.post("/notifications/{ntf_id}/read")
 async def mark_read(ntf_id: str, request: Request,
                     session_token: Optional[str] = Cookie(default=None),

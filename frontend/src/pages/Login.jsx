@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../lib/api";
 import { forgetWorkspace, isWorkspaceSlug, rememberedWorkspace, rememberWorkspace } from "../lib/workspace";
-import { Eye, EyeSlash, GoogleLogo, LockKey, User, Warning } from "@phosphor-icons/react";
+import { cleanAppCode, cleanRecoveryCode, recoveryCodeReady, twoStepFailure } from "../lib/twoStep";
+import { ArrowLeft, DeviceMobile, Eye, EyeSlash, GoogleLogo, LockKey, User, Warning } from "@phosphor-icons/react";
 
 /** The studio this device last signed in to (or `?workspace=<short-name>`),
  *  shown so staff recognise their own workspace on the shared Gamaa sign-in. */
@@ -66,9 +67,126 @@ function loginFailure(ex) {
   return extractError(detail, "Sign-in failed. Please try again.");
 }
 
+// Second step of sign-in when two-step sign-in is on (2026-12-04): a code from
+// the person's authenticator app, or one of their recovery codes. Six digits
+// sign in on their own; a timed-out sign-in goes back to the password.
+function TwoStepCode({ twoFactor, onRestart }) {
+  const { verifyTwoFactor } = useAuth();
+  const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+  // After a wrong code, put the cursor back once the box is enabled again.
+  useEffect(() => { if (!busy && err) inputRef.current?.focus(); }, [busy, err]);
+
+  const submit = async (value) => {
+    if (busy) return;
+    setErr("");
+    setBusy(true);
+    try {
+      await verifyTwoFactor(twoFactor.challenge, value);
+      window.location.href = "/dashboard";
+    } catch (ex) {
+      const failure = twoStepFailure(ex);
+      if (failure.restart) { onRestart(failure.message); return; }
+      setErr(failure.message);
+      setCode("");
+      setBusy(false);
+    }
+  };
+
+  const onType = (raw) => {
+    setErr("");
+    const value = recovery ? cleanRecoveryCode(raw) : cleanAppCode(raw);
+    setCode(value);
+    if (!recovery && value.length === 6) submit(value);
+  };
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    if (recovery ? recoveryCodeReady(code) : code.length === 6) submit(code);
+    else setErr(recovery ? "Type the whole recovery code, like abcd-efgh." : "Type the 6-digit code from your app.");
+  };
+
+  return (
+    <div data-testid="two-step-login">
+      <div className="overline mb-4 text-[var(--accent-strong)]">Two-step sign-in</div>
+      <h1 className="font-display font-bold tracking-tighter text-[2.5rem] leading-[1.1] mb-3 text-[var(--ink)]">
+        {recovery ? "Use a recovery code" : "Enter your code"}
+      </h1>
+      <p className="text-sm text-[var(--ink-2)] leading-relaxed mb-8 max-w-[340px]">
+        {twoFactor.method === "google" ? "Google confirmed your account. " : "Your password is right. "}
+        {recovery
+          ? "Type one of the recovery codes you saved when you set up two-step sign-in. Each works once."
+          : "Open the authenticator app on your phone and type the 6-digit code for Gamaa ERP."}
+      </p>
+      <form onSubmit={onSubmit} className="space-y-3">
+        <label className="block">
+          <span className="sr-only">{recovery ? "Recovery code" : "6-digit code"}</span>
+          <div className="relative">
+            <DeviceMobile size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)] pointer-events-none" />
+            <input
+              ref={inputRef}
+              className="input-flat w-full pl-9 font-mono tracking-[0.3em] text-lg"
+              value={code}
+              onChange={(e) => onType(e.target.value)}
+              inputMode={recovery ? "text" : "numeric"}
+              autoComplete="one-time-code"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              enterKeyHint="go"
+              maxLength={recovery ? 9 : 6}
+              placeholder={recovery ? "abcd-efgh" : "123456"}
+              disabled={busy}
+              data-testid="two-step-login-code"
+            />
+          </div>
+        </label>
+        {err && (
+          <div className="border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-2 rounded-lg flex items-start gap-2"
+               role="alert" data-testid="two-step-login-error">
+            <Warning size={13} className="mt-px shrink-0" />
+            <span>{err}</span>
+          </div>
+        )}
+        <button type="submit" disabled={busy} className="btn-primary w-full justify-center py-3" style={{ fontSize: 14 }}
+                data-testid="two-step-login-btn">
+          {busy ? "Checking…" : "Sign in"}
+        </button>
+        <div className="flex items-center justify-between gap-3 text-xs text-[var(--ink-3)] pt-1">
+          <button type="button" className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-[var(--ink)]"
+                  onClick={() => onRestart("")} disabled={busy} data-testid="two-step-login-back">
+            <ArrowLeft size={12} /> Back
+          </button>
+          <button type="button" className="underline underline-offset-4 hover:text-[var(--ink)]" disabled={busy}
+                  onClick={() => { setRecovery((v) => !v); setCode(""); setErr(""); inputRef.current?.focus(); }}
+                  data-testid="two-step-login-switch">
+            {recovery ? "Use my authenticator app" : "Lost your phone? Use a recovery code"}
+          </button>
+        </div>
+        <p className="text-xs text-[var(--ink-3)] pt-2">
+          No phone and no recovery codes? Ask your studio administrator to reset two-step sign-in for you.
+        </p>
+      </form>
+    </div>
+  );
+}
+
 // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
 export default function Login() {
   const { loading, user, loginWithPassword } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Set after the password (or Google, via AuthCallback) when two-step sign-in is on.
+  const [twoFactor, setTwoFactor] = useState(() => location.state?.twoFactor || null);
+  useEffect(() => {
+    // The challenge came in router state: drop it from history so a reload or
+    // Back does not show a stale code step.
+    if (location.state?.twoFactor) navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location.state, location.pathname, location.search, navigate]);
   const [remembered] = useState(() => rememberedIdentifier());
   const [identifier, setIdentifier] = useState(remembered);
   const [password, setPassword] = useState("");
@@ -95,8 +213,13 @@ export default function Login() {
     setErr("");
     setBusy(true);
     try {
-      await loginWithPassword(id, password, ws?.slug);
+      const result = await loginWithPassword(id, password, ws?.slug);
       storeIdentifier(id);
+      if (result?.twoFactor) {
+        setPassword("");
+        setTwoFactor(result.twoFactor);
+        return;
+      }
       window.location.href = "/dashboard";
     } catch (ex) {
       setErr(loginFailure(ex));
@@ -169,6 +292,11 @@ export default function Login() {
         </div>
 
         {/* Form section */}
+        {twoFactor ? (
+          <div className="max-w-[400px]">
+            <TwoStepCode twoFactor={twoFactor} onRestart={(message) => { setTwoFactor(null); setErr(message); }} />
+          </div>
+        ) : (
         <div className="max-w-[400px]">
           <div className="overline mb-4 text-[var(--accent-strong)]">{wsName ? "Studio sign-in" : "Studio Login"}</div>
           <h1 className="font-display font-bold tracking-tighter text-[2.5rem] leading-[1.1] mb-3 text-[var(--ink)]">
@@ -304,6 +432,7 @@ export default function Login() {
             Continue with Google
           </button>
         </div>
+        )}
 
         {/* Footer */}
         <div className="flex items-center gap-4 text-[10px] font-mono uppercase tracking-widest text-[var(--ink-3)]">

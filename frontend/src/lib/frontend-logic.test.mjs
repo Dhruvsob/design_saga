@@ -11,6 +11,12 @@ import { describeMatch, duplicateBody, duplicateTitle, returningClient } from ".
 import { lastActiveText, otherDevicesCount } from "./devices.js";
 import { cardState, connectionsSummary, everyText, jobState } from "./connections.js";
 import { NO_SOURCE, overallWinRate, winRateBySource } from "./leadStats.js";
+import {
+  appCodeReady, cleanAppCode, cleanRecoveryCode, recoveryCodeReady, recoveryCodesText, twoStepFailure,
+} from "./twoStep.js";
+import {
+  alertSupport, alertsWanted, lastSeen, lockedAlertText, planAlerts, setAlertsWanted, setLastSeen,
+} from "./desktopAlerts.js";
 
 test("number boxes stay blank until typed in, and a blank box is saved as 0", () => {
   assert.equal(typedNumber(""), "");          // cleared box stays empty (no 0 snapping back)
@@ -449,4 +455,87 @@ test("vendor costs passed to the client: markup in whole paise, totals of chosen
   assert.equal(cleanMarkup("abc"), null);
   assert.match(basisText("before_gst"), /before GST/);
   assert.match(basisText("with_gst"), /include the GST/);
+});
+
+
+test("two-step codes are read the way people type them", () => {
+  assert.equal(cleanAppCode("123 456"), "123456");
+  assert.equal(cleanAppCode("123-4567"), "123456");          // extra digits are dropped
+  assert.equal(cleanAppCode(undefined), "");
+  assert.ok(appCodeReady("12 34 56") && !appCodeReady("12345"));
+  assert.equal(cleanRecoveryCode("ABCD EFGH"), "abcd-efgh");
+  assert.equal(cleanRecoveryCode("abcdefgh123"), "abcd-efgh");
+  assert.equal(cleanRecoveryCode("ab"), "ab");
+  assert.ok(recoveryCodeReady("abcd-efgh") && !recoveryCodeReady("abcd-efg"));
+  const text = recoveryCodesText(["abcd-efgh", "jkmn-pqrs"], "asha@studio.in", new Date(2026, 11, 4));
+  assert.match(text, /Account: asha@studio\.in/);
+  assert.match(text, / 1\. abcd-efgh\n 2\. jkmn-pqrs/);
+  assert.match(text, /Each code works once/);
+});
+
+test("a failed code says what to do, and a timed-out sign-in goes back to the password", () => {
+  const fail = (status, detail) => twoStepFailure({ response: { status, data: { detail } } });
+  assert.deepEqual(fail(400, "That code is not right. 4 tries left."),
+                   { message: "That code is not right. 4 tries left.", restart: false });
+  assert.equal(fail(410, "This sign-in timed out. Enter your password again.").restart, true);
+  assert.equal(fail(429, "Too many failed attempts.").restart, true);
+  assert.equal(fail(422).message, "Type the 6-digit code from your app.");
+  assert.match(twoStepFailure({}).message, /Can't reach the server/);
+});
+
+test("desktop alerts: first check is quiet, then new ones pop up once", () => {
+  const items = [
+    { id: "n3", title: "Invoice INV-7 is due", body: "Rs 40,000", link: "/invoices", created_at: "2026-12-04T10:03:00" },
+    { id: "n2", title: "Task assigned", body: "", link: "/tasks", created_at: "2026-12-04T10:02:00" },
+  ];
+  const check = { unread_count: 2, newest_unread_at: "2026-12-04T10:03:00", locked: false, items };
+  // Never checked on this computer: note the newest, show nothing.
+  assert.deepEqual(planAlerts(check, null), { alerts: [], seen: "2026-12-04T10:03:00" });
+  // Seen up to 10:02 -> only the 10:03 one.
+  const next = planAlerts(check, "2026-12-04T10:02:00");
+  assert.deepEqual(next.alerts, [{ tag: "n3", title: "Invoice INV-7 is due", body: "Rs 40,000", link: "/invoices" }]);
+  assert.equal(next.seen, "2026-12-04T10:03:00");
+  // Nothing newer: nothing again.
+  assert.deepEqual(planAlerts(check, next.seen).alerts, []);
+  // Looking at Gamaa right now: no pop-up, but it counts as seen.
+  assert.deepEqual(planAlerts(check, "2026-12-04T10:00:00", { quiet: true }), { alerts: [], seen: "2026-12-04T10:03:00" });
+  // Nothing unread at first, then one arrives.
+  assert.deepEqual(planAlerts({ unread_count: 0, newest_unread_at: null, items: [] }, null).seen, "");
+  assert.equal(planAlerts(check, "").alerts.length, 2);
+});
+
+test("desktop alerts say nothing about the content while the app is locked, and group bursts", () => {
+  const locked = planAlerts({ unread_count: 3, newest_unread_at: "2026-12-04T11:00:00", locked: true, items: [] },
+                            "2026-12-04T10:00:00");
+  assert.deepEqual(locked.alerts, [{ tag: "gamaa-locked-2026-12-04T11:00:00", title: "Gamaa",
+                                     body: "3 new notifications. Unlock Gamaa to read them.", link: null }]);
+  assert.equal(lockedAlertText(1), "1 new notification. Unlock Gamaa to read it.");
+  const many = Array.from({ length: 5 }, (_, i) => ({ id: `n${i}`, title: `T${i}`, created_at: `2026-12-04T10:0${i}:00` }));
+  const burst = planAlerts({ unread_count: 5, newest_unread_at: "2026-12-04T10:04:00", locked: false, items: many },
+                           "2026-12-04T09:00:00");
+  assert.equal(burst.alerts.length, 1);
+  assert.equal(burst.alerts[0].title, "5 new notifications");
+  assert.equal(burst.alerts[0].body, "T0 · T1 · T2");
+});
+
+test("desktop alerts are a per-person choice on each computer", () => {
+  const data = new Map();
+  const win = { localStorage: { getItem: (k) => (data.has(k) ? data.get(k) : null),
+                                setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) } };
+  assert.equal(alertsWanted("u1", win), false);
+  setAlertsWanted("u1", true, win);
+  assert.equal(alertsWanted("u1", win), true);
+  assert.equal(alertsWanted("u2", win), false);              // someone else on the same computer
+  assert.equal(lastSeen("u1", win), null);
+  setLastSeen("u1", "2026-12-04T10:00:00", win);
+  assert.equal(lastSeen("u1", win), "2026-12-04T10:00:00");
+  setAlertsWanted("u1", false, win);                          // off also forgets where it was
+  assert.equal(lastSeen("u1", win), null);
+  assert.equal(alertsWanted("u1", { get localStorage() { throw new Error("blocked"); } }), false);
+  assert.equal(alertSupport({}), "unsupported");
+  function N() {}
+  N.permission = "denied";
+  assert.equal(alertSupport({ Notification: N }), "blocked");
+  N.permission = "default";
+  assert.equal(alertSupport({ Notification: N }), "supported");
 });

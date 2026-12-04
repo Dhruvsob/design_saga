@@ -57,6 +57,7 @@ def test_connections_page(monkeypatch):
                 {"user_id": staff["user_id"], "org_id": org, "email": "", "is_active": True},
             ])
             await db.user_app_locks.insert_one({"user_id": admin["user_id"], "enabled": True})
+            await db.user_two_factor.insert_one({"user_id": staff["user_id"], "enabled": True})
             await db.email_outbox.insert_many([
                 {"id": f"e1_{org}", "org_id": org, "status": "sent", "created_at": iso(now)},
                 {"id": f"e2_{org}", "org_id": org, "status": "sent", "created_at": iso(now)},
@@ -94,7 +95,9 @@ def test_connections_page(monkeypatch):
             assert cards["whatsapp"]["state"] == "attention" and "1 client has no phone number" in cards["whatsapp"]["summary"]
             assert "1 person has not set an App PIN" in cards["security"]["summary"]
             assert cards["maps"]["state"] == "attention"                        # no office location yet
-            assert {f["label"]: f["value"] for f in cards["security"]["facts"]}["People with an App PIN"] == "1 of 2"
+            security_facts = {f["label"]: f["value"] for f in cards["security"]["facts"]}
+            assert security_facts["People with an App PIN"] == "1 of 2"
+            assert security_facts["People with two-step sign-in"] == "1 of 2"
             assert [j["key"] for j in out["jobs"]][:2] == ["event_reminders", "email_outbox"]
 
             # Nothing secret leaves the server: no stored error text, address or token.
@@ -115,6 +118,7 @@ def test_connections_page(monkeypatch):
             clear_scope()
             await db.users.delete_many({"org_id": org})
             await db.user_app_locks.delete_many({"user_id": {"$in": [admin["user_id"], staff["user_id"]]}})
+            await db.user_two_factor.delete_many({"user_id": {"$in": [admin["user_id"], staff["user_id"]]}})
             for name in ("email_outbox", "google_calendar_connections", "clients", "office_locations"):
                 await db[name].delete_many({"org_id": org})
             client.close()

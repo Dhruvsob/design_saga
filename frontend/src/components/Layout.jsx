@@ -131,6 +131,17 @@ export default function Layout({ children }) {
   // Close the mobile drawer on route change
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
+  // Security notices in the bell link to "?security=1": open the Security
+  // dialog and drop the flag so a reload does not open it again.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("security") !== "1") return;
+    setPinSettingsOpen(true);
+    params.delete("security");
+    const rest = params.toString();
+    navigate({ pathname: location.pathname, search: rest ? `?${rest}` : "" }, { replace: true });
+  }, [location.pathname, location.search, navigate]);
+
   // Let the shared sign-in page greet this device's user with their studio.
   // Platform staff and support sessions never overwrite it.
   useEffect(() => {
@@ -270,7 +281,7 @@ export default function Layout({ children }) {
               <div className="text-[11px] text-[var(--ink-3)] capitalize truncate">{user?.role || "employee"}</div>
             </div>
             <button type="button" onClick={() => setPinSettingsOpen(true)} className="btn-icon !w-8 !h-8 shrink-0"
-                    aria-label="App PIN and security settings" title="App PIN settings"
+                    aria-label="Security: App PIN, two-step sign-in and devices" title="Security"
                     data-testid="sidebar-app-lock-btn">
               <ShieldCheck size={16} />
             </button>

@@ -179,7 +179,7 @@ def test_admin_password_reset_revokes_sessions_lockout_and_app_pin(monkeypatch):
 
     assert reset is True
     assert sessions.queries == [{"user_id": "user_a"}]
-    assert attempts.queries == [{"identifier": {"$in": ["person@example.com", "ds0007"]}}]
+    assert attempts.queries == [{"identifier": {"$in": ["person@example.com", "ds0007", "2fa:user_a"]}}]
     assert locks.queries == [{"user_id": "user_a"}]
 
 

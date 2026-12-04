@@ -178,6 +178,7 @@ async def _security_card(org_id: str, since: str) -> dict:
     people = [u["user_id"] async for u in db.users.find(
         {"org_id": org_id, "is_active": {"$ne": False}}, {"_id": 0, "user_id": 1})]
     with_pin = await db.user_app_locks.count_documents({"user_id": {"$in": people}, "enabled": True}) if people else 0
+    two_step = await db.user_two_factor.count_documents({"user_id": {"$in": people}, "enabled": True}) if people else 0
     audited = await db.audit_log.count_documents({"org_id": org_id, "at": {"$gte": since}})
     no_pin = len(people) - with_pin
     summary = "Every change is recorded in the Audit Log, and each person has a personal App PIN."
@@ -188,10 +189,12 @@ async def _security_card(org_id: str, since: str) -> dict:
         "key": "security", "title": "Security", "state": "ok", "summary": summary,
         "facts": [
             {"label": "People with an App PIN", "value": f"{with_pin} of {len(people)}"},
+            {"label": "People with two-step sign-in", "value": f"{two_step} of {len(people)}"},
             {"label": "Changes recorded, last 30 days", "value": audited},
         ],
         "link": "/settings/audit",
-        "how": "Each person can see and sign out their own devices from App Lock.",
+        "how": "Each person turns on two-step sign-in and signs out their own devices from Security "
+               "(the shield next to their name).",
     }
 
 

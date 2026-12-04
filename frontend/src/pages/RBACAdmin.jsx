@@ -7,7 +7,7 @@ import PageHero from "../components/PageHero";
 import { formatDate } from "../lib/format";
 import {
   ShieldCheck, CaretDown, Info, UserPlus, Key, Check, X, Warning,
-  LockKeyOpen, FloppyDisk, ArrowCounterClockwise, Sliders, Copy, LinkSimple, Trash,
+  LockKeyOpen, FloppyDisk, ArrowCounterClockwise, Sliders, Copy, LinkSimple, Trash, DeviceMobile,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
 
@@ -109,6 +109,23 @@ export default function RBACAdmin() {
       await load();
     } catch (e) {
       toast.error(fmtErr(e?.response?.data?.detail, "Failed to unlock"));
+    } finally { setSavingId(null); }
+  };
+
+  // For someone who lost their phone and recovery codes (2026-12-04).
+  const resetTwoStep = async (u) => {
+    const who = u.name || u.email;
+    const ok = await confirmAction(
+      `Reset two-step sign-in for ${who}? They are signed out everywhere and can sign in with just `
+      + "their password until they set it up again. Only do this when you are sure it is really them asking.");
+    if (!ok) return;
+    setSavingId(u.user_id);
+    try {
+      await api.post(`/rbac/users/${u.user_id}/two-factor/reset`);
+      toast.success(`Two-step sign-in reset for ${who}`);
+      await load();
+    } catch (e) {
+      toast.error(fmtErr(e?.response?.data?.detail, "Could not reset two-step sign-in"));
     } finally { setSavingId(null); }
   };
 
@@ -222,6 +239,11 @@ export default function RBACAdmin() {
                       {u.is_locked && (
                         <span className="text-[10px] font-mono uppercase px-2 py-0.5 bg-[var(--warning-soft)] text-[var(--warning)]" data-testid={`locked-${u.user_id}`}>locked</span>
                       )}
+                      {u.two_factor_enabled && (
+                        <span className="text-[10px] font-mono uppercase whitespace-nowrap px-2 py-0.5 bg-[var(--success-soft)] text-[var(--success)]"
+                              title="Signs in with a password and a code from an authenticator app"
+                              data-testid={`two-step-${u.user_id}`}>2-step on</span>
+                      )}
                     </div>
                   </Td>
                   <Td className="font-mono text-xs">{formatDate(u.created_at)}</Td>
@@ -242,6 +264,11 @@ export default function RBACAdmin() {
                         onClick={() => setShowReset(u.user_id)}
                         className="btn-ghost text-xs" data-testid={`reset-pwd-${u.user_id}`}
                       ><Key size={12} /> Reset password</button>
+                      {u.two_factor_enabled && !isMe && (
+                        <button onClick={() => resetTwoStep(u)} disabled={isSaving}
+                          className="btn-ghost text-xs" data-testid={`reset-two-step-${u.user_id}`}
+                          title="For someone who lost their phone and recovery codes"><DeviceMobile size={12} /> Reset 2-step</button>
+                      )}
                       {(u.is_active === false || u.approval_status === "rejected") && u.user_id !== me?.user_id && (
                         <button onClick={() => deleteUser(u)} disabled={isSaving}
                           className="btn-ghost text-xs text-[var(--danger)]" data-testid={`delete-user-${u.user_id}`}
@@ -501,7 +528,7 @@ function StatusPill({ status, active }) {
     <span className="text-[10px] font-mono uppercase px-2 py-0.5 bg-[var(--warning-soft)] text-[var(--warning)]">pending</span>
   );
   return (
-    <span className="text-[10px] font-mono uppercase px-2 py-0.5 bg-[var(--success-soft)] text-[var(--success)]">approved</span>
+    <span className="text-[10px] font-mono uppercase whitespace-nowrap px-2 py-0.5 bg-[var(--success-soft)] text-[var(--success)]">approved</span>
   );
 }
 

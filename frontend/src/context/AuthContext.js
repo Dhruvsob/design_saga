@@ -210,16 +210,31 @@ export function AuthProvider({ children }) {
     window.location.href = "/";
   };
 
-  const loginWithPassword = async (identifier, password, workspace = null) => {
-    const { data } = await api.post("/auth/login-password", {
-      identifier, password, ...(workspace ? { workspace } : {}),
-    });
+  const finishSignIn = async (data) => {
     if (data.session_token) setSessionToken(data.session_token);
     setUser(data.user);
     setPinLocked(Boolean(data.user?.app_pin_locked));
     broadcastAuthState(true);
     if (!data.user?.app_pin_locked && !data.user?.app_pin_setup_required) await fetchOrg();
     return data.user;
+  };
+
+  // With two-step sign-in on, the password gives a short-lived challenge
+  // instead of a session: returns { twoFactor } and the page asks for the code.
+  const loginWithPassword = async (identifier, password, workspace = null) => {
+    const { data } = await api.post("/auth/login-password", {
+      identifier, password, ...(workspace ? { workspace } : {}),
+    });
+    if (data.two_factor_required) {
+      return { twoFactor: { challenge: data.challenge, expiresIn: data.expires_in, method: data.method } };
+    }
+    return finishSignIn(data);
+  };
+
+  const verifyTwoFactor = async (challenge, code) => {
+    const { data } = await api.post("/auth/two-factor/verify", { challenge, code });
+    await finishSignIn(data);
+    return data;
   };
 
   const setupPin = async (pin, currentPin = null) => {
@@ -265,7 +280,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         user, setUser, loading, logout, refresh: checkAuth, hasPerm,
-        loginWithPassword, isPending, isRejected, isSuperAdmin,
+        loginWithPassword, verifyTwoFactor, isPending, isRejected, isSuperAdmin,
         currentOrg, refreshOrg: fetchOrg,
         pinLocked, setupPin, unlockPin, lockNow,
         isSuspended, serverDown,

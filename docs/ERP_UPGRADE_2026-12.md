@@ -479,6 +479,97 @@ Owner request (2026-12-04): start batch 9. It builds three of the larger pieces 
   Signed-in use on production was not tested.
 - Whether a costs invoice should take a default GST rate instead of starting at no GST. It starts at no GST now, so nothing is charged that the studio has not checked.
 
+## Batch 10: two-step sign-in and desktop alerts
+
+Two free features from roadmap item 8. Both use only what browsers and phones already have: no paid service and no new package.
+
+### What changed
+
+- **Two-step sign-in with an authenticator app.**
+  - Anyone can turn it on for themselves under Security (the shield next to their name; the dialog was called App Lock and now holds the App PIN, two-step sign-in and signed-in devices).
+  - It works with Google Authenticator, Microsoft Authenticator and other free apps. These use the open standard for time-based codes (RFC 6238): a new 6-digit code every 30 seconds.
+  - Setting it up:
+    1. The person types their password again. Google-only accounts must have signed in within the last 10 minutes instead.
+    2. The dialog shows a setup key to type into the app, with a Copy button, and a link that adds it to the app in one tap on the phone.
+    3. The person types the code the app shows. Nothing changes until that code is right, and the key expires after 10 minutes.
+    4. Ten recovery codes are shown once, with Copy and Download. Done stays disabled until the person ticks that they saved them.
+  - Signing in with it on:
+    - After the right password (or Google), the sign-in page asks for the code. Six digits sign in on their own.
+    - "Lost your phone? Use a recovery code" takes a recovery code. Each one works once, and the person is told how many are left.
+    - The page also says what to do with neither: ask the studio administrator to reset two-step sign-in.
+    - No session exists until the code is right. The step expires after 5 minutes and allows 5 wrong codes; then the password is asked again.
+    - Wrong codes also count towards a lockout per person (5 in 15 minutes), which the admin's Unlock clears.
+    - Each code can be used once.
+  - Security notices in the bell, which cannot be turned off:
+    - two-step sign-in turned on or off;
+    - a recovery code used, with the number left;
+    - an admin reset;
+    - "Someone entered your password correctly but then typed wrong two-step codes". This one asks the person to change their password.
+    - Each notice opens the Security dialog.
+  - Turning it off needs the password and a current code. New recovery codes need a current code, and the old ones stop working.
+  - Team & roles shows a "2-step on" mark. Admins have "Reset 2-step" for someone who lost their phone and recovery codes. It signs that person out everywhere, and they sign in with their password until they set it up again. Admins cannot reset their own.
+  - An admin password reset does not turn two-step sign-in off; that is a separate, deliberate step.
+  - The Connections page's Security card now shows how many people use two-step sign-in.
+  - Support access cannot change anyone's two-step sign-in.
+  - Every step is in the Audit Log: turned on, turned off, recovery codes, a sign-in that needed the code, a wrong code, and an admin reset.
+  - What is stored:
+    - the app key, encrypted with a key derived from the server's `AUDIT_HMAC_KEY`, so a copy of the database or a backup alone cannot make codes;
+    - recovery codes as hashes only;
+    - the sign-in step's value as a hash only.
+    - These rows are removed when a user is deleted or a studio is purged.
+  - Code: `backend/core/two_factor.py`, `backend/routes/two_factor.py`, `complete_login` in `backend/routes/auth.py`, the Google step in `create_session` (`backend/server.py`), `frontend/src/components/TwoStepSignIn.jsx`, `frontend/src/lib/twoStep.js`, and the code step in `frontend/src/pages/Login.jsx`.
+- **Desktop alerts.**
+  - In the bell's settings, "Pop up new notifications on this computer". It is saved per person on each computer, straight away.
+  - While Gamaa is in another tab or minimised, new notifications pop up on the screen. Clicking one opens Gamaa at that notification's page.
+  - While someone is looking at Gamaa nothing pops up, because the bell already shows it.
+  - The first check on a computer only notes where things stand, so turning it on does not bring a burst of old alerts.
+  - More than three at once become one summary alert.
+  - Two open tabs do not both alert.
+  - While the app is locked by the App PIN, the alert only says "3 new notifications. Unlock Gamaa to read them", with no titles. Checking for alerts does not count as activity, so it never keeps the app unlocked.
+  - If the browser blocks alerts, the setting explains how to allow them. Phones usually cannot show alerts from a web page, and the setting says to use a computer.
+  - It checks once a minute through the new `/notifications/alert-check`. It uses the browser's own Notification API, not a push service.
+  - Code: `frontend/src/lib/desktopAlerts.js`, `frontend/src/components/DesktopAlerts.jsx` (mounted beside the lock screen so it keeps running while locked), and `alert_check` in `backend/routes/notifications.py`.
+- **Small fixes found while checking.**
+  - Escape now closes the Security dialog.
+  - After a wrong code, the cursor goes back into the code box.
+  - The "2-step on" and "approved" marks no longer wrap onto two lines in a narrow table.
+
+### Verification (batch 10)
+
+- Backend tests added in `test_two_factor.py`, 7 tests:
+  - the published RFC 6238 test codes;
+  - typing with spaces, and a phone clock 30 seconds out;
+  - setup keys, links and recovery codes;
+  - the key unreadable without the server key;
+  - the whole password sign-in flow against the test database: setup, a code used once, a recovery code used once, 5 wrong codes, the lockout and Unlock, an expired step, new recovery codes, support access refused, the admin reset, and turning it off;
+  - Google sign-in asking for the code before any session or cookie;
+  - the alert check telling nothing while locked and never unlocking.
+- Existing tests extended:
+  - the purge test now expects the two-step rows and lockouts to go;
+  - the password-reset test now expects the two-step lockout cleared;
+  - the Connections test checks the new count.
+- Backend unit suite, CI command (the 15 legacy live files excluded), run serially with `-n 0`: 933 passed, 0 failed.
+  - The first run had 2 failures. Two tests with a stand-in database did not know about the new two-step rows. Both now expect them to be removed.
+- Bandit with the CI flags: no medium or high issues. Repository secret scan: passed.
+- Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; frontend unit tests: 39 passed, 5 of them new (code typing, failure messages, alert planning, locked and burst alerts, and the per-person setting); production build passes.
+- Browser checks on the local QA stack (production build), with a test designer and the QA admin:
+  - Setting up: a wrong password was refused. The right one showed the key, and the code worked out from that key turned it on. Ten recovery codes were shown, and Done stayed disabled until "saved" was ticked. The dialog then showed "On since 04/12/2026 · 10 recovery codes left", and the bell had "Two-step sign-in is on".
+  - Signing in: the password led to "Enter your code". A wrong code showed "That code is not right. 4 tries left." The right code signed in, then the App PIN screen came up as for any sign-in.
+  - At phone size: "Lost your phone? Use a recovery code" took the code typed in capitals with a space and signed in. The bell said "9 recovery codes left". The Security dialog fit the phone width.
+  - Team & roles showed "2-step on" and "Reset 2-step" on the designer's row only. The reset signed them out everywhere, removed the key, wrote the audit row and sent them the notice.
+  - Alerts: the alert check returned the titles while unlocked, and only the count while locked, when the normal bell is refused. The bell's settings showed the Desktop alerts switch. The built-in test browser blocks page alerts, and the "allow Notifications" help appeared as designed.
+- Not tested in the browser:
+  - an alert actually popping up, because the test browser blocks them (the planning is covered by unit tests);
+  - Google sign-in with the code step, which needs the real Google sign-in (covered by the backend test);
+  - Turn off and New recovery codes from the dialog (covered by the backend flow test).
+
+### Decisions for the owner
+
+- **Deploy batch 10 to gamaa.in?** Production already has the server key that two-step sign-in needs (`AUDIT_HMAC_KEY`, required at start-up), so no setting changes are needed.
+- **QR code for setup.** Phones can scan a QR code instead of typing the key. Drawing one needs a small free library, such as segno (pure Python, BSD licence). Adding a package was not allowed in this session, so the owner decides. Until then, people type the key or tap the one-tap link on the phone.
+- **Require two-step sign-in for Admins?** Not built. It could be a studio setting that asks Admins and Directors to set it up at their next sign-in.
+- **Keep `AUDIT_HMAC_KEY` unchanged.** Changing it on the server would make every saved authenticator key unreadable. People could still sign in with a recovery code or after an admin reset.
+
 ## Roadmap
 
 1. Done in batch 2: RIBA stage labels on the phase templates, and a stage-gate checklist before a phase can be marked done.
@@ -488,8 +579,9 @@ Owner request (2026-12-04): start batch 9. It builds three of the larger pieces 
 5. E2E coverage for Library, Timesheets and Super Admin.
 6. Done in batch 5, deployed on 2026-12-04: the profitability card never shows the project value as the fee.
 7. Done in batch 6, deployed on 2026-12-04: overdue task escalation, the reminder fix for tasks assigned on the board, registration numbers, and task dictation.
-8. Free, for later: Google Meet links (with the owner testing on their own Google account), desktop alerts, two-step sign-in, e-signature on client approvals, mood boards and webhooks. The duplicate check was done in batch 8 and the daily site report in batch 9.
+8. Free, for later: Google Meet links (with the owner testing on their own Google account), e-signature on client approvals, mood boards and webhooks. The duplicate check was done in batch 8, the daily site report in batch 9, and desktop alerts and two-step sign-in in batch 10.
 9. Done in batch 7, deployed on 2026-12-04: the security review, plain server error messages, surviving a server restart, blank number boxes, the Bank Charges fix, and plain-language Accounting.
 10. Practice-management gaps from batch 7: win rate by lead source was done in batch 8; the lessons-learned record and sub-consultant pass-through with markup were done in batch 9.
 11. Done in batch 8, deployed on 2026-12-04: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.
 12. Done in batch 9, deployed on 2026-12-04: daily site reports, lessons learned, and vendor costs billed to the client with a markup.
+13. Done in batch 10, not yet deployed: two-step sign-in with an authenticator app, and desktop alerts. A QR code for setup and an Admin-only requirement wait for the owner's decision.

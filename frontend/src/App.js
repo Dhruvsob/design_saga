@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import AuthCallback from "./pages/AuthCallback";
 import Layout from "./components/Layout";
 import { MandatoryPinSetupOverlay, PinLockOverlay } from "./components/AppPinLock";
+import DesktopAlerts from "./components/DesktopAlerts";
 import { ConfirmHost } from "./lib/confirm";
 import { withChunkReload } from "./lib/chunks";
 import PageErrorBoundary from "./components/PageErrorBoundary";
@@ -275,6 +276,7 @@ function App() {
           <AppRouter />
           <MandatoryPinSetupOverlay />
           <PinLockOverlay />
+          <DesktopAlerts />
         </BrowserRouter>
       </AuthProvider>
       <ConfirmHost />
