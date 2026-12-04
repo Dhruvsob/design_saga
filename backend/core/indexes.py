@@ -199,6 +199,12 @@ _INDEXES = [
     ("rfis",               [("org_id", 1), ("assignee_user_id", 1), ("status", 1)], {}),
     # Meeting minutes
     ("meetings",           [("org_id", 1), ("project_id", 1), ("meeting_date", -1)], {}),
+    # Daily site reports: one per project per day
+    ("site_reports",       [("org_id", 1), ("project_id", 1), ("report_date", 1)],
+                            {"name": "site_report_day_unique", "unique": True}),
+    # Lessons learned, also read by project type for new projects
+    ("project_lessons",    [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
+    ("project_lessons",    [("org_id", 1), ("project_type", 1), ("created_at", -1)], {}),
 ]
 
 

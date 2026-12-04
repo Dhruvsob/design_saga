@@ -12,7 +12,7 @@ const PAGES = [
   "timesheets", "timesheets?tab=capacity", "timesheets?tab=approvals", "payroll", "live-map",
   "settings/company?tab=plan", "library",
 ];
-const PROJECT_TABS = ["Timeline", "Time", "Drawings", "Files", "Approvals", "Milestones", "Invoices", "Site visits", "Snags"];
+const PROJECT_TABS = ["Timeline", "Time", "Drawings", "Files", "Approvals", "Milestones", "Invoices", "Site visits", "Daily reports", "Snags", "Lessons"];
 const BAD_TEXT = [/\bundefined\b/, /\bNaN\b/, /Invalid Date/, /\[object Object\]/, /₹-\d/, /\bnull\b/];
 const SNAKE = /\b[a-z]{3,}_[a-z_]{3,}\b/g;
 const IGNORE_SNAKE = new Set(["e.g", "user_id"]);

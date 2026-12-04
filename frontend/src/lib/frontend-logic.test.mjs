@@ -374,3 +374,79 @@ test("win rate by lead source counts only closed leads", () => {
   assert.equal(overallWinRate([]).winRate, null);
   assert.deepEqual(winRateBySource(undefined), []);
 });
+
+import { clientUpdateText, crewSummary, crewTotal, recentDays, reportForm, reportPayload, whatsappHref } from "./siteReports.js";
+import { categoryLabel, lessonFields, needsLessons, splitLessons } from "./lessons.js";
+import { basisText, chargeFor, cleanMarkup, selectedTotal } from "./recoverableCosts.js";
+
+test("a site report's client update keeps hold-ups, visitors and head counts inside the studio", () => {
+  const report = { report_date: "2026-12-04", work_done: "Kitchen carcass fixed", materials: "40 ply sheets",
+    issues: "No power till noon", visitors: "Society secretary", crew: [{ trade: "Carpenter", count: 6 }],
+    progress_pct: 45, next_day_plan: "Laminate on wardrobes" };
+  const text = clientUpdateText(report, "Mehta Residence");
+  assert.match(text, /^Site update · Mehta Residence · 04\/12\/2026/);
+  assert.match(text, /Kitchen carcass fixed/);
+  assert.match(text, /Materials received: 40 ply sheets/);
+  assert.match(text, /Overall progress: 45%/);
+  assert.match(text, /Next on site: Laminate on wardrobes/);
+  for (const hidden of ["No power", "Society secretary", "Carpenter"]) assert.ok(!text.includes(hidden), hidden);
+  assert.ok(!clientUpdateText({ ...report, progress_pct: null }, "X").includes("progress"));
+  assert.equal(whatsappHref("919812345678", "a b"), "https://wa.me/919812345678?text=a%20b");
+  assert.equal(whatsappHref(null, "a"), "https://wa.me/?text=a");
+});
+
+test("site report crew, the 7-day strip and the form round trip", () => {
+  const crew = [{ trade: "Carpenter", count: 6 }, { trade: "Electrician", count: "2" }, { trade: "", count: 3 }, { trade: "Helper", count: 0 }];
+  assert.equal(crewTotal(crew), 11);
+  assert.equal(crewSummary(crew), "Carpenter 6 · Electrician 2");
+  const days = recentDays([{ report_date: "2026-12-03", id: "r1" }], "2026-12-04");
+  assert.equal(days.length, 7);
+  assert.deepEqual(days.slice(0, 2).map((d) => [d.day, d.label, d.report?.id || null]),
+    [["2026-12-04", "Fri 4", null], ["2026-12-03", "Thu 3", "r1"]]);
+  assert.equal(days[6].day, "2026-11-28");
+  assert.deepEqual(recentDays([], "not a day"), []);
+  const blank = reportForm(null, "2026-12-04");
+  assert.equal(blank.report_date, "2026-12-04");
+  assert.deepEqual(blank.crew, [{ trade: "", count: "", contractor: "" }]);
+  const payload = reportPayload({ ...blank, work_done: "  Tiling  ", progress_pct: "140", materials: "  ",
+    crew: [{ trade: " Mason ", count: "3.6", contractor: "" }, { trade: "  ", count: "9" }] });
+  assert.deepEqual(payload.crew, [{ trade: "Mason", count: 4, contractor: null }]);
+  assert.equal(payload.work_done, "Tiling");
+  assert.equal(payload.materials, null);
+  assert.equal(payload.progress_pct, 100);
+  assert.equal(reportPayload({ ...blank, work_done: "x", progress_pct: "" }).progress_pct, null);
+  assert.equal(reportForm({ report_date: "2026-12-01", crew: [{ trade: "Mason", count: 2 }], progress_pct: 0 }, "2026-12-04").progress_pct, 0);
+});
+
+test("lessons split by kind, ask for lessons only at the last stage, and edit with their own values", () => {
+  const groups = splitLessons([{ id: 1, kind: "went_well" }, { id: 2, kind: "improve" }, { id: 3, kind: "odd" }]);
+  assert.deepEqual(groups.went_well.map((l) => l.id), [1]);
+  assert.deepEqual(groups.improve.map((l) => l.id), [2, 3]);
+  const stages = ["Concept", "Execution", "Handover"];
+  assert.equal(needsLessons("Handover", stages, 0), true);
+  assert.equal(needsLessons("Handover", stages, 2), false);
+  assert.equal(needsLessons("Execution", stages, 0), false);
+  assert.equal(needsLessons("Handover", [], 0), false);
+  assert.equal(categoryLabel("cost"), "Cost & fees");
+  assert.equal(categoryLabel("nope"), "Other");
+  const fields = Object.fromEntries(lessonFields({ kind: "went_well", category: "site", title: "T", next_time: "N" }).map((f) => [f.name, f.defaultValue]));
+  assert.deepEqual(fields, { kind: "went_well", category: "site", title: "T", next_time: "N", detail: "" });
+  assert.equal(lessonFields(null).find((f) => f.name === "kind").defaultValue, "improve");
+});
+
+test("vendor costs passed to the client: markup in whole paise, totals of chosen rows, typed markup checked", () => {
+  assert.equal(chargeFor(10000, 10), 11000);
+  assert.equal(chargeFor(333.33, 12.5), 375);        // 33333 + 4166.6 → 4167 paise
+  assert.equal(chargeFor(100.01, 0), 100.01);
+  const rows = [{ bill_id: "a", state: "to_bill", charge: 1100.1 }, { bill_id: "b", state: "to_bill", charge: 0.2 },
+    { bill_id: "c", state: "billed", charge: 500 }];
+  assert.equal(selectedTotal(rows, ["a", "b", "c"]), 1100.3);
+  assert.equal(selectedTotal(rows, []), 0);
+  assert.equal(cleanMarkup(""), 0);
+  assert.equal(cleanMarkup(" 12.345 "), 12.35);
+  assert.equal(cleanMarkup("101"), null);
+  assert.equal(cleanMarkup("-1"), null);
+  assert.equal(cleanMarkup("abc"), null);
+  assert.match(basisText("before_gst"), /before GST/);
+  assert.match(basisText("with_gst"), /include the GST/);
+});

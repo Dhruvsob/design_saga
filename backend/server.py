@@ -486,6 +486,8 @@ class InvoiceItem(FiniteModel):
     quantity: float = Field(default=1, gt=0)
     rate: float = Field(default=0, ge=0)
     amount: float = Field(default=0, ge=0)
+    # Set on a line that passes a vendor cost on to the client (routes/recoverable_costs.py).
+    vendor_bill_id: Optional[str] = Field(default=None, max_length=80)
 
 
 class InvoiceIn(FiniteModel):
@@ -1759,6 +1761,22 @@ async def get_project(project_id: str, request: Request,
     p["vendor_bills"] = (await sdb.vendor_bills.find(
         {"project_id": project_id}, {"_id": 0}).sort("created_at", -1).to_list(MAX_LIST_ROWS)
         if can_vendor_cost else [])
+    # Vendor costs marked to bill the client and not on an invoice yet (2026-12-04).
+    p["costs_to_bill"] = None
+    if can_vendor_cost and can_invoice and p["vendor_bills"]:
+        try:
+            from core.recoverable_costs import recovery_for, studio_has_gstin, summarize
+            costs = summarize(await recovery_for(sdb, p["vendor_bills"], p["invoices"],
+                                                 await studio_has_gstin(db, user.get("org_id"))))
+            p["costs_to_bill"] = {"count": costs["to_bill_count"], "amount": costs["to_bill_charge"]}
+        except Exception:
+            logger.warning("costs to bill could not be read for project %s", project_id, exc_info=True)
+    # Lessons learned (2026-12-04): the overview asks for them at handover.
+    p["lessons_count"] = None
+    try:
+        p["lessons_count"] = await sdb.project_lessons.count_documents({"project_id": project_id})
+    except Exception:
+        logger.warning("lessons could not be counted for project %s", project_id, exc_info=True)
     # --- team enrichment ---
     team_ids = [i for i in (p.get("team_ids") or []) if i]
     pm_id = p.get("project_manager_id")
@@ -2268,6 +2286,8 @@ def compute_invoice_totals(doc: dict) -> dict:
         qty = it.get("quantity", 1)
         line = round_paise(to_decimal(1 if qty is None else qty) * to_decimal(it.get("rate", 0)))
         it["amount"] = float(line)
+        if not it.get("vendor_bill_id"):
+            it.pop("vendor_bill_id", None)      # only lines that bill a vendor cost carry the link
         subtotal += line
     tax = percent_of(subtotal, doc.get("tax_rate", 0) or 0)
     doc["subtotal"] = float(subtotal)
@@ -6182,6 +6202,9 @@ from routes.money_in import router as money_in_router  # noqa: E402
 from routes.contact import router as contact_router  # noqa: E402
 from routes.duplicates import router as duplicates_router  # noqa: E402
 from routes.connections import router as connections_router  # noqa: E402
+from routes.site_reports import router as site_reports_router  # noqa: E402
+from routes.lessons import router as lessons_router  # noqa: E402
+from routes.recoverable_costs import router as recoverable_costs_router  # noqa: E402
 api.include_router(tasks_router)
 api.include_router(phases_router)
 api.include_router(attendance_router)
@@ -6217,6 +6240,9 @@ api.include_router(money_in_router)
 api.include_router(contact_router)
 api.include_router(duplicates_router)
 api.include_router(connections_router)
+api.include_router(site_reports_router)
+api.include_router(lessons_router)
+api.include_router(recoverable_costs_router)
 from routes.site_visits import router as site_visits_router  # noqa: E402
 api.include_router(site_visits_router)
 from routes.period_close import router as period_close_router  # noqa: E402

@@ -1,6 +1,7 @@
 import { CaretRight, CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { dateForInput, formatDate, formatINR } from "../lib/format";
 import { projectFeeDisplay } from "../lib/fees";
+import { needsLessons } from "../lib/lessons";
 
 /**
  * Project overview without repetition: the tab bar is the navigation, the
@@ -31,7 +32,7 @@ export function ProjectFacts({ p }) {
   );
 }
 
-export default function ProjectAttention({ p, visibleTabs, onOpen, canSeeFinancials }) {
+export default function ProjectAttention({ p, visibleTabs, onOpen, canSeeFinancials, stages = [] }) {
   const today = dateForInput(new Date());
   const tasks = p.tasks || [];
   const overdue = tasks.filter((t) => t.status !== "done" && t.due_date && t.due_date < today).length;
@@ -41,14 +42,20 @@ export default function ProjectAttention({ p, visibleTabs, onOpen, canSeeFinanci
   const dueAmount = dueMilestones.reduce((s, m) => s + Number(m.amount || 0) - Number(m.paid_amount || 0), 0);
   const money = p.money || {};
   const outstanding = Number(money.still_to_receive ?? Math.max(0, Number(money.invoiced || 0) - Number(money.received || 0)));
+  const costs = p.costs_to_bill;
+  // Only when the server sent a count: an older server leaves it out.
+  const askLessons = typeof p.lessons_count === "number" && needsLessons(p.stage, stages, p.lessons_count);
 
   const items = [
     overdue > 0 && { tab: "Tasks", text: `${overdue} task${overdue > 1 ? "s are" : " is"} past due`, action: "Review tasks" },
     canSeeFinancials && dueMilestones.length > 0 && { tab: "Milestones",
       text: `${formatINR(dueAmount)} due from ${dueMilestones.length} milestone${dueMilestones.length > 1 ? "s" : ""}`, action: "Collect" },
     canSeeFinancials && outstanding > 0 && dueMilestones.length === 0 && { tab: "Milestones", text: `${formatINR(outstanding)} still to receive on this project`, action: "View fee milestones" },
+    canSeeFinancials && costs?.count > 0 && { tab: "Invoices",
+      text: `${formatINR(costs.amount)} of vendor costs to bill the client (${costs.count} bill${costs.count > 1 ? "s" : ""})`, action: "Bill costs" },
     !p.project_manager && { tab: null, text: "No project manager assigned", action: null },
     p.has_phase_plan === false && { tab: "Phases", text: "No phase plan yet", action: "Plan phases" },
+    askLessons && { tab: "Lessons", text: "At handover: note what went well and what to do differently", action: "Record lessons" },
   ].filter(Boolean).filter((i) => !i.tab || visibleTabs.includes(i.tab));
 
   return (

@@ -201,6 +201,8 @@ export default function Invoices({ docType = "invoice" }) {
         quantity: Number(it.quantity),
         rate: Number(it.rate),
         amount: Number(it.quantity) * Number(it.rate),
+        // A line billing a vendor cost keeps its link, so the cost stays billed once.
+        ...(it.vendor_bill_id ? { vendor_bill_id: it.vendor_bill_id } : {}),
       })),
     };
     setFormErrors(null);

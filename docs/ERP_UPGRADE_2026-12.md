@@ -378,8 +378,100 @@ What is still not built, and why, is listed at the end of this batch.
 
 ### Decisions for the owner
 
-- Approve the production deploy of batch 8.
-- Say which of the larger pieces above should come next.
+- The production deploy of batch 8 was approved and done on 2026-12-04.
+- Batch 9 builds three of the larger pieces above: the daily site report, lessons learned, and vendor costs passed on to the client.
+
+## Batch 9: daily site reports, lessons learned and vendor costs billed to the client
+
+Owner request (2026-12-04): start batch 9. It builds three of the larger pieces from batch 8, all free and with no new service to host.
+
+### What changed
+
+- **Daily site report.** Projects have a new Daily reports tab in the Site group, after Site visits.
+  - One report per project per day. It can be written for today or any of the last 90 days, but not for a future day.
+  - A report records:
+    - the weather;
+    - who worked: trade, head count and contractor, up to 30 rows, with common trades suggested;
+    - the work done, which is required;
+    - materials received;
+    - hold-ups, and whether work stopped that day;
+    - visitors;
+    - overall progress as a percentage;
+    - the plan for the next day.
+  - A strip of the last 7 days shows which days have a report and which had work stopped. A day without a report opens the form for that day.
+  - Photos are not uploaded twice. A report shows up to 12 photos from that day's site visits on the project, only to people who may see those visits, the same rule as the Site visits list.
+  - Sending the client an update:
+    - **Copy update** copies a short update for the client. It has the work done, materials received, progress and the next step. Hold-ups, visitors and head counts stay inside the studio.
+    - **WhatsApp** opens WhatsApp with the same text. It uses the client's number only for people who may see client details.
+  - Who can do what:
+    - Anyone who can add or update tasks, or update projects, writes reports (the same rule as raising a snag).
+    - The author can change or delete their report for 7 days. A manager (projects.update) can do so at any time.
+    - Each add, change and delete is in the Audit Log.
+  - On a phone, the contractor box moves to its own line under the trade and head count. Escape closes the form.
+  - Code: `backend/routes/site_reports.py`, `frontend/src/components/SiteReports.jsx` and `frontend/src/lib/siteReports.js`.
+- **Lessons learned.** Projects have a new Lessons learned tab in the Overview group.
+  - A lesson has four parts:
+    - whether it went well or needs improving;
+    - its area: design, client, cost and fees, schedule, site and execution, vendors, team or other;
+    - what happened;
+    - what to do next time.
+  - The tab shows the project's lessons in two columns, To improve and Went well.
+  - Below them are up to 8 lessons from earlier projects of the same type, only from projects the person can see.
+  - A search box looks through the lessons of every project the person can see, for example "shutters".
+  - At the last stage (Handover), a project with no lessons shows "At handover: note what went well and what to do differently" in Needs attention.
+  - Who can do what:
+    - Anyone who can add or update tasks, or update projects, records lessons.
+    - Only the author or a manager can change or delete a lesson.
+    - Each change is in the Audit Log.
+  - Code: `backend/routes/lessons.py`, `frontend/src/components/ProjectLessons.jsx` and `frontend/src/lib/lessons.js`.
+- **Vendor costs billed to the client.** The project's Invoices tab has a new Costs to bill the client panel above the invoice list, for people who can see vendor costs (finance.read).
+  - The panel lists every received vendor bill on the project. For each one, the studio ticks whether the client pays it and adds a markup from 0 to 100%. The charge updates as the markup is typed.
+  - What counts as the cost depends on GST:
+    - When the studio has a GSTIN, the cost is the amount before GST, because the studio claims the GST back.
+    - Without a GSTIN, the cost includes the GST paid.
+    - TDS does not change the cost.
+  - **Put N on a draft invoice** makes one draft invoice for the project's client, with one line per cost.
+    - Each line reads, for example, "Reimbursable: Structural design for the mezzanine – Shah Structurals (bill SS/1)", priced at cost plus markup. The markup is not shown to the client.
+    - The draft has no GST. Nothing is posted to the accounts until the invoice is sent, and the dialog asks the user to check GST and the due date first.
+  - **A cost is billed once.**
+    - A cost counts as billed while a line on a live invoice (not cancelled) carries it.
+    - Removing that line, deleting the draft or cancelling the invoice puts the cost back in the list. Moving the invoice to another project keeps it billed.
+    - A billed cost cannot be changed; the message names its invoice.
+    - Making the invoice is locked per project, so a double click cannot bill a cost twice.
+    - Editing the invoice on the Invoices page keeps the link on each line.
+  - Needs attention on the project overview shows, for example, "₹7,080 of vendor costs to bill the client (1 bill)", with a Bill costs button.
+  - Who can do what:
+    - Marking costs needs finance.update.
+    - Making the invoice needs finance.read and permission to create invoices.
+    - Both are in the Audit Log.
+  - Code: `backend/core/recoverable_costs.py`, `backend/routes/recoverable_costs.py`, the `vendor_bill_id` field on invoice lines in `backend/server.py`, `frontend/src/components/RecoverableCosts.jsx` and `frontend/src/lib/recoverableCosts.js`.
+- **The project page keeps its place.** After a change in the Lessons or Costs panels, the project's figures are refreshed without the LOADING screen, so the page does not jump back to the top.
+- **The project page cannot fail because of the new counts.** If the lessons count or the costs to bill cannot be read, the page opens without them and the problem is logged.
+
+### Verification (batch 9)
+
+- Backend tests added:
+  - `test_site_reports.py`: one report a day, with that day's visit photos shown only to people who may see the visit. Covers the 7-day edit rule for the author, a manager editing at any time, and future and old dates refused.
+  - `test_lessons.py`: lessons kept per project, shared with later projects of the same type but only from visible projects, searchable, and changed only by the author or a manager.
+  - `test_recoverable_costs.py`, 3 tests: the cost before or with GST; a cost counted as billed only while a live invoice line carries it; and the whole flow against the test database. The flow covers the markup, one draft invoice, a second click refused, a billed cost locked, an invoice moved to another project, an edited draft keeping its link, a removed line or cancelled invoice freeing the cost, no empty link on ordinary invoices, a project with no client, and a reader who can see but not change.
+- Backend unit suite, CI command (the 15 legacy live files excluded), run serially with `-n 0`: 926 passed, 0 failed.
+  - The first run had 1 failure. The existing project detail test counts database queries, and the project page was counting the costs to bill with queries of its own. The page now reuses the bills and invoices it has already loaded, and the test passes unchanged.
+- Bandit with the CI flags: no medium or high issues. Repository secret scan: passed.
+- Frontend: ESLint with `--max-warnings=0` clean; JSX undefined-name check: 0; frontend unit tests: 34 passed, 4 of them new (client update wording, the 7-day strip and form, lessons, and markup and totals); production build passes.
+- Browser checks on the local QA stack (production build), on a test project with two consultant bills:
+  - Costs to bill listed both bills at ₹29,500 and ₹7,080, with GST included because the test studio has no GSTIN.
+  - Ticking "client pays" and typing 10% showed ₹32,450. "Put 1 on a draft invoice" made draft INV-1001 for ₹32,450, with one Reimbursable line, no GST and the cost link. The bill then showed "On invoice INV-1001 (draft)", and the page kept its place.
+  - The overview showed "₹7,080 of vendor costs to bill the client (1 bill)" after the second bill was marked.
+  - Today's site report was saved with a crew row, a hold-up and "work stopped". The strip showed "Fri 4 · stopped" and "Thu 3 ✓". The WhatsApp text for the earlier report had the work, materials, progress and next step, and no hold-up, visitor or head count.
+  - A lesson was recorded under Vendors and found by searching "adhesive".
+  - On a phone-sized screen the reports had no sideways scroll. The crew row was cramped there, so the contractor box was moved to its own line. Escape closes the form.
+  - Each add and change appeared in the Audit Log. The server logged no errors.
+- Not tested in the browser: the Handover lessons nudge (covered by the frontend unit test), site visit photos on a report (covered by the backend test), and the costs panel with a GSTIN set.
+
+### Decisions for the owner
+
+- Approve the production deploy of batch 9.
+- Whether a costs invoice should take a default GST rate instead of starting at no GST. It starts at no GST now, so nothing is charged that the studio has not checked.
 
 ## Roadmap
 
@@ -390,7 +482,8 @@ What is still not built, and why, is listed at the end of this batch.
 5. E2E coverage for Library, Timesheets and Super Admin.
 6. Done in batch 5, deployed on 2026-12-04: the profitability card never shows the project value as the fee.
 7. Done in batch 6, deployed on 2026-12-04: overdue task escalation, the reminder fix for tasks assigned on the board, registration numbers, and task dictation.
-8. Free, for later: Google Meet links (with the owner testing on their own Google account), desktop alerts, a daily site report, two-step sign-in, e-signature on client approvals, mood boards and webhooks. The duplicate check was done in batch 8.
+8. Free, for later: Google Meet links (with the owner testing on their own Google account), desktop alerts, two-step sign-in, e-signature on client approvals, mood boards and webhooks. The duplicate check was done in batch 8 and the daily site report in batch 9.
 9. Done in batch 7, deployed on 2026-12-04: the security review, plain server error messages, surviving a server restart, blank number boxes, the Bank Charges fix, and plain-language Accounting.
-10. Practice-management gaps from batch 7, for later: a lessons-learned record at project close, and sub-consultant pass-through with markup. Win rate by lead source was done in batch 8.
-11. Done in batch 8, waiting for deployment: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.
+10. Practice-management gaps from batch 7: win rate by lead source was done in batch 8; the lessons-learned record and sub-consultant pass-through with markup were done in batch 9.
+11. Done in batch 8, deployed on 2026-12-04: the UX pass, duplicate warnings, the returning-client fix on lead conversion, signed-in devices, the Connections page, and win rate by lead source.
+12. Done in batch 9, waiting for deployment: daily site reports, lessons learned, and vendor costs billed to the client with a markup.

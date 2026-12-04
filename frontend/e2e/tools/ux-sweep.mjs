@@ -26,7 +26,7 @@ const pages = [
   ["accounting?tab=coa"], ["accounting?tab=close"], ["accounting?tab=commissions"], ["expenses"], ["loans"],
   ["employees"], ["attendance"], ["payroll"], ["holidays"], ["live-map"], ["settings/company"], ["admin/rbac"], ["settings/audit"],
 ];
-if (project) for (const t of ["Overview", "Phases", "Tasks", "Milestones", "Vendors", "Files", "Drawings", "Site visits", "Snags", "Invoices", "Activity"]) pages.push([`projects/${project.id}`, t]);
+if (project) for (const t of ["Overview", "Phases", "Tasks", "Milestones", "Vendors", "Files", "Drawings", "Site visits", "Daily reports", "Snags", "Invoices", "Activity", "Lessons"]) pages.push([`projects/${project.id}`, t]);
 if (vendor) pages.push([`vendors/${vendor.id}`]);
 if (employee) pages.push([`employees/${employee.id}`]);
 if (client) pages.push([`clients/${client.id}`]);

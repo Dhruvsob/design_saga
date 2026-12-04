@@ -17,6 +17,9 @@ import ProjectTimeline from "../components/ProjectTimeline";
 import ProjectApprovals from "../components/ProjectApprovals";
 import ProjectSelections from "../components/ProjectSelections";
 import ProjectAttention, { ProjectFacts } from "../components/ProjectHub";
+import ProjectSiteReports from "../components/SiteReports";
+import ProjectLessons from "../components/ProjectLessons";
+import RecoverableCosts from "../components/RecoverableCosts";
 import { empName, formatDate, formatINR, statusLabel } from "../lib/format";
 import { entered, feeCalc, collectionBasis, projectFeeDisplay } from "../lib/fees";
 import { safeFileUrl } from "../lib/url";
@@ -28,17 +31,17 @@ import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 
 const FALLBACK_STAGES = ["Requirement", "Concept", "Design Dev", "Tech Drawings", "Review", "Signoff", "Procurement", "Execution", "Handover"];
-const TABS = ["Overview", "Phases", "Timeline", "Tasks", "Time", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Snags", "RFIs", "Meetings", "Invoices", "Approvals", "Activity"];
+const TABS = ["Overview", "Phases", "Timeline", "Tasks", "Time", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Daily reports", "Snags", "RFIs", "Meetings", "Invoices", "Approvals", "Activity", "Lessons"];
 // One project workspace, grouped the way a studio works on a job.
 export const PROJECT_TAB_GROUPS = [
-  { id: "overview", label: "Overview", tabs: ["Overview", "Activity"] },
+  { id: "overview", label: "Overview", tabs: ["Overview", "Activity", "Lessons"] },
   { id: "work", label: "Work", tabs: ["Phases", "Timeline", "Tasks", "Meetings", "Time"] },
   { id: "design", label: "Design", tabs: ["Drawings", "RFIs", "Selections", "Files"] },
-  { id: "site", label: "Site", tabs: ["Site visits", "Snags"] },
+  { id: "site", label: "Site", tabs: ["Site visits", "Daily reports", "Snags"] },
   { id: "commercial", label: "Commercial", tabs: ["Milestones", "Invoices", "Vendors"] },
   { id: "client", label: "Client", tabs: ["Approvals"] },
 ];
-const SUBTAB_LABEL = { Approvals: "Client approvals", Milestones: "Fee milestones", Vendors: "Vendors & purchases", Activity: "Activity log" };
+const SUBTAB_LABEL = { Approvals: "Client approvals", Milestones: "Fee milestones", Vendors: "Vendors & purchases", Activity: "Activity log", Lessons: "Lessons learned" };
 const inr = (n) => formatINR(n);
 const projectLoadMessage = (ex) => {
   const status = ex?.response?.status;
@@ -98,6 +101,11 @@ export default function ProjectDetail() {
     } catch (ex) {
       setLoadError(projectLoadMessage(ex));
     } finally { clearTimeout(slowTimer); setSlow(false); setLoading(false); }
+  };
+  // After a change made inside a tab: update the numbers without the LOADING screen,
+  // so the page keeps its place and the open tab is not rebuilt.
+  const refresh = async () => {
+    try { setP(await fetchProject()); } catch { /* the page stays as it was; the next full load reports errors */ }
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (["Snags", "RFIs", "Meetings"].includes(tab) && !employees.length) loadEmployees(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -459,7 +467,7 @@ export default function ProjectDetail() {
       {tab === "Overview" && (
         <div className="space-y-8">
           <ProjectFacts p={p} />
-          <ProjectAttention p={p} visibleTabs={visibleTabs} canSeeFinancials={canSeeFinancials}
+          <ProjectAttention p={p} visibleTabs={visibleTabs} canSeeFinancials={canSeeFinancials} stages={STAGES}
                             onOpen={(t) => setTab(t)} />
           {/* financials — only for Admin / Finance / Accounting */}
           {canSeeFinancials ? (
@@ -722,9 +730,12 @@ export default function ProjectDetail() {
       {tab === "RFIs" && <ProjectRFIs projectId={id} employees={employees} />}
       {tab === "Meetings" && <ProjectMeetings projectId={id} employees={employees} />}
       {tab === "Site visits" && <ProjectSiteVisits projectId={id} projectName={p.name} />}
+      {tab === "Daily reports" && <ProjectSiteReports projectId={id} projectName={p.name} />}
+      {tab === "Lessons" && <ProjectLessons projectId={id} onChanged={refresh} />}
 
       {tab === "Invoices" && canSeeFinancials && (
         <div className="space-y-2">
+          {canSeeVendorCosts && <div className="mb-4"><RecoverableCosts projectId={id} onChanged={refresh} /></div>}
           {(p.invoices || []).length === 0 && <Empty text="No invoices yet." />}
           {(p.invoices || []).map((i) => (
             <div key={i.id} className="border border-[var(--line)] rounded-md p-3 flex items-center justify-between">
