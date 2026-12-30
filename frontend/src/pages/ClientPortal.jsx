@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { CheckCircle, ArrowBendUpLeft, FileText, ArrowSquareOut, LockKey, Eye } from "@phosphor-icons/react";
+import { CheckCircle, ArrowBendUpLeft, FileText, ArrowSquareOut, LockKey, Eye, FilePdf } from "@phosphor-icons/react";
 import api, { API } from "../lib/api";
 import { safeExternalUrl, safeFileUrl } from "../lib/url";
 import { formatDate, formatINR, statusLabel } from "../lib/format";
+import { statusMeta, fmtQty, partiesText, buildTree } from "../components/ffe/ffeConstants";
+import FFEThumb from "../components/ffe/FFEThumb";
 
 const KIND = { drawing: "Drawing", variation: "Change to the work", document: "Document",
   selection: "Material or finish", quotation: "Quotation" };
@@ -241,7 +243,7 @@ export default function ClientPortal() {
 
   if (!data) return <div className="p-10 overline">LOADING…</div>;
 
-  const { project, tasks_summary, files, invoices, account = {}, approvals = [], transmittals = [], viewer = {}, brand = {} } = data;
+  const { project, tasks_summary, files, invoices, account = {}, approvals = [], transmittals = [], ffe = null, viewer = {}, brand = {} } = data;
   const studio = brand.name || "the studio";
   const stageIdx = project.all_stages.indexOf(project.stage);
   const pending = approvals.filter((a) => a.status === "pending");
@@ -340,6 +342,82 @@ export default function ClientPortal() {
         <Section label="DRAWINGS" title="Drawings issued to you" testid="portal-transmittals">
           <div className="space-y-3">
             {transmittals.map((t) => <TransmittalCard key={t.id} t={t} onAcknowledge={acknowledge} />)}
+          </div>
+        </Section>
+      )}
+
+      {ffe && (ffe.areas?.length > 0 || ffe.items?.length > 0) && (
+        <Section label={`FF&E ROADMAP · ${ffe.settings?.revision_code || "Rev A"}`} title="FF&E Schedule & Project Progress" testid="portal-ffe">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--surface-2)] border border-[var(--line)] rounded-lg p-4">
+              <div className="flex flex-wrap gap-6 text-xs">
+                <div><div className="overline">AREAS</div><div className="font-display font-bold text-2xl">{ffe.summary?.total_zones || 0}</div></div>
+                <div><div className="overline">ITEMS</div><div className="font-display font-bold text-2xl">{ffe.summary?.total_items || 0}</div></div>
+                <div><div className="overline">IN PROGRESS</div><div className="font-display font-bold text-2xl text-[#A63D19]">{ffe.summary?.ongoing || 0}</div></div>
+                <div><div className="overline">COMPLETED</div><div className="font-display font-bold text-2xl text-[#1D633E]">{ffe.summary?.done || 0}</div></div>
+              </div>
+              <a
+                href={`${API}/portal/${token}/ffe/pdf`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-primary text-xs"
+              >
+                <FilePdf size={14} /> Download Schedule PDF
+              </a>
+            </div>
+
+            {(ffe.areas || []).filter((a) => !a.parent_area_id).map((area) => {
+              const subAreas = (ffe.areas || []).filter((sa) => sa.parent_area_id === area.id);
+              const ids = new Set([area.id, ...subAreas.map((s) => s.id)]);
+              const areaItems = (ffe.items || []).filter((it) => ids.has(it.area_id));
+              if (!areaItems.length) return null;
+              const { flatten } = buildTree(areaItems);
+              const zsm = statusMeta(area.zone_status);
+              return (
+                <div key={area.id} className="border border-[var(--line)] rounded-lg overflow-hidden bg-white">
+                  <div className="px-4 py-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 bg-white border border-[var(--line-strong)] rounded">{area.code}</span>
+                      <span className="font-display font-bold text-lg">{area.name}</span>
+                      {area.area_sqft ? <span className="text-xs text-[var(--ink-3)]">{area.area_sqft} Sq.Ft.</span> : null}
+                    </div>
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${zsm.bg} ${zsm.text} ${zsm.border}`}>{area.zone_status}</span>
+                  </div>
+                  <div className="divide-y divide-[var(--line-soft)]">
+                    {flatten().map(({ item, depth }) => {
+                      const ism = statusMeta(item.status);
+                      const extUrl = safeExternalUrl(item.product_url);
+                      return (
+                        <div key={item.id} className="px-4 py-3 flex flex-wrap items-center gap-3 text-xs" style={depth > 0 ? { paddingLeft: `${16 + depth * 20}px` } : undefined}>
+                          <FFEThumb item={item} size="sm" portalMode />
+                          <div className="flex-1 min-w-[200px]">
+                            <div className="flex items-center gap-1.5 font-semibold text-sm">
+                              {depth > 0 && <span className="text-[var(--ink-4)]">└</span>}
+                              <span>{item.title}</span>
+                              {extUrl && <a href={extUrl} target="_blank" rel="noreferrer" className="text-[var(--ink-3)] hover:text-[var(--ink)]"><ArrowSquareOut size={12} /></a>}
+                            </div>
+                            <div className="text-[11px] text-[var(--ink-2)]">
+                              {[item.code, item.category_name, item.brand, item.material, item.finish, ffe.settings?.show_dimensions && item.dimensions_text].filter(Boolean).join(" · ")}
+                            </div>
+                            {ffe.settings?.show_remarks && item.remarks && <div className="text-[11px] text-[var(--ink-3)] mt-0.5">{item.remarks}</div>}
+                          </div>
+                          <div className="text-[11px] text-[var(--ink-2)] tabular-nums">{fmtQty(item)}</div>
+                          {ffe.settings?.show_vendor && partiesText(item) && (
+                            <div className="text-[11px] text-[var(--ink-2)] max-w-[160px] truncate">{partiesText(item)}</div>
+                          )}
+                          {ffe.settings?.show_cost && item.retail_cost != null && (
+                            <div className="font-mono font-semibold text-[11px] tabular-nums">
+                              {money(Number(item.quantity || 0) * Number(item.retail_cost))}
+                            </div>
+                          )}
+                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${ism.bg} ${ism.text} ${ism.border}`}>{item.status}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </Section>
       )}

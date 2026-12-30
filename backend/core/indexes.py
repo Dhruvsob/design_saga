@@ -211,6 +211,12 @@ _INDEXES = [
     # Lessons learned, also read by project type for new projects
     ("project_lessons",    [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
     ("project_lessons",    [("org_id", 1), ("project_type", 1), ("created_at", -1)], {}),
+    # FF&E Schedule & Project Roadmap
+    ("ffe_areas",          [("org_id", 1), ("project_id", 1), ("sort_order", 1)], {}),
+    ("ffe_categories",     [("org_id", 1), ("sort_order", 1)], {}),
+    ("ffe_items",          [("org_id", 1), ("project_id", 1), ("area_id", 1), ("sort_order", 1)], {}),
+    ("ffe_items",          [("org_id", 1), ("linked_task_id", 1)], {"sparse": True}),
+    ("ffe_settings",       [("org_id", 1), ("project_id", 1)], {"unique": True, "name": "ffe_settings_org_project_unique"}),
 ]
 
 

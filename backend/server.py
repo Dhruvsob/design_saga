@@ -3094,6 +3094,7 @@ async def portal_view(token: str):
     invoice_rows, account = _portal_invoice_rows(invoices, linked)
     approvals = await portal_approvals(db, ctx, token)
     transmittals = await portal_transmittals(db, ctx, token)
+    ffe = await portal_ffe(db, ctx, token)
     org = ctx["org"] or {}
     from routes.organization import _safe_branding_projection
     branding = _safe_branding_projection(org.get("branding") or {}, org_id)
@@ -3123,6 +3124,7 @@ async def portal_view(token: str):
         "milestones": _public_milestone_projection(milestones),
         "approvals": approvals,
         "transmittals": transmittals,
+        "ffe": ffe,
         "viewer": client_portal.viewer(ctx["contact"]),
         "brand": {"name": org.get("display_name") or org.get("name"),
                   "logo_url": branding.get("logo_url")},
@@ -6308,6 +6310,8 @@ from routes.rfis import router as rfis_router  # noqa: E402
 api.include_router(rfis_router)
 from routes.meetings import router as meetings_router  # noqa: E402
 api.include_router(meetings_router)
+from routes.ffe import router as ffe_router, for_portal as portal_ffe  # noqa: E402
+api.include_router(ffe_router)
 
 app.include_router(api)
 
