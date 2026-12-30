@@ -17,6 +17,7 @@ from pydantic import Field
 from models.base import FiniteModel
 
 from core.audit import audit
+from core.bank_statement import parse_statement
 from core.db import db  # noqa: F401  (kept for future use)
 from core.deps import require_user
 from core.downloads import content_disposition
@@ -662,50 +663,25 @@ async def upload_bank_statement(account_id: str, request: Request,
     if len(raw) > 5 * 1024 * 1024:
         raise HTTPException(413, "Bank statement too large (max 5 MB)")
     try:
-        text = raw.decode("utf-8-sig", errors="replace")
-    except Exception:
-        text = raw.decode("latin-1", errors="replace")
-
-    import csv, io
-    reader = csv.DictReader(io.StringIO(text))
-    field_map = {(k or "").strip().lower(): k for k in (reader.fieldnames or [])}
-
-    def pick(row, *names):
-        for n in names:
-            key = field_map.get(n)
-            if key and row.get(key) not in (None, ""):
-                return row.get(key)
-        return None
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    try:
+        parsed = parse_statement(text)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
     batch_id = new_id("brb_")
     rows_saved = []
-    for row in reader:
-        d = _parse_date(pick(row, "date", "txn date", "value date", "transaction date"))
-        if not d:
-            continue
-        desc = pick(row, "description", "narration", "particulars", "details") or ""
-        ref = pick(row, "reference", "ref", "utr", "chq no", "cheque no") or ""
-        debit = _parse_amount(pick(row, "debit", "withdrawal", "dr"))
-        credit = _parse_amount(pick(row, "credit", "deposit", "cr"))
-        amount_field = _parse_amount(pick(row, "amount"))
-        if amount_field is not None:
-            amt = amount_field
-        elif credit is not None and (credit or 0) != 0:
-            amt = abs(credit)
-        elif debit is not None and (debit or 0) != 0:
-            amt = -abs(debit)
-        else:
-            continue
-        if amt == 0:
-            continue
+    for row in parsed:
         doc = {
             "id": new_id("brow_"),
             "batch_id": batch_id,
             "account_id": account_id,
-            "date": d,
-            "description": desc.strip(),
-            "reference": (ref or "").strip(),
-            "amount": round(float(amt), 2),
+            "date": row["date"],
+            "description": row["description"].strip(),
+            "reference": row["reference"].strip(),
+            "amount": round(row["amount"], 2),
             "status": "unmatched",
             "matched_journal_id": None,
             "created_at": iso_now(),
