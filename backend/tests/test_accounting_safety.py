@@ -428,6 +428,36 @@ def test_only_safe_or_synchronised_journals_can_be_voided():
     assert _can_void_from_journal({"source": "invoice_issue", "source_id": "inv_1"}) is False
 
 
+def test_reversal_after_reinstatement_uses_new_stable_key(monkeypatch):
+    original = {"id": "je_1", "source": "non_operating", "reinstatement_je_id": "undo_1",
+                "date": "2026-10-20", "lines": [
+                    {"account_id": "deposit", "debit": 30000, "credit": 0},
+                    {"account_id": "cash", "debit": 0, "credit": 30000}]}
+    calls = []
+
+    class JournalEntries:
+        async def update_one(self, *_args, **_kwargs):
+            pass
+
+    async def post(*_args, **kwargs):
+        calls.append(kwargs)
+        return {"id": "rev_new"}
+
+    async def noop(*_args, **_kwargs):
+        pass
+
+    monkeypatch.setattr(accounting, "sdb", SimpleNamespace(journal_entries=JournalEntries()))
+    monkeypatch.setattr(accounting, "_post_journal", post)
+    monkeypatch.setattr(accounting, "assert_period_open", noop)
+    monkeypatch.setattr(accounting, "audit", noop)
+    result = asyncio.run(accounting._reverse_journal_entry(
+        {"user_id": "admin_a", "org_id": "org_a"}, original, action="delete",
+        reversal_date="2026-10-20", hide_from_books=True))
+    assert result["id"] == "rev_new"
+    assert calls[0]["source_id"] == "je_1"
+    assert calls[0]["idempotency_suffix"] == "after:undo_1"
+
+
 def test_reverse_recovers_matching_preexisting_reversal(monkeypatch):
     original = {"id": "je_1", "source": "non_operating", "date": "2026-10-20",
                 "lines": [{"account_id": "deposit", "debit": 30000, "credit": 0},
