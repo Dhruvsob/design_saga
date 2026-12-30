@@ -428,6 +428,65 @@ def test_only_safe_or_synchronised_journals_can_be_voided():
     assert _can_void_from_journal({"source": "invoice_issue", "source_id": "inv_1"}) is False
 
 
+def test_reverse_recovers_matching_preexisting_reversal(monkeypatch):
+    original = {"id": "je_1", "source": "non_operating", "date": "2026-10-20",
+                "lines": [{"account_id": "deposit", "debit": 30000, "credit": 0},
+                          {"account_id": "cash", "debit": 0, "credit": 30000}]}
+    reversal = {"id": "rev_1", "source": "non_operating_reversal",
+                "source_id": "je_1", "date": "2026-10-20",
+                "lines": [{"account_id": "deposit", "debit": 0, "credit": 30000},
+                          {"account_id": "cash", "debit": 30000, "credit": 0}]}
+
+    class JournalEntries:
+        def __init__(self):
+            self.updates = []
+
+        async def find_one(self, query, *_args):
+            assert query == {"idempotency_key": "org_a:non_operating_reversal:je_1"}
+            return reversal
+
+        async def update_one(self, query, update):
+            self.updates.append((query, update))
+
+    entries = JournalEntries()
+
+    async def duplicate(*_args, **_kwargs):
+        raise HTTPException(status_code=409, detail="This linked transaction has already been posted.")
+
+    async def noop(*_args, **_kwargs):
+        pass
+
+    monkeypatch.setattr(accounting, "sdb", SimpleNamespace(journal_entries=entries))
+    monkeypatch.setattr(accounting, "_post_journal", duplicate)
+    monkeypatch.setattr(accounting, "assert_period_open", noop)
+    monkeypatch.setattr(accounting, "audit", noop)
+    result = asyncio.run(accounting._reverse_journal_entry(
+        {"user_id": "admin_a", "org_id": "org_a"}, original, action="delete",
+        reversal_date="2026-10-20", hide_from_books=True))
+    assert result["id"] == "rev_1"
+    assert entries.updates[0][1]["$set"]["reversal_je_id"] == "rev_1"
+    assert entries.updates[1][1]["$set"]["voided_from_view"] is True
+
+
+def test_reverse_rejects_conflicting_preexisting_reversal(monkeypatch):
+    class JournalEntries:
+        async def find_one(self, *_args):
+            return {"id": "rev_1", "source": "non_operating_reversal",
+                    "source_id": "je_1", "date": "2026-10-20", "lines": []}
+
+    async def duplicate(*_args, **_kwargs):
+        raise HTTPException(status_code=409, detail="Duplicate")
+
+    monkeypatch.setattr(accounting, "sdb", SimpleNamespace(journal_entries=JournalEntries()))
+    monkeypatch.setattr(accounting, "_post_journal", duplicate)
+    original = {"id": "je_1", "source": "non_operating",
+                "lines": [{"account_id": "cash", "debit": 100, "credit": 0}]}
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(accounting._reverse_journal_entry(
+            {"user_id": "admin_a", "org_id": "org_a"}, original, reversal_date="2026-10-20"))
+    assert exc.value.status_code == 409
+
+
 def test_balancing_void_marks_both_entries_hidden(monkeypatch):
     class JournalEntries:
         def __init__(self):

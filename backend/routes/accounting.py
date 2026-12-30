@@ -1472,19 +1472,30 @@ async def _reverse_journal_entry(user: dict, je: dict, *, action: str = "reverse
         }
         for line in je.get("lines") or []
     ]
-    rev = await _post_journal(
-        user,
-        reversal_date or business_today().isoformat(),
-        f"Reversal of: {je.get('narration') or je['id']}",
-        rev_lines,
-        reference=je.get("reference"),
-        project_id=je.get("project_id"),
-        client_id=je.get("client_id"),
-        vendor_id=je.get("vendor_id"),
-        employee_id=je.get("employee_id"),
-        source=f"{source}_reversal",
-        source_id=je["id"],
-    )
+    rev_date = reversal_date or business_today().isoformat()
+    reversal_source = f"{source}_reversal"
+    try:
+        rev = await _post_journal(
+            user, rev_date, f"Reversal of: {je.get('narration') or je['id']}", rev_lines,
+            reference=je.get("reference"), project_id=je.get("project_id"),
+            client_id=je.get("client_id"), vendor_id=je.get("vendor_id"),
+            employee_id=je.get("employee_id"), source=reversal_source, source_id=je["id"],
+        )
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        # A prior attempt may have inserted the reversal before updating the
+        # original. Recover only an identical, still-active reversal.
+        key = _linked_journal_key(user_org_id(user) or "org_default", reversal_source, je["id"])
+        rev = await sdb.journal_entries.find_one({"idempotency_key": key}, {"_id": 0})
+        def amounts(rows):
+            return sorted((l.get("account_id"), round(float(l.get("debit") or 0), 2),
+                           round(float(l.get("credit") or 0), 2)) for l in rows or [])
+        if (not rev or rev.get("source") != reversal_source or rev.get("source_id") != je["id"]
+                or rev.get("reversed") or rev.get("undone") or rev.get("date") != rev_date
+                or amounts(rev.get("lines")) != amounts(rev_lines)):
+            raise
+        await assert_period_open(rev.get("date"), "Its reversal")
     changed_at = iso_now()
     original_updates = {
         "reversed": True,
