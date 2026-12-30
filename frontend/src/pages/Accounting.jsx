@@ -1342,7 +1342,7 @@ function Dashboard({ d, onRefresh, onOpenCollections, canPlan, canSetOpening }) 
         </div>
       )}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <KPI label="Cash & Bank" hint="Balance in all cash and bank accounts" value={CURRENCY(k.cash_bank)} Icon={Wallet} tint="#8B7F6A" testid="kpi-cash" />
+        <KPI label="Total Cash & Bank Balance" hint="All cash and bank balances, including funds held for others" value={CURRENCY(k.cash_bank)} Icon={Wallet} tint="#8B7F6A" testid="kpi-cash" />
         <KPI label="Profit this month" hint="Income minus expenses recorded this month" value={CURRENCY(k.profit_month)} Icon={ChartLine} tint={k.profit_month >= 0 ? "#1D633E" : "#B22B22"} testid="kpi-profit" />
         <KPI label="Still to collect" hint="Everything open in Collections Due" value={CURRENCY(k.outstanding)} Icon={TrendDown} tint="#A86400" testid="kpi-outstanding" onClick={() => onOpenCollections && onOpenCollections()} />
         <KPI label="Overdue" hint="Past its due date and not yet received" value={CURRENCY(k.overdue)} Icon={TrendDown} tint="#B22B22" testid="kpi-overdue" onClick={() => onOpenCollections && onOpenCollections()} />
@@ -1365,6 +1365,46 @@ function Dashboard({ d, onRefresh, onOpenCollections, canPlan, canSetOpening }) 
             <div className="overline">CASH & BANK ACCOUNTS</div>
             <button onClick={onRefresh} className="btn-ghost text-xs"><ArrowsClockwise size={12} /> Refresh</button>
           </div>
+          {k.available_business_funds != null && (
+            <div className="space-y-3 mb-4" data-testid="cash-ownership">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  ["Own Business Cash", k.available_business_funds, "Available Business Funds"],
+                  ["Third-Party Money Held", k.outstanding_third_party_funds, "Outstanding for others"],
+                  ["Total Cash & Bank Balance", k.total_cash_bank_balance, "All cash and bank accounts"],
+                ].map(([label, value, hint]) => (
+                  <div key={label} className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] p-3">
+                    <div className="text-xs text-[var(--ink-2)]">{label}</div>
+                    <div className="font-mono font-semibold mt-1">{CURRENCY(value)}</div>
+                    <div className="text-xs text-[var(--ink-2)] mt-1">{hint}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="text-xs text-[var(--ink-2)]">
+                Available Business Funds = Total Cash & Bank Balance − Outstanding Third-Party Funds.
+              </div>
+              {k.shortfall > 0 && (
+                <div role="alert" className="rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] p-3 text-sm">
+                  Third-party funds shortfall of {CURRENCY(k.shortfall)}. Cash and bank balances are below the amount owed to others.
+                </div>
+              )}
+              {k.negative_custodial_balance < 0 && (
+                <div role="alert" className="text-sm text-[var(--danger)]">
+                  A third-party ledger has a negative balance. Review the individual ledgers.
+                </div>
+              )}
+              {(k.third_party_by_account || []).length > 0 && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer">Third-party balances</summary>
+                  {(k.third_party_by_account || []).map((a) => (
+                    <div key={a.account_id} className="flex justify-between gap-2 py-1 border-b border-[var(--line-soft)]">
+                      <span>{a.name}</span><span className="font-mono">{CURRENCY(a.balance)}</span>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </div>
+          )}
           {k.cash_bank_by_account.map((b, i) => (
             <div key={b.account_id ?? i} className="flex items-center justify-between border-b border-[var(--line-soft)] py-2 text-sm" data-testid={`bank-${b.account_id}`}>
               <div className="flex items-center gap-2"><Bank size={14} className="text-[var(--accent-strong)]" />{b.name}</div>

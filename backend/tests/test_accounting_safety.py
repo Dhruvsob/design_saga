@@ -221,6 +221,8 @@ def test_non_operating_workflows_post_expected_debit_and_credit(monkeypatch):
         ("gold_purchase", None, "Investments - Gold", "bank"),
         ("money_given", "Ritesh Soni", "Advance to - Ritesh Soni", "bank"),
         ("money_received", "Ritesh Soni", "bank", "Loan from - Ritesh Soni"),
+        ("held_received", "Ritesh Soni", "bank", "Held for - Ritesh Soni"),
+        ("deposit_paid", "Ritesh Soni", "Deposit with - Ritesh Soni", "bank"),
     ]
     for kind, party_name, debit_id, credit_id in cases:
         payload = NonOperatingTransactionIn(
@@ -533,6 +535,7 @@ def test_balancing_void_marks_both_entries_hidden(monkeypatch):
     async def no_audit(*_args, **_kwargs):
         return None
 
+    monkeypatch.setattr(accounting, "assert_period_open", no_audit)
     monkeypatch.setattr(accounting, "sdb", SimpleNamespace(journal_entries=entries))
     monkeypatch.setattr(accounting, "_post_journal", post)
     monkeypatch.setattr(accounting, "audit", no_audit)

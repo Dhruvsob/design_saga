@@ -31,6 +31,7 @@ from core.unbilled_fees import ISSUED_STATUSES, portfolio_totals, project_positi
 from core.receipts import commission_account_ids, project_client_id
 from core.tenancy import user_org_id
 from core.audit import audit
+from core.cash_ownership import cash_ownership_summary, is_custodial_account
 from core.locks import doc_lock
 from models.base import FiniteModel
 from pymongo.errors import DuplicateKeyError
@@ -3054,6 +3055,24 @@ async def finance_dashboard(request: Request,
 
     total_cash_bank = round(sum(x["balance"] for x in cash_bank), 2)
 
+    # Custodial liabilities are separate from loans, customer advances and
+    # refundable deposits paid by the business. Include closed ledgers with
+    # outstanding balances so they cannot disappear from the reserve.
+    held_accounts = [a async for a in sdb.accounts.find({"type": "liability"}, {"_id": 0})
+                     if is_custodial_account(a)]
+    held_movements = {}
+    if held_accounts:
+        async for row in sdb.journal_entries.aggregate([
+            {"$match": {"lines.account_id": {"$in": [a["id"] for a in held_accounts]},
+                        "voided_from_view": {"$ne": True}}},
+            {"$unwind": "$lines"},
+            {"$match": {"lines.account_id": {"$in": [a["id"] for a in held_accounts]}}},
+            {"$group": {"_id": "$lines.account_id", "debit": {"$sum": "$lines.debit"},
+                        "credit": {"$sum": "$lines.credit"}}},
+        ]):
+            held_movements[row["_id"]] = row
+    ownership = cash_ownership_summary(cash_bank, held_accounts, held_movements)
+
     # This month P&L (income & expense from journal source)
     entries_month = await sdb.journal_entries.find(
         {"date": {"$gte": month_start, "$lte": month_end}, "voided_from_view": {"$ne": True}},
@@ -3098,6 +3117,7 @@ async def finance_dashboard(request: Request,
         "kpis": {
             "cash_bank": total_cash_bank,
             "cash_bank_by_account": cash_bank,
+            **ownership,
             "income_month": round(income_month, 2),
             "expense_month": round(expense_month, 2),
             "profit_month": round(income_month - expense_month, 2),
