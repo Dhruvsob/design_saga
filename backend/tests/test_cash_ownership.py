@@ -58,3 +58,29 @@ def test_no_custodial_accounts(balance):
     summary = cash_ownership_summary([{"balance": balance}], [], {})
     assert summary["available_business_funds"] == balance
     assert summary["outstanding_third_party_funds"] == 0
+
+
+def test_cash_in_hand_display_reserves_custodial_funds_without_changing_bank_totals():
+    cash = [{"account_id": "c", "name": "Cash", "balance": 191800},
+            {"account_id": "p", "name": "Petty Cash", "balance": 0},
+            {"account_id": "s", "name": "BANK_SBI", "balance": 190834},
+            {"account_id": "h", "name": "Bank_HDFC", "balance": 9857.59}]
+    summary = cash_ownership_summary(cash, [held("k", "Held for - KPR")], {"k": {"credit": 149100}})
+    assert summary["own_cash_in_hand"] == 42700
+    assert summary["cash_in_hand_reserved"] == 149100
+    assert summary["single_positive_cash_account_id"] == "c"
+    assert summary["available_business_funds"] == 243391.59
+    assert cash[0]["balance"] == 191800
+
+
+def test_cash_first_display_handles_insufficient_cash_and_multiple_tills():
+    summary = cash_ownership_summary(
+        [{"account_id": "c", "name": "Cash", "balance": 50},
+         {"account_id": "p", "name": "Petty Cash", "balance": 30},
+         {"account_id": "b", "name": "Bank", "balance": 100}],
+        [held("k")], {"k": {"credit": 120}},
+    )
+    assert summary["own_cash_in_hand"] == 0
+    assert summary["custodial_reserve_outside_cash"] == 40
+    assert summary["single_positive_cash_account_id"] is None
+    assert summary["available_business_funds"] == 60

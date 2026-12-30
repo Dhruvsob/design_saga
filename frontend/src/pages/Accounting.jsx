@@ -1369,7 +1369,8 @@ function Dashboard({ d, onRefresh, onOpenCollections, canPlan, canSetOpening }) 
             <div className="space-y-3 mb-4" data-testid="cash-ownership">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {[
-                  ["Own Business Cash", k.available_business_funds, "Available Business Funds"],
+                  ["Own Business Cash in Hand", k.own_cash_in_hand ?? k.available_business_funds,
+                    k.own_cash_in_hand != null ? "Cash after reserve" : "Available Business Funds"],
                   ["Third-Party Money Held", k.outstanding_third_party_funds, "Outstanding for others"],
                   ["Total Cash & Bank Balance", k.total_cash_bank_balance, "All cash and bank accounts"],
                 ].map(([label, value, hint]) => (
@@ -1381,8 +1382,17 @@ function Dashboard({ d, onRefresh, onOpenCollections, canPlan, canSetOpening }) 
                 ))}
               </div>
               <div className="text-xs text-[var(--ink-2)]">
-                Available Business Funds = Total Cash & Bank Balance − Outstanding Third-Party Funds.
+                Available Business Funds (cash and banks) = {CURRENCY(k.available_business_funds)}.
+                {k.cash_in_hand_reserved != null && (
+                  <> Cash in hand is shown after reserving third-party funds from cash first for display.
+                    Gross cash: {CURRENCY(k.cash_in_hand_balance)}. Reserve from cash: {CURRENCY(k.cash_in_hand_reserved)}.</>
+                )}
               </div>
+              {k.custodial_reserve_outside_cash > 0 && (
+                <div className="text-xs text-[var(--ink-2)]">
+                  {CURRENCY(k.custodial_reserve_outside_cash)} of the reserve remains against bank balances or a cash shortfall.
+                </div>
+              )}
               {k.shortfall > 0 && (
                 <div role="alert" className="rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] p-3 text-sm">
                   Third-party funds shortfall of {CURRENCY(k.shortfall)}. Cash and bank balances are below the amount owed to others.
@@ -1407,8 +1417,15 @@ function Dashboard({ d, onRefresh, onOpenCollections, canPlan, canSetOpening }) 
           )}
           {k.cash_bank_by_account.map((b, i) => (
             <div key={b.account_id ?? i} className="flex items-center justify-between border-b border-[var(--line-soft)] py-2 text-sm" data-testid={`bank-${b.account_id}`}>
-              <div className="flex items-center gap-2"><Bank size={14} className="text-[var(--accent-strong)]" />{b.name}</div>
-              <span className="font-mono font-semibold">{CURRENCY(b.balance)}</span>
+              <div className="flex items-center gap-2"><Bank size={14} className="text-[var(--accent-strong)]" />
+                {b.account_id && b.account_id === k.single_positive_cash_account_id ? `${b.name} · own cash` : b.name}
+                {b.account_id && b.account_id === k.single_positive_cash_account_id && (
+                  <span className="text-xs text-[var(--ink-2)]">Gross {CURRENCY(b.balance)}</span>
+                )}
+              </div>
+              <span className="font-mono font-semibold">
+                {CURRENCY(b.account_id && b.account_id === k.single_positive_cash_account_id ? k.own_cash_in_hand : b.balance)}
+              </span>
             </div>
           ))}
         </div>
