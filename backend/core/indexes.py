@@ -194,6 +194,12 @@ _INDEXES = [
     # Site snags
     ("snags",              [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
     ("snags",              [("org_id", 1), ("assignee_user_id", 1), ("status", 1)], {}),
+    # FF&E Schedule & Project Roadmap
+    ("ffe_areas",          [("org_id", 1), ("project_id", 1), ("sort_order", 1)], {}),
+    ("ffe_categories",     [("org_id", 1), ("sort_order", 1)], {}),
+    ("ffe_items",          [("org_id", 1), ("project_id", 1), ("area_id", 1), ("sort_order", 1)], {}),
+    ("ffe_items",          [("org_id", 1), ("linked_task_id", 1)], {"sparse": True}),
+    ("ffe_settings",       [("org_id", 1), ("project_id", 1)], {"unique": True, "name": "ffe_settings_org_project_unique"}),
 ]
 
 

@@ -14,6 +14,7 @@ import ProjectTime from "../components/ProjectTime";
 import ProjectTimeline from "../components/ProjectTimeline";
 import ProjectApprovals from "../components/ProjectApprovals";
 import ProjectSelections from "../components/ProjectSelections";
+import ProjectFFE from "../components/ffe/ProjectFFE";
 import ProjectAttention, { ProjectFacts } from "../components/ProjectHub";
 import { empName, formatDate, formatINR, statusLabel } from "../lib/format";
 import { feeCalc, collectionBasis, projectFeeDisplay } from "../lib/fees";
@@ -26,11 +27,11 @@ import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 
 const FALLBACK_STAGES = ["Requirement", "Concept", "Design Dev", "Tech Drawings", "Review", "Signoff", "Procurement", "Execution", "Handover"];
-const TABS = ["Overview", "Phases", "Timeline", "Tasks", "Time", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Snags", "Invoices", "Approvals", "Activity"];
+const TABS = ["Overview", "Phases", "Timeline", "Tasks", "FF&E Schedule", "Time", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Snags", "Invoices", "Approvals", "Activity"];
 // One project workspace, grouped the way a studio works on a job.
 export const PROJECT_TAB_GROUPS = [
   { id: "overview", label: "Overview", tabs: ["Overview", "Activity"] },
-  { id: "work", label: "Work", tabs: ["Phases", "Timeline", "Tasks", "Time"] },
+  { id: "work", label: "Work", tabs: ["Phases", "Timeline", "Tasks", "FF&E Schedule", "Time"] },
   { id: "design", label: "Design", tabs: ["Drawings", "Selections", "Files"] },
   { id: "site", label: "Site", tabs: ["Site visits", "Snags"] },
   { id: "commercial", label: "Commercial", tabs: ["Milestones", "Invoices", "Vendors"] },
@@ -467,6 +468,8 @@ export default function ProjectDetail() {
       {tab === "Timeline" && <ProjectTimeline projectId={id} />}
 
       {tab === "Time" && <ProjectTime projectId={id} canSeeFinancials={hasPerm("finance.read")} />}
+
+      {tab === "FF&E Schedule" && <ProjectFFE projectId={id} />}
 
       {tab === "Tasks" && (
         <div className="space-y-2">
