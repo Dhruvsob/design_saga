@@ -403,5 +403,7 @@ def test_valid_png_upload_serves_cleanly(env):
         b"\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
     )
     up = UploadFile(file=io.BytesIO(png_bytes), filename="mirror.png")
-    updated = run(ffe.upload_item_media(item["id"], request=None, upload=up))
+    updated = run(ffe.upload_item_media(
+        item["id"], request=None, kind="image", caption=None, set_primary=True, upload=up,
+    ))
     assert len(updated["media"]) == 1 and updated["primary_image_url"]

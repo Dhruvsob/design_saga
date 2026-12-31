@@ -16,6 +16,9 @@ class _Cursor:
     def __init__(self, rows):
         self.rows = rows
 
+    def sort(self, *_args, **_kwargs):
+        return self
+
     async def to_list(self, limit):
         return [dict(row) for row in self.rows[:limit]]
 
