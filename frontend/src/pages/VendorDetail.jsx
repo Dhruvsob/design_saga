@@ -72,13 +72,18 @@ export default function VendorDetail() {
   const [searchParams] = useSearchParams();
   const { hasPerm, currentOrg } = useAuth();
   const businessMode = (currentOrg?.business_mode || "hybrid").toLowerCase();
+  const enabledModules = currentOrg?.features?.modules || {};
+  const poModuleOn = enabledModules.purchase_orders !== false && businessMode !== "consultancy";
+  const vbModuleOn = enabledModules.vendor_billing !== false && businessMode !== "consultancy";
   // Hybrid gets everything so all workflows stay reachable during transitions.
   const canFinanceRead = hasPerm("finance.read");
   const financeTabs = new Set(["commercial", "ledger", "bills", "payments", "commissions"]);
+  const billingTabs = new Set(["ledger", "bills", "payments"]);
   // Contact details (the Overview) are for people who manage vendors, not staff lookups.
   const canSeeContacts = canFinanceRead || hasPerm("vendors.update");
-  const TABS = (businessMode === "consultancy" ? CONSULTANCY_TABS : TURNKEY_TABS)
+  const TABS = (vbModuleOn ? TURNKEY_TABS : CONSULTANCY_TABS)
     .filter((name) => canFinanceRead || !financeTabs.has(name))
+    .filter((name) => vbModuleOn || !billingTabs.has(name))
     .filter((name) => canSeeContacts || name !== "overview");
   const [v, setV] = useState(null);
   const [tab, setTab] = useState(() => {
@@ -112,11 +117,11 @@ export default function VendorDetail() {
     setV(data);
     setAccounts(acc);
     setProjects(projectRows || []);
-    if (hasPerm("purchase_orders.read")) {
+    if (poModuleOn && hasPerm("purchase_orders.read")) {
       const poResult = await api.get(`/purchase-orders?vendor_id=${id}`).catch(() => ({ data: [] }));
       setPurchaseOrders(poResult.data || []);
     }
-  }, [id, hasPerm]);
+  }, [id, hasPerm, poModuleOn]);
 
   useEffect(() => { load(); }, [load]);
 

@@ -26,7 +26,7 @@ import { entered, feeCalc, collectionBasis, projectFeeDisplay } from "../lib/fee
 import { safeFileUrl } from "../lib/url";
 import {
   ArrowLeft, Copy, Plus, PencilSimple, Archive, ArrowCounterClockwise, ArrowsClockwise,
-  X, Warning, Trash, UsersThree, CaretRight, Check,
+  X, Warning, Trash, UsersThree, CaretRight, Check, ArrowSquareOut,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
@@ -55,7 +55,9 @@ export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { hasPerm, user } = useAuth();
+  const { hasPerm, user, currentOrg } = useAuth();
+  const enabledModules = currentOrg?.features?.modules || {};
+  const businessMode = (currentOrg?.business_mode || "hybrid").toLowerCase();
   const { values } = useMasterData();
   const STAGES = values("project_stage", FALLBACK_STAGES);
   const TYPES = values("project_type", ["Residential", "Commercial"]);
@@ -332,12 +334,13 @@ export default function ProjectDetail() {
   const canSeeFinancials = (p.can_view_financials !== undefined)
     ? !!p.can_view_financials
     : (hasPerm("*.*") || hasPerm("finance.read") || hasPerm("invoices.read"));
-  const canSeeProcurement = (p.can_view_procurement !== undefined)
-    ? !!p.can_view_procurement
-    : hasPerm("purchase_orders.read");
-  const canSeeVendorCosts = (p.can_view_vendor_costs !== undefined)
-    ? !!p.can_view_vendor_costs
-    : (hasPerm("*.*") || hasPerm("finance.read"));
+  const isConsultancyJob = (p.engagement_type || "").toLowerCase() === "consultancy" || businessMode === "consultancy";
+  const canSeeProcurement = !isConsultancyJob && enabledModules.purchase_orders !== false && (
+    (p.can_view_procurement !== undefined) ? !!p.can_view_procurement : hasPerm("purchase_orders.read")
+  );
+  const canSeeVendorCosts = !isConsultancyJob && enabledModules.vendor_billing !== false && (
+    (p.can_view_vendor_costs !== undefined) ? !!p.can_view_vendor_costs : (hasPerm("*.*") || hasPerm("finance.read"))
+  );
   const visibleTabs = TABS.filter((t) => {
     if ((t === "Milestones" || t === "Invoices") && !canSeeFinancials) return false;
     if (t === "Vendors" && !canSeeProcurement && !canSeeVendorCosts) return false;
@@ -402,9 +405,15 @@ export default function ProjectDetail() {
             </>
           )}
           {hasPerm("projects.update") && p.share_token && (
-            <button onClick={copyShare} className="btn-ghost" data-testid="share-portal-btn">
-              <Copy size={14} /> Client portal link
-            </button>
+            <>
+              <button onClick={copyShare} className="btn-ghost" data-testid="share-portal-btn">
+                <Copy size={14} /> Client portal link
+              </button>
+              <a href={`/portal/${p.share_token}`} target="_blank" rel="noopener noreferrer"
+                className="btn-ghost" data-testid="open-portal-btn">
+                <ArrowSquareOut size={14} /> Open portal
+              </a>
+            </>
           )}
           {hasPerm("projects.update") && (
             <RowActions label={p.name} testid="project-more-actions" actions={[
@@ -583,8 +592,13 @@ export default function ProjectDetail() {
       )}
 
       {tab === "Tasks" && (
-        <div className="space-y-2">
-          {(p.tasks || []).length === 0 && <Empty text="No tasks yet. Add them from the Tasks page." />}
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button type="button" onClick={() => navigate(`/tasks?project=${id}`)} className="btn-ghost text-xs">
+              <ArrowSquareOut size={13} /> Open on task board
+            </button>
+          </div>
+          {(p.tasks || []).length === 0 && <Empty text="No tasks yet. Add them from the Tasks board." />}
           {(p.tasks || []).map((t) => (
             <button key={t.id} onClick={() => navigate(`/tasks/${t.id}`)}
               className="w-full text-left border border-[var(--line)] rounded-lg p-3 flex items-center justify-between hover:border-[var(--ink)] transition"
@@ -774,7 +788,9 @@ export default function ProjectDetail() {
           {canSeeVendorCosts && <div className="mb-4"><RecoverableCosts projectId={id} onChanged={refresh} /></div>}
           {(p.invoices || []).length === 0 && <Empty text="No invoices yet." />}
           {(p.invoices || []).map((i) => (
-            <div key={i.id} className="border border-[var(--line)] rounded-md p-3 flex items-center justify-between">
+            <div key={i.id} onClick={() => navigate(`/invoices?q=${encodeURIComponent(i.number || "")}`)}
+              role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") navigate(`/invoices?q=${encodeURIComponent(i.number || "")}`); }}
+              className="border border-[var(--line)] rounded-md p-3 flex items-center justify-between hover:border-[var(--ink)] cursor-pointer transition">
               <div>
                 <div className="font-mono font-semibold text-sm">{i.number}</div>
                 <div className="text-xs text-[var(--ink-2)]">{i.doc_type} · Due {formatDate(i.due_date)}</div>
@@ -835,7 +851,7 @@ export default function ProjectDetail() {
                 <option value="">— Select fee type —</option>
                 <option value="lump_sum">Lump Sum (fixed fee)</option>
                 <option value="percentage_consultancy">Consultancy % (% of project value)</option>
-                <option value="turnkey">Turnkey (materials + execution)</option>
+                {businessMode !== "consultancy" && <option value="turnkey">Turnkey (materials + execution)</option>}
                 <option value="per_sqft">Per Sq Ft (rate × area)</option>
               </select>
               {form.fee_structure_type === "lump_sum" && (

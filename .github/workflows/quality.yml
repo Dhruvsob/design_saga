@@ -103,6 +103,7 @@ jobs:
           tests/test_row_limits.py
           tests/test_pdf_brand_colour.py
           tests/test_company_stamp.py
+          tests/test_consultancy_isolation.py
           tests/test_ffe_module.py
 
   frontend:

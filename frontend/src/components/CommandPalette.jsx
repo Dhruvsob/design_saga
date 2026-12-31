@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 import {
   MagnifyingGlass, Briefcase, UserCircle, UsersThree, Kanban, HardHat,
   Receipt, IdentificationCard, Package, ArrowRight, Plus, Coins,
@@ -24,24 +25,32 @@ const TYPE_META = {
 };
 
 const QUICK_ACTIONS = [
-  { id: "qa-lead",      label: "New lead",           hint: "CRM pipeline",      route: "/crm" },
-  { id: "qa-project",   label: "New project",        hint: "Studio projects",   route: "/projects" },
-  { id: "qa-ffe",       label: "FF&E Schedules",     hint: "Project roadmaps",  route: "/ffe" },
-  { id: "qa-library",   label: "Product library",    hint: "Vendor catalog",    route: "/library" },
-  { id: "qa-quote",     label: "New quotation",      hint: "Proposals & BOQ",   route: "/quotations" },
-  { id: "qa-client",    label: "New client",         hint: "Directory",         route: "/clients" },
-  { id: "qa-task",      label: "New task",           hint: "Task board",        route: "/tasks" },
-  { id: "qa-po",        label: "Purchase orders",    hint: "Procurement",       route: "/purchase-orders" },
-  { id: "qa-invoice",   label: "New invoice",        hint: "Billing",           route: "/invoices" },
-  { id: "qa-reminders", label: "Payment reminders",  hint: "Collections",       route: "/invoices/reminders" },
-  { id: "qa-expense",   label: "Submit expense",     hint: "Expense claims",    route: "/expenses" },
-  { id: "qa-checkin",   label: "Attendance check-in", hint: "GPS check-in",     route: "/attendance" },
-  { id: "qa-payroll",   label: "Payroll",            hint: "Salary slips",      route: "/payroll" },
-  { id: "qa-settings",  label: "Company & stamp",    hint: "Branding & PDFs",   route: "/settings/company" },
+  { id: "qa-lead",      label: "New lead",            hint: "CRM pipeline",      route: "/crm",                perm: "leads.create",         module: "crm" },
+  { id: "qa-project",   label: "New project",         hint: "Studio projects",   route: "/projects",           perm: "projects.create",      module: "projects" },
+  { id: "qa-ffe",       label: "FF&E Schedules",      hint: "Project roadmaps",  route: "/ffe",                perm: "projects.read",        module: "projects" },
+  { id: "qa-ops",       label: "Studio operations",   hint: "Snags & approvals", route: "/operations",         perm: "projects.read",        module: "projects" },
+  { id: "qa-library",   label: "Product library",     hint: "Vendor catalog",    route: "/library",            perm: "vendors.read",         module: "vendors" },
+  { id: "qa-quote",     label: "New quotation",       hint: "Proposals & quotes", route: "/quotations",        perm: "quotations.create",    module: "quotations" },
+  { id: "qa-client",    label: "New client",          hint: "Directory",         route: "/clients",            perm: "clients.create",       module: "clients" },
+  { id: "qa-task",      label: "New task",            hint: "Task board",        route: "/tasks",              perm: "tasks.create",         module: "tasks" },
+  { id: "qa-po",        label: "Purchase orders",     hint: "Procurement",       route: "/purchase-orders",    perm: "purchase_orders.read", module: "purchase_orders" },
+  { id: "qa-invoice",   label: "New invoice",         hint: "Billing",           route: "/invoices",           perm: "invoices.create",      module: "invoices" },
+  { id: "qa-reminders", label: "Payment reminders",   hint: "Collections",       route: "/invoices/reminders", perm: "finance.read",         module: "invoices" },
+  { id: "qa-received",  label: "Received payments",   hint: "Collections",       route: "/invoices/received",  perm: "finance.read",         module: "invoices" },
+  { id: "qa-expense",   label: "Submit expense",      hint: "Expense claims",    route: "/expenses",           perm: "expenses.create",      module: "expenses" },
+  { id: "qa-checkin",   label: "Attendance check-in", hint: "GPS check-in",      route: "/attendance",         perm: "attendance.read",      module: "attendance" },
+  { id: "qa-payroll",   label: "Payroll",             hint: "Salary slips",      route: "/payroll",            perm: "payroll.read",         module: "payroll" },
+  { id: "qa-settings",  label: "Company & stamp",     hint: "Branding & PDFs",   route: "/settings/company",   perm: "*.*" },
 ];
 
 export default function CommandPalette({ open, setOpen }) {
   const navigate = useNavigate();
+  const { hasPerm, currentOrg } = useAuth();
+  const enabledModules = currentOrg?.features?.modules || {};
+  const availableActions = useMemo(
+    () => QUICK_ACTIONS.filter((a) => (!a.perm || hasPerm(a.perm)) && (!a.module || enabledModules[a.module] !== false)),
+    [hasPerm, enabledModules],
+  );
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -88,8 +97,8 @@ export default function CommandPalette({ open, setOpen }) {
   }, [q, open]);
 
   const filteredActions = q.trim().length
-    ? QUICK_ACTIONS.filter((a) => a.label.toLowerCase().includes(q.trim().toLowerCase()))
-    : QUICK_ACTIONS;
+    ? availableActions.filter((a) => a.label.toLowerCase().includes(q.trim().toLowerCase()))
+    : availableActions;
 
   const rows = [
     ...results.map((r) => ({ kind: "result", ...r })),

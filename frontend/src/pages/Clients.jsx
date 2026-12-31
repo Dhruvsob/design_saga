@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import api from "../lib/api";
+import { errText } from "../lib/errors";
 import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
 import PageHero from "../components/PageHero";
@@ -57,18 +59,27 @@ export default function Clients() {
 
   const submit = async (e) => {
     e.preventDefault(); setErr("");
+    if (!editing) {
+      const digits = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+      const phone = digits(form.phone);
+      const email = String(form.email || "").trim().toLowerCase();
+      const dupe = clients.find((c) => (phone.length === 10 && digits(c.phone) === phone)
+        || (email && String(c.email || "").trim().toLowerCase() === email));
+      if (dupe && !await confirmAction(`${dupe.name} is already a client with this ${phone && digits(dupe.phone) === phone ? "phone number" : "email"}. Add another client anyway?`)) return;
+    }
     try {
       if (editing) {
         await api.patch(`/clients/${editing.id}`, form);
+        toast.success("Client updated");
       } else {
         if (!await confirmNotDuplicate("client", form)) return;
         await api.post("/clients", form);
+        toast.success("Client added");
       }
       setForm(EMPTY); setShowForm(false); setEditing(null);
       load();
     } catch (ex) {
-      const d = ex?.response?.data?.detail;
-      setErr(typeof d === "string" ? d : "Save failed");
+      setErr(errText(ex, "Save failed"));
     }
   };
 
@@ -85,14 +96,24 @@ export default function Clients() {
   const archive = async (c, e) => {
     e.stopPropagation();
     if (!await confirmAction(`Archive “${c.name}”? The client will be hidden but history is preserved.`)) return;
-    await api.post(`/clients/${c.id}/archive`);
-    load();
+    try {
+      await api.post(`/clients/${c.id}/archive`);
+      toast.success("Client archived");
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not archive client"));
+    }
   };
 
   const restore = async (c, e) => {
     e.stopPropagation();
-    await api.post(`/clients/${c.id}/restore`);
-    load();
+    try {
+      await api.post(`/clients/${c.id}/restore`);
+      toast.success("Client restored");
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not restore client"));
+    }
   };
 
   return (
@@ -136,6 +157,13 @@ export default function Clients() {
           <button className="btn-primary md:col-span-2" data-testid="client-submit">{editing ? "Save changes" : "Save client"}</button>
         </form>
       )}
+
+      {/* KPI strip */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="card-flat"><div className="overline">Active Clients</div><div className="font-display font-bold text-2xl mt-1">{clients.filter((c) => !c.archived).length}</div></div>
+        <div className="card-flat"><div className="overline">Corporate</div><div className="font-display font-bold text-2xl mt-1">{clients.filter((c) => !c.archived && c.client_type === "Corporate").length}</div></div>
+        <div className="card-flat"><div className="overline">Individual</div><div className="font-display font-bold text-2xl mt-1">{clients.filter((c) => !c.archived && c.client_type === "Individual").length}</div></div>
+      </div>
 
       {/* filters */}
       <div className="flex flex-wrap items-center gap-3">

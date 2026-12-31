@@ -126,6 +126,11 @@ export default function ClientDetail() {
               <FilePdf size={14} /> Statement PDF
             </button>
           )}
+          {hasPerm("projects.create") && !c.archived && (
+            <button onClick={() => navigate(`/projects?client=${c.id}`)} className="btn-ghost" data-testid="client-new-project">
+              <Plus size={14} /> New project
+            </button>
+          )}
           {hasPerm("quotations.create") && !c.archived && (
             <button onClick={() => navigate(`/quotations?client=${c.id}`)} className="btn-primary" data-testid="client-new-quotation">
               <Plus size={14} /> New quotation
@@ -161,6 +166,8 @@ export default function ClientDetail() {
             }`}
             data-testid={`client-tab-${t}`}>
             {t}
+            {t === "Projects" && (c.projects || []).length > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{c.projects.length}</span>}
+            {t === "Invoices" && (c.invoices || []).length > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{c.invoices.length}</span>}
           </button>
         ))}
       </div>
@@ -189,7 +196,9 @@ export default function ClientDetail() {
         <div className="space-y-2">
           {(c.invoices || []).length === 0 && <Empty text="No invoices for this client yet." />}
           {(c.invoices || []).map((i) => (
-            <div key={i.id} className="border border-[var(--line)] rounded-md p-4 flex items-center justify-between">
+            <div key={i.id} onClick={() => navigate(`/invoices?q=${encodeURIComponent(i.number || "")}`)}
+              role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") navigate(`/invoices?q=${encodeURIComponent(i.number || "")}`); }}
+              className="border border-[var(--line)] rounded-md p-4 flex items-center justify-between hover:border-[var(--ink)] cursor-pointer transition">
               <div>
                 <div className="font-mono font-semibold text-sm">{i.number}</div>
                 <div className="text-xs text-[var(--ink-2)] mt-0.5">{i.doc_type} · {i.project_name || "—"} · Due {formatDate(i.due_date)}</div>

@@ -1770,9 +1770,16 @@ async def get_project(project_id: str, request: Request,
         p["tasks"] = []
     p["files"] = (await sdb.files.find({"project_id": project_id}, {"_id": 0}).to_list(MAX_LIST_ROWS)
                   if has_permission(user, "files.read") else [])
+    from core.entitlements import for_org_id
+    ent = await for_org_id(user.get("org_id"))
+    ent_modules = (ent or {}).get("modules") or {}
     can_invoice = _can_read_invoices(user)
-    can_procurement = has_permission(user, "purchase_orders.read")
-    can_vendor_cost = has_permission(user, "*.*") or has_permission(user, "finance.read")
+    po_module_on = ent_modules.get("purchase_orders") is not False
+    vb_module_on = ent_modules.get("vendor_billing") is not False
+    # Consultancy projects never expose POs or vendor bills even in hybrid workspaces.
+    is_consultancy_job = (p.get("engagement_type") or "").lower() == "consultancy"
+    can_procurement = po_module_on and not is_consultancy_job and has_permission(user, "purchase_orders.read")
+    can_vendor_cost = vb_module_on and not is_consultancy_job and (has_permission(user, "*.*") or has_permission(user, "finance.read"))
     p["invoices"] = (await sdb.invoices.find(
         {"project_id": project_id}, {"_id": 0}).to_list(MAX_LIST_ROWS) if can_invoice else [])
     p["milestones"] = (await sdb.payment_milestones.find(
@@ -6371,6 +6378,8 @@ from routes.meetings import router as meetings_router  # noqa: E402
 api.include_router(meetings_router)
 from routes.ffe import router as ffe_router, for_portal as portal_ffe  # noqa: E402
 api.include_router(ffe_router)
+from routes.operations import router as operations_router  # noqa: E402
+api.include_router(operations_router)
 
 app.include_router(api)
 

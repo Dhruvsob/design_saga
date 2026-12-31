@@ -8,6 +8,7 @@ import { Plus, ArrowRight, Trash, DotsSixVertical, PencilSimple, Eye, X, Check, 
 import PageHero from "../components/PageHero";
 import { formatDateTime, statusLabel } from "../lib/format";
 import { askForm, confirmAction } from "../lib/confirm";
+import { errText } from "../lib/errors";
 import { confirmNotDuplicate, findDuplicates } from "../lib/duplicateCheck";
 import { describeMatch, returningClient } from "../lib/duplicates";
 import { overallWinRate, winRateBySource } from "../lib/leadStats";
@@ -62,10 +63,15 @@ export default function Leads() {
     // Same person entered twice, or a returning client? The server compares
     // phone (last 10 digits), email and name with open leads and existing clients.
     if (!await confirmNotDuplicate("lead", { name: form.name, phone: form.phone, email: form.email })) return;
-    await api.post("/leads", { ...form, budget: Number(form.budget || 0) });
-    setShowForm(false);
-    setForm({ name: "", email: "", phone: "", source: "Website", project_type: "Residential", budget: "", location: "", stage: "New" });
-    load();
+    try {
+      await api.post("/leads", { ...form, budget: Number(form.budget || 0) });
+      setShowForm(false);
+      setForm({ name: "", email: "", phone: "", source: "Website", project_type: "Residential", budget: "", location: "", stage: "New" });
+      toast.success("Lead added");
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not add lead"));
+    }
   };
 
   const drop = async (stage) => {

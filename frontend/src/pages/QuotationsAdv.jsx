@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { statusLabel } from "../lib/format";
+import { useEffect, useMemo, useState } from "react";
+import { formatINR, statusLabel } from "../lib/format";
+import { errText } from "../lib/errors";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { optionalList } from "../lib/api";
@@ -43,6 +44,9 @@ export default function QuotationsAdv() {
   const [allowedTypes, setAllowedTypes] = useState(["turnkey", "consultancy"]);
   const [form, setForm] = useState({ type: "", project_title: "", client_id: "", project_id: "", project_location: "", area_sqft: "" });
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -92,9 +96,24 @@ export default function QuotationsAdv() {
 
   const del = async (id) => {
     if (!await confirmAction("Delete quotation?")) return;
-    await api.delete(`/quotations-adv/${id}`);
-    load();
+    try {
+      await api.delete(`/quotations-adv/${id}`);
+      toast.success("Quotation deleted");
+      load();
+    } catch (err) {
+      toast.error(errText(err, "Could not delete the quotation"));
+    }
   };
+
+  const filtered = useMemo(() => rows.filter((r) => {
+    if (statusFilter !== "all" && r.status !== statusFilter) return false;
+    if (typeFilter !== "all" && r.type !== typeFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${r.number} ${r.project_title || ""} ${r.client_name || ""} ${r.project_location || ""}`.toLowerCase().includes(q);
+  }), [rows, search, statusFilter, typeFilter]);
+
+  const totalValue = useMemo(() => rows.reduce((s, r) => s + Number(r.grand_total || 0), 0), [rows]);
+  const approvedCount = useMemo(() => rows.filter((r) => ["approved", "converted"].includes(r.status)).length, [rows]);
 
   return (
     <div className="space-y-6" data-testid="quotations-adv-page">
@@ -154,6 +173,30 @@ export default function QuotationsAdv() {
         </form>
       )}
 
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="card-flat"><div className="overline">Quotations</div><div className="font-display font-bold text-2xl mt-1">{rows.length}</div></div>
+        <div className="card-flat"><div className="overline">Drafts</div><div className="font-display font-bold text-2xl mt-1">{rows.filter((r) => r.status === "draft").length}</div></div>
+        <div className="card-flat"><div className="overline">Approved / Converted</div><div className="font-display font-bold text-2xl mt-1 text-[var(--success)]">{approvedCount}</div></div>
+        <div className="card-flat"><div className="overline">Total Value</div><div className="font-display font-bold text-2xl mt-1 tabular-nums">{formatINR(totalValue, { decimals: 0 })}</div></div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {[["all", "All"], ["draft", "Draft"], ["sent", "Sent"], ["approved", "Approved"], ["converted", "Converted"]].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setStatusFilter(id)}
+            className={`px-3 py-1.5 text-xs rounded-full border transition ${statusFilter === id ? "bg-[var(--ink)] text-white border-[var(--ink)]" : "bg-white text-[var(--ink-2)] border-[var(--line)]"}`}>
+            {label}
+          </button>
+        ))}
+        {allowedTypes.length > 1 && (
+          <select aria-label="Quotation type filter" className="input-flat !w-auto" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <option value="all">All types</option>
+            {allowedTypes.map((t) => <option key={t} value={t}>{NEW_TYPE_LABELS[t]}</option>)}
+          </select>
+        )}
+        <input className="input-flat ml-auto min-w-[220px]" placeholder="Search number, project or client…"
+          value={search} onChange={(e) => setSearch(e.target.value)} data-testid="quotations-search" />
+      </div>
+
       <div className="border border-[var(--line)] rounded-md overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full">
           <thead className="bg-[var(--surface-2)] border-b border-[var(--line)]">
@@ -162,7 +205,7 @@ export default function QuotationsAdv() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {filtered.map((r) => (
               <tr key={r.id} className="border-b border-[var(--line-soft)] hover:bg-[var(--surface-2)] cursor-pointer" data-testid={`q-row-${r.id}`}>
                 <Td className="font-mono font-semibold" onClick={() => navigate(`/quotations/${r.id}`)}>{r.number}</Td>
                 <Td onClick={() => navigate(`/quotations/${r.id}`)}>
@@ -190,6 +233,9 @@ export default function QuotationsAdv() {
               </tr>
             ))}
             {!loaded && <SkeletonRows cols={8} />}
+            {loaded && rows.length > 0 && filtered.length === 0 && (
+              <EmptyRow cols={8} icon={FilePdf} title="No matching quotations" hint="Try clearing your search or status filter." />
+            )}
             {loaded && rows.length === 0 && (
               <EmptyRow cols={8} icon={FilePdf} title="No quotations yet"
                 hint="Create a design proposal or a turnkey BOQ quotation and download it as a branded PDF."

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { API, optionalList } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -40,7 +41,12 @@ export default function Invoices({ docType = "invoice" }) {
   const canRemind = hasPerm("finance.read") && (hasPerm("finance.create") || canUpdate);
   const [rows, setRows] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("q") || "");
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q) setSearch(q);
+  }, [searchParams]);
   const [statusFilter, setStatusFilter] = useState("all");
   const due = (r) => roundPaise(Math.max(0, Number(r.total || 0) - Number(r.paid_amount || 0)));
   // Invoices are documents. Only invoices that already carry money from the old

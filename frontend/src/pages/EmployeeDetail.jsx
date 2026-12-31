@@ -328,7 +328,12 @@ export default function EmployeeDetail() {
               <input placeholder="Phone" disabled={!canEdit} className="input-flat" value={emp.phone || ""} onChange={(e) => patch(() => ({ phone: e.target.value }))} />
             </Row>
             <Row label="Photo URL">
-              <input disabled={!canEdit} className="input-flat" value={emp.photo || ""} onChange={(e) => patch(() => ({ photo: e.target.value }))} placeholder="https://…" />
+              <div className="flex items-center gap-2">
+                {emp.photo && /^https?:\/\//i.test(emp.photo) && (
+                  <img src={emp.photo} alt="" className="w-8 h-8 rounded-full object-cover ring-1 ring-[var(--line)] shrink-0" />
+                )}
+                <input disabled={!canEdit} className="input-flat flex-1" value={emp.photo || ""} onChange={(e) => patch(() => ({ photo: e.target.value }))} placeholder="https://…" />
+              </div>
             </Row>
             {canEdit && (
               <>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
@@ -51,6 +51,7 @@ const fmtNice = (s) => {
 
 export default function CalendarPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, hasPerm } = useAuth();
   const canAddEvent = hasPerm("calendar.read");   // the server lets calendar readers add their own events
   const [view, setView] = useState("month");            // month | week | agenda
@@ -110,7 +111,7 @@ export default function CalendarPage() {
   }, []);
   useEffect(() => { loadGoogle(); }, [loadGoogle]);
   useEffect(() => {
-    const outcome = new URLSearchParams(window.location.search).get("google");
+    const outcome = searchParams.get("google");
     if (!outcome) return;
     if (outcome === "connected") toast.success("Google Calendar connected");
     else if (outcome === "access_denied") toast.error("Google blocked access — your email may not be added as a test user in Google Cloud Console. Ask your admin to publish the OAuth app or add your email as a test user.");
@@ -118,9 +119,11 @@ export default function CalendarPage() {
     else if (outcome === "redirect_uri_mismatch") toast.error("OAuth redirect URI mismatch — the callback URL registered in Google Cloud Console does not match the server. Contact your admin.");
     else if (outcome === "invalid_state") toast.error("Google connection expired. Please try again.");
     else toast.error("Google Calendar could not be connected. Please try again.");
-    window.history.replaceState({}, "", window.location.pathname);
+    const next = new URLSearchParams(searchParams);
+    next.delete("google");
+    setSearchParams(next, { replace: true });
     loadGoogle();
-  }, [loadGoogle]);
+  }, [searchParams, setSearchParams, loadGoogle]);
 
   const connectGoogle = async () => {
     setGoogleBusy(true);

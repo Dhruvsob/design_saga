@@ -9,6 +9,7 @@ import {
   CaretRight, X, HardHat, PencilSimple, Archive,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import { errText } from "../lib/errors";
 import { confirmNotDuplicate } from "../lib/duplicateCheck";
 import { amountOrZero, typedNumber } from "../lib/numbers";
 import RowActions from "../components/RowActions";
@@ -48,19 +49,29 @@ export default function Vendors() {
     };
   }
 
-  const load = async () => {
+  const load = async (overrideQ) => {
+    const query = overrideQ !== undefined ? overrideQ : q;
     const params = {};
-    if (q) params.q = q;
+    if (query) params.q = query;
     if (filterKind) params.kind = filterKind;
-    const [{ data: v }, { data: m }] = await Promise.all([
-      api.get("/vendors", { params }),
-      api.get("/vendors/meta"),
-    ]);
-    setRows(v);
-    setLoaded(true);
-    setMeta(m);
+    try {
+      const [{ data: v }, { data: m }] = await Promise.all([
+        api.get("/vendors", { params }),
+        api.get("/vendors/meta"),
+      ]);
+      setRows(v);
+      setMeta(m);
+    } catch (ex) {
+      toast.error(errText(ex, "Could not load vendors"));
+    } finally {
+      setLoaded(true);
+    }
   };
-  useEffect(() => { load().catch(() => {}).finally(() => setLoaded(true)); /* eslint-disable-next-line */ }, [filterKind]);
+  useEffect(() => {
+    const t = setTimeout(() => { load(q); }, q ? 260 : 0);
+    return () => clearTimeout(t);
+    /* eslint-disable-next-line */
+  }, [filterKind, q]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -70,7 +81,10 @@ export default function Vendors() {
       await api.post("/vendors", { ...form, tds_rate: amountOrZero(form.tds_rate) });
       setForm(initial());
       setShowForm(false);
+      toast.success("Vendor added");
       await load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not add vendor"));
     } finally { setSaving(false); }
   };
 
@@ -130,6 +144,11 @@ export default function Vendors() {
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && load()}
           />
+          {q && (
+            <button type="button" onClick={() => setQ("")} className="text-[var(--ink-3)] hover:text-[var(--ink)]" aria-label="Clear search">
+              <X size={13} />
+            </button>
+          )}
         </div>
         <select aria-label="Vendor or agency"
           data-testid="vendor-filter-type"
