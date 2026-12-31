@@ -317,6 +317,7 @@ async function main() {
     await areaModal.getByPlaceholder("e.g. MB").fill("MBT");
     await areaModal.getByPlaceholder("e.g. 320").fill("90");
     await areaModal.locator("select").selectOption({ label: "MB — Master Bedroom" });
+    await page.waitForTimeout(300);
     await saveShot(page, "02-area-subarea-management.png");
     await areaModal.getByRole("button", { name: "Save Area" }).click();
     await areaModal.waitFor({ state: "hidden" });
@@ -572,12 +573,10 @@ async function main() {
     const hasSyncEvent = (taskDetail.timeline || []).some((e) => String(e.details || "").includes("FF&E"));
     recordCheck("task_timeline_sync_event", hasSyncEvent, `events=${(taskDetail.timeline || []).length}`);
 
-    // Capture Projects → Work → Tasks showing synced tasks (reload so ProjectDetail picks up new task)
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByTestId("tab-group-work").click();
+    // Capture Projects → Work → Tasks WITHOUT reload to verify live refresh after FF&E task creation
     await page.getByTestId("tab-Tasks").click();
+    await page.getByText("King Bed").first().waitFor({ state: "visible", timeout: 10_000 });
     await page.getByText("Find Agency for Mandir").waitFor({ state: "visible" });
-    await page.getByText("King Bed").first().waitFor({ state: "visible" });
     await saveShot(page, "06b-tasks-tab-synced.png");
 
     // 9. Schedule Preview & Export screenshots (Internal Master + Client Presentation)
@@ -593,6 +592,12 @@ async function main() {
     await preview.getByRole("button", { name: "Client Presentation" }).click();
     await preview.locator('label:has-text("Agency / Vendor") input').uncheck();
     await page.waitForTimeout(300);
+    const previewTxt = await preview.innerText();
+    recordCheck(
+      "preview_zone_numbering_starts_01",
+      previewTxt.includes("ZONE 01") && !previewTxt.includes("ZONE 00") && !previewTxt.includes("Kitchen"),
+      "Preview starts at ZONE 01 and omits empty client-hidden Kitchen zone"
+    );
     await saveShot(page, "07b-schedule-preview-client.png", { fullPage: true });
 
     // 10. Export all 4 PDFs (internal, site, client, portal-client)

@@ -347,12 +347,12 @@ jobs:
                   "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "75,000", "50,000"],
               },
               "ffe-schedule-client.pdf": {
-                  "must_contain": ["King Bed", "75,000"],
-                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "50,000", "50000", "Vittazio Modular", "Ramubhai", "Island Stone Work"],
+                  "must_contain": ["King Bed", "75,000", "ZONE 01", "ZONE 02", "concealed hydraulic storage."],
+                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "50,000", "50000", "Vittazio Modular", "Ramubhai", "Island Stone Work", "Kitchen", "ZONE 03"],
               },
               "ffe-schedule-portal-client.pdf": {
-                  "must_contain": ["King Bed", "75,000"],
-                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "50,000", "50000", "Vittazio Modular", "Ramubhai", "Island Stone Work"],
+                  "must_contain": ["King Bed", "75,000", "ZONE 01", "ZONE 02", "concealed hydraulic storage."],
+                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "50,000", "50000", "Vittazio Modular", "Ramubhai", "Island Stone Work", "Kitchen", "ZONE 03"],
               },
           }
 
@@ -361,7 +361,7 @@ jobs:
           for fname, rule in expectations.items():
               p = out_dir / fname
               reader = PdfReader(str(p))
-              text = "\n".join((page.extract_text() or "") for page in reader.pages)
+              text = " ".join(" ".join((page.extract_text() or "") for page in reader.pages).split())
               missing = [t for t in rule["must_contain"] if t not in text]
               leaks = [t for t in rule["must_not_contain"] if t in text]
               stem = p.stem

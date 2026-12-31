@@ -393,6 +393,43 @@ def test_pdf_generation_modes(env):
         assert "attachment;" in resp.headers["Content-Disposition"]
 
 
+def test_client_pdf_and_portal_omit_hidden_only_zones_and_wrap_long_desc(env):
+    from pypdf import PdfReader
+
+    mb = _create_area("Master Bedroom", "MB", 320)
+    kw = _create_area("Kitchen", "KW", 180)
+    pr = _create_area("Pooja Room", "PR", 65)
+    long_desc = (
+        "Platform king bed with fluted walnut headboard, concealed hydraulic storage, "
+        "brass inlay plinth detailing, and custom acoustic wall paneling finish."
+    )
+    run(ffe.create_item("p_a", ffe.ItemIn(
+        area_id=mb["id"], title="King Bed", brand="Custom Studio", material="Teak Veneer",
+        description=long_desc, trade_cost=50000, retail_cost=75000, is_client_visible=True,
+    ), request=None))
+    run(ffe.create_item("p_a", ffe.ItemIn(
+        area_id=kw["id"], title="Island Stone Work", is_client_visible=False,
+    ), request=None))
+    run(ffe.create_item("p_a", ffe.ItemIn(
+        area_id=pr["id"], title="Custom Mandir", is_client_visible=True,
+    ), request=None))
+
+    ctx = run(client_portal.resolve(env.raw, "t" * 43))
+    portal = run(ffe.for_portal(env.raw, ctx, "t" * 43))
+    assert [a["name"] for a in portal["areas"]] == ["Master Bedroom", "Pooja Room"]
+    assert portal["summary"]["total_zones"] == 2
+
+    async def _read_stream(resp):
+        chunks = [c async for c in resp.body_iterator]
+        return b"".join(chunks)
+
+    pdf_bytes = run(_read_stream(run(ffe.portal_ffe_pdf("t" * 43))))
+    text = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(pdf_bytes)).pages)
+    assert "Kitchen" not in text
+    assert "ZONE 01" in text and "ZONE 02" in text and "ZONE 03" not in text
+    assert "acoustic wall paneling finish." in " ".join(text.split())
+
+
 def test_valid_png_upload_serves_cleanly(env):
     mb = _create_area()
     item = run(ffe.create_item("p_a", ffe.ItemIn(area_id=mb["id"], title="Mirror"), request=None))

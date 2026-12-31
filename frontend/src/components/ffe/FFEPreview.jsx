@@ -48,6 +48,16 @@ export default function FFEPreview({
     if (!itemsByArea.has(it.area_id)) itemsByArea.set(it.area_id, []);
     itemsByArea.get(it.area_id).push(it);
   }
+  const visibleTopAreas = topAreas.filter((area) => {
+    if (pdfMode !== "client") return true;
+    const subAreas = areas.filter((sa) => sa.parent_area_id === area.id);
+    return (itemsByArea.get(area.id) || []).length > 0 || subAreas.some((sa) => (itemsByArea.get(sa.id) || []).length > 0);
+  });
+  const scheduledTopAreas = visibleTopAreas.filter((area) => {
+    const subAreas = areas.filter((sa) => sa.parent_area_id === area.id);
+    return (itemsByArea.get(area.id) || []).length > 0 || subAreas.some((sa) => (itemsByArea.get(sa.id) || []).length > 0);
+  });
+  const visibleItemCount = Array.from(itemsByArea.values()).reduce((sum, list) => sum + list.length, 0);
 
   const saveSettings = async () => {
     setSaving(true);
@@ -208,9 +218,9 @@ export default function FFEPreview({
               <span className="text-right font-semibold">{revCode}</span>
             )}
             <span className="overline text-right self-center">TOTAL AREAS</span>
-            <span className="text-right font-semibold">{summary.total_zones} Primary Zones</span>
+            <span className="text-right font-semibold">{pdfMode === "client" ? visibleTopAreas.length : summary.total_zones} Primary Zones</span>
             <span className="overline text-right self-center">TOTAL ITEMS</span>
-            <span className="text-right font-semibold">{summary.total_items} Items ({summary.progress_pct}% done)</span>
+            <span className="text-right font-semibold">{pdfMode === "client" ? visibleItemCount : summary.total_items} Items ({summary.progress_pct}% done)</span>
             <span className="overline text-right self-center">ISSUE DATE</span>
             {canEdit ? (
               <input
@@ -244,7 +254,7 @@ export default function FFEPreview({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line-soft)]">
-              {topAreas.map((a) => {
+              {visibleTopAreas.map((a) => {
                 const sm = statusMeta(a.zone_status);
                 return (
                   <tr key={a.id} className="hover:bg-[var(--surface-2)]/60">
@@ -291,11 +301,9 @@ export default function FFEPreview({
                 {showRemarks && <th className="py-2 px-2 w-48">Remarks / Site Notes</th>}
               </tr>
             </thead>
-            {topAreas.map((area, zIdx) => {
+            {scheduledTopAreas.map((area, zIdx) => {
               const subAreas = areas.filter((sa) => sa.parent_area_id === area.id);
               const rootItems = itemsByArea.get(area.id) || [];
-              const hasAny = rootItems.length > 0 || subAreas.some((sa) => (itemsByArea.get(sa.id) || []).length > 0);
-              if (!hasAny) return null;
 
               const renderGroupRows = (list) => {
                 const { flatten } = buildTree(list);
@@ -392,7 +400,7 @@ export default function FFEPreview({
                 <Fragment key={area.id}>
                   <tr className="bg-[#EDEAE3] border-y border-[var(--line-strong)]">
                     <td colSpan={colSpan} className="py-2 px-2.5 text-[11px] font-bold uppercase tracking-wider text-[var(--ink)]">
-                      Zone {String(zIdx).padStart(2, "0")} — {area.name}
+                      Zone {String(zIdx + 1).padStart(2, "0")} — {area.name}
                       {area.area_sqft ? <span className="ml-2 font-normal text-[var(--ink-2)]">({area.area_sqft} Sq.Ft.)</span> : null}
                     </td>
                   </tr>
