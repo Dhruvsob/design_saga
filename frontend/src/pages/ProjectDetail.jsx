@@ -218,22 +218,33 @@ export default function ProjectDetail() {
 
   const saveTeam = async (e) => {
     e.preventDefault();
-    await api.patch(`/projects/${id}`, {
-      project_manager_id: teamForm.project_manager_id || undefined,
-      team_ids: teamForm.team_ids,
-    });
-    setTeamOpen(false);
-    load();
+    try {
+      await api.patch(`/projects/${id}`, {
+        project_manager_id: teamForm.project_manager_id || undefined,
+        team_ids: teamForm.team_ids,
+      });
+      toast.success("Project team updated");
+      setTeamOpen(false);
+      load();
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Could not update project team");
+    }
   };
 
   const toggleArchive = async () => {
-    if (p.archived) {
-      await api.post(`/projects/${id}/restore`);
-      load();
-    } else {
-      if (!await confirmAction(`Archive “${p.name}”? It will be hidden from active lists but all history is preserved.`)) return;
-      await api.post(`/projects/${id}/archive`);
-      navigate("/projects");
+    try {
+      if (p.archived) {
+        await api.post(`/projects/${id}/restore`);
+        toast.success("Project restored");
+        load();
+      } else {
+        if (!await confirmAction(`Archive “${p.name}”? It will be hidden from active lists but all history is preserved.`)) return;
+        await api.post(`/projects/${id}/archive`);
+        toast.success("Project archived");
+        navigate("/projects");
+      }
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Could not update project status");
     }
   };
 

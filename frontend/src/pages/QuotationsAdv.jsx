@@ -75,7 +75,7 @@ export default function QuotationsAdv() {
     setAllowedTypes(allowed);
     if (allowed.length === 1) setForm((f) => ({ ...f, type: allowed[0] }));
   };
-  useEffect(() => { load().catch(() => {}).finally(() => setLoaded(true)); }, []);
+  useEffect(() => { load().catch((e) => toast.error(errText(e, "Could not load quotations"))).finally(() => setLoaded(true)); }, []);
 
   const submit = async (e) => {
     e.preventDefault();

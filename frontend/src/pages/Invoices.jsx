@@ -14,7 +14,7 @@ import { usePaged } from "../components/Pager";
 import { Receipt } from "@phosphor-icons/react";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
 import ErrorSummary from "../components/ErrorSummary";
-import { errorItems } from "../lib/errors";
+import { errText, errorItems } from "../lib/errors";
 
 const INVOICE_FIELDS = { client_id: "Client", project_id: "Project", due_date: "Due date", tax_rate: "Tax %",
   notes: "Notes", items: "Line items", milestone_id: "Milestone" };
@@ -178,7 +178,7 @@ export default function Invoices({ docType = "invoice" }) {
       load();
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not add to Collections Due"); }
   };
-  useEffect(() => { load().catch(() => {}).finally(() => setLoaded(true)); setForm(initialForm(docType)); /* eslint-disable-next-line */ }, [docType]);
+  useEffect(() => { load().catch((e) => toast.error(errText(e, "Could not load invoices"))).finally(() => setLoaded(true)); setForm(initialForm(docType)); /* eslint-disable-next-line */ }, [docType]);
 
   const updateItem = (i, key, val) => {
     const items = [...form.items];
