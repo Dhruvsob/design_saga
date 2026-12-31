@@ -20,6 +20,28 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (/node_modules[\\/](@phosphor-icons|lucide-react)[\\/]/.test(id)) {
+            return "vendor-icons";
+          }
+          if (/node_modules[\\/](recharts|recharts-scale|d3-[^\\/]+|victory-[^\\/]+)[\\/]/.test(id)) {
+            return "vendor-charts";
+          }
+          if (/node_modules[\\/](@radix-ui|cmdk|vaul|sonner)[\\/]/.test(id)) {
+            return "vendor-ui";
+          }
+          if (/node_modules[\\/]leaflet[\\/]/.test(id)) {
+            return "vendor-maps";
+          }
+          if (/node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
+            return "vendor-react";
+          }
+        },
+      },
+    },
   },
   // Local dev/E2E only: same-origin /api proxy so session cookies behave as in
   // production behind Caddy. Has no effect on the production build.
