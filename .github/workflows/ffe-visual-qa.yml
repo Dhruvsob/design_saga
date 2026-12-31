@@ -1,0 +1,452 @@
+name: FF&E Visual QA & PDF Preview
+
+# Standalone manual workflow (Option C) kept completely separate from
+# .github/workflows/quality.yml. Boots the actual backend & frontend against
+# FerretDB 2.7.0 + DocumentDB 0.107.0 (PostgreSQL 17), runs realistic demo data
+# through the FF&E workflow, captures browser screenshots, exports internal/site/
+# client PDFs, audits Client Portal privacy, and uploads everything as artifacts.
+# Never deploys, never touches production/main, and cleans up all containers.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visual-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DB_NAME: design_saga_qa_visual
+      QA_SUPERADMIN_EMAIL: owner@qa.test
+      E2E_BASE_URL: http://127.0.0.1:5173
+      OUT_DIR: ${{ github.workspace }}/ffe-visual-artifacts
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.production.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Generate ephemeral per-run QA secrets
+        run: |
+          QA_PW="Qa-$(openssl rand -hex 12)-Zx9"
+          HMAC_KEY="$(openssl rand -hex 40)"
+          PIN_VAL="$(shuf -i 1-9 -n 6 | tr -d '\n')"
+          DB_PASS="QaDb-$(openssl rand -hex 12)"
+          echo "::add-mask::$QA_PW"
+          echo "::add-mask::$HMAC_KEY"
+          echo "::add-mask::$PIN_VAL"
+          echo "::add-mask::$DB_PASS"
+          {
+            echo "QA_PASSWORD=$QA_PW"
+            echo "AUDIT_HMAC_KEY=$HMAC_KEY"
+            echo "QA_PIN=$PIN_VAL"
+            echo "FERRET_USER=ffeqa"
+            echo "FERRET_PASS=$DB_PASS"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$OUT_DIR/pdf-previews"
+
+      - name: Install backend Python dependencies & poppler-utils
+        run: |
+          pip install -r backend/requirements.production.txt
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+
+      - name: Start FerretDB 2.7.0 + DocumentDB 0.107.0 (with honest fallback reporting)
+        id: start-db
+        run: |
+          set -uo pipefail
+          PG_IMG="ghcr.io/ferretdb/postgres-documentdb:17-0.107.0-ferretdb-2.7.0@sha256:2386795ec2aa7ae559304361979f1dc5708d383ee9020ae63dadc2940dfe58f7"
+          FERRET_IMG="ghcr.io/ferretdb/ferretdb:2.7.0"
+          NET="ffe-qa-net"
+          VOL="ffe-qa-pgdata"
+
+          cleanup_partial() {
+            docker rm -f ffe-qa-ferretdb ffe-qa-postgres ffe-qa-mongo >/dev/null 2>&1 || true
+            docker volume rm "$VOL" >/dev/null 2>&1 || true
+            docker network rm "$NET" >/dev/null 2>&1 || true
+          }
+          cleanup_partial
+
+          FERRET_OK=false
+          FAIL_REASON=""
+
+          if docker pull "$PG_IMG" && docker pull "$FERRET_IMG"; then
+            docker network create "$NET" >/dev/null
+            docker volume create "$VOL" >/dev/null
+            if docker run -d --name ffe-qa-postgres \
+                --network "$NET" --network-alias postgres \
+                -e POSTGRES_USER="$FERRET_USER" \
+                -e POSTGRES_PASSWORD="$FERRET_PASS" \
+                -e POSTGRES_DB=postgres \
+                -v "$VOL:/var/lib/postgresql/data" \
+                "$PG_IMG" >/dev/null; then
+              PG_READY=false
+              for i in $(seq 1 90); do
+                if docker exec ffe-qa-postgres pg_isready -h 127.0.0.1 -U "$FERRET_USER" -d postgres >/dev/null 2>&1; then
+                  PG_READY=true
+                  break
+                fi
+                sleep 2
+              done
+              if [ "$PG_READY" = "true" ]; then
+                if docker run -d --name ffe-qa-ferretdb \
+                    --network "$NET" --network-alias ferretdb \
+                    -p 127.0.0.1:27017:27017 \
+                    -e "FERRETDB_POSTGRESQL_URL=postgres://${FERRET_USER}:${FERRET_PASS}@postgres:5432/postgres" \
+                    "$FERRET_IMG" >/dev/null; then
+                  for i in $(seq 1 60); do
+                    if docker exec ffe-qa-ferretdb /ferretdb ping >/dev/null 2>&1 || \
+                       docker exec ffe-qa-ferretdb ferretdb ping >/dev/null 2>&1; then
+                      FERRET_OK=true
+                      break
+                    fi
+                    sleep 1
+                  done
+                  if [ "$FERRET_OK" != "true" ]; then
+                    FAIL_REASON="FerretDB 2.7.0 container did not answer ping within 60s"
+                    docker logs ffe-qa-ferretdb | tail -60 || true
+                  fi
+                else
+                  FAIL_REASON="Failed to start FerretDB 2.7.0 container"
+                fi
+              else
+                FAIL_REASON="DocumentDB 0.107.0 / PostgreSQL 17 did not become ready within 180s"
+                docker logs ffe-qa-postgres | tail -60 || true
+              fi
+            else
+              FAIL_REASON="Failed to start DocumentDB 0.107.0 container"
+            fi
+          else
+            FAIL_REASON="Could not pull ghcr.io FerretDB 2.7.0 / DocumentDB 0.107.0 images"
+          fi
+
+          if [ "$FERRET_OK" = "true" ]; then
+            echo "MONGO_URL=mongodb://${FERRET_USER}:${FERRET_PASS}@127.0.0.1:27017/" >> "$GITHUB_ENV"
+            echo "DB_ENGINE_LABEL=ferretdb-2.7.0 + documentdb-0.107.0 (postgres-17)" >> "$GITHUB_ENV"
+            echo "FERRETDB_STARTED=true" >> "$GITHUB_ENV"
+            echo "FERRETDB_FAIL_REASON=" >> "$GITHUB_ENV"
+            echo "::notice::Started FerretDB 2.7.0 + DocumentDB 0.107.0 successfully"
+          else
+            echo "::warning::FerretDB 2.7.0 + DocumentDB 0.107.0 unavailable ($FAIL_REASON). Falling back to mongo:8.0 strictly for visual capture and reporting the limitation honestly."
+            cleanup_partial
+            docker run -d --name ffe-qa-mongo -p 127.0.0.1:27017:27017 mongo:8.0 >/dev/null
+            for i in $(seq 1 30); do
+              if docker exec ffe-qa-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" >/dev/null 2>&1; then
+                break
+              fi
+              sleep 1
+            done
+            echo "MONGO_URL=mongodb://127.0.0.1:27017" >> "$GITHUB_ENV"
+            echo "DB_ENGINE_LABEL=mongo:8.0 (FALLBACK - FerretDB failed: $FAIL_REASON)" >> "$GITHUB_ENV"
+            echo "FERRETDB_STARTED=false" >> "$GITHUB_ENV"
+            echo "FERRETDB_FAIL_REASON=$FAIL_REASON" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run database & FF&E index compatibility probe
+        working-directory: backend
+        env:
+          PYTHONPATH: ${{ github.workspace }}/backend
+        run: |
+          python - <<'PY'
+          import asyncio, json, os
+          from pathlib import Path
+          from motor.motor_asyncio import AsyncIOMotorClient
+          import core.db as core_db
+          import core.indexes as indexes
+
+          async def run():
+              out = {
+                  "engine": os.environ.get("DB_ENGINE_LABEL"),
+                  "ferretdb_started": os.environ.get("FERRETDB_STARTED") == "true",
+                  "ferretdb_fail_reason": os.environ.get("FERRETDB_FAIL_REASON") or None,
+                  "checks": {},
+              }
+              client = AsyncIOMotorClient(os.environ["MONGO_URL"], serverSelectionTimeoutMS=8000)
+              db = client[os.environ["DB_NAME"]]
+              core_db.db = db
+              indexes.db = db
+              try:
+                  info = await client.admin.command("buildInfo")
+                  out["server_build_info"] = {k: info.get(k) for k in ("version", "ferretdb", "gitVersion")}
+              except Exception as exc:
+                  out["server_build_info_error"] = str(exc)
+
+              async def check(name, coro):
+                  try:
+                      detail = await coro
+                      out["checks"][name] = {"ok": True, "detail": detail}
+                  except Exception as exc:
+                      out["checks"][name] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+              async def test_indexes():
+                  await indexes.ensure_indexes()
+                  found = {}
+                  for coll in ("ffe_areas", "ffe_categories", "ffe_items", "ffe_settings"):
+                      idx = await db[coll].index_information()
+                      found[coll] = list(idx.keys())
+                  return found
+
+              await check("ensure_indexes_all_and_ffe", test_indexes())
+
+              probe = db["_ffe_compat_probe"]
+              await probe.drop()
+
+              async def test_insert_many():
+                  res = await probe.insert_many([
+                      {"org_id": "o1", "name": "King Bed", "tags": ["a"]},
+                      {"org_id": "o1", "name": "Mandir Unit", "tags": []},
+                  ])
+                  return len(res.inserted_ids)
+
+              await check("insert_many", test_insert_many())
+
+              async def test_upsert_setoninsert():
+                  await probe.update_one(
+                      {"org_id": "o1", "key": "settings"},
+                      {"$set": {"rev": "Rev A"}, "$setOnInsert": {"created": True}},
+                      upsert=True,
+                  )
+                  doc = await probe.find_one({"org_id": "o1", "key": "settings"})
+                  assert doc and doc["rev"] == "Rev A" and doc["created"] is True
+                  return "ok"
+
+              await check("upsert_setOnInsert", test_upsert_setoninsert())
+
+              async def test_unset():
+                  await probe.update_one({"org_id": "o1", "name": "King Bed"}, {"$unset": {"tags": ""}})
+                  doc = await probe.find_one({"org_id": "o1", "name": "King Bed"})
+                  assert "tags" not in doc
+                  return "ok"
+
+              await check("unset", test_unset())
+
+              async def test_push_each():
+                  await probe.update_one(
+                      {"org_id": "o1", "name": "Mandir Unit"},
+                      {"$push": {"tags": {"$each": ["marble", "brass"]}}},
+                  )
+                  doc = await probe.find_one({"org_id": "o1", "name": "Mandir Unit"})
+                  assert doc["tags"] == ["marble", "brass"]
+                  return doc["tags"]
+
+              await check("push_each", test_push_each())
+
+              async def test_regex():
+                  rows = await probe.find({"name": {"$regex": "mandir", "$options": "i"}}).to_list(10)
+                  assert len(rows) == 1
+                  return rows[0]["name"]
+
+              await check("regex_case_insensitive", test_regex())
+
+              async def test_unique_index():
+                  await db.ffe_settings.insert_one({"org_id": "probe_o", "project_id": "probe_p"})
+                  try:
+                      await db.ffe_settings.insert_one({"org_id": "probe_o", "project_id": "probe_p"})
+                      raise AssertionError("Duplicate insert succeeded despite unique index")
+                  except Exception as e:
+                      if "duplicate" in str(e).lower() or "E11000" in str(e):
+                          return "duplicate rejected"
+                      raise
+                  finally:
+                      await db.ffe_settings.delete_many({"org_id": "probe_o"})
+
+              await check("ffe_settings_unique_enforcement", test_unique_index())
+
+              async def test_aggregate():
+                  rows = await probe.aggregate([
+                      {"$match": {"org_id": "o1"}},
+                      {"$group": {"_id": "$org_id", "cnt": {"$sum": 1}}},
+                  ]).to_list(5)
+                  assert rows and rows[0]["cnt"] == 3
+                  return rows[0]["cnt"]
+
+              await check("aggregate_match_group", test_aggregate())
+              await probe.drop()
+
+              out_path = Path(os.environ["OUT_DIR"]) / "ferretdb-compat.json"
+              out_path.write_text(json.dumps(out, indent=2), encoding="utf-8")
+              print(json.dumps(out, indent=2))
+              failed = [k for k, v in out["checks"].items() if not v["ok"]]
+              if failed:
+                  print(f"::warning::Database compatibility probe had failures: {failed}")
+                  if out["ferretdb_started"]:
+                      raise SystemExit(1)
+
+          asyncio.run(run())
+          PY
+
+      - name: Install frontend dependencies & Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci --legacy-peer-deps --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Bootstrap QA platform owner
+        working-directory: backend
+        run: python scripts/qa_bootstrap.py
+
+      - name: Build and boot backend & frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/files"
+          (cd frontend && npx vite build)
+          (cd backend && SUPER_ADMIN_EMAILS="$QA_SUPERADMIN_EMAIL" FILE_STORAGE_ROOT="$RUNNER_TEMP/files" \
+            CORS_ORIGINS="$E2E_BASE_URL" COOKIE_SECURE=false APP_ENV=development ENV=development \
+            BUSINESS_TIMEZONE=Asia/Kolkata APP_BASE_URL="$E2E_BASE_URL" PYTHONPATH=. \
+            nohup python -m uvicorn server:app --host 127.0.0.1 --port 8001 > "$RUNNER_TEMP/backend.log" 2>&1 & echo $! > "$RUNNER_TEMP/backend.pid")
+          (cd frontend && nohup npx vite preview --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 & echo $! > "$RUNNER_TEMP/vite.pid")
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null "$E2E_BASE_URL/" && \
+               [ "$(curl -s -o /dev/null -w '%{http_code}' "$E2E_BASE_URL/api/auth/me")" = "401" ]; then
+              echo "Backend & frontend ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -60 "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/vite.log" || true
+          exit 1
+
+      - name: Run visual QA browser capture & privacy verification
+        working-directory: frontend
+        run: node e2e-visual/ffe-visual-qa.mjs
+
+      - name: Audit exported PDFs (pypdf) & render PNG previews (pdftoppm)
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          from pypdf import PdfReader
+
+          out_dir = Path(os.environ["OUT_DIR"])
+          prev_dir = out_dir / "pdf-previews"
+          prev_dir.mkdir(exist_ok=True)
+
+          expectations = {
+              "ffe-schedule-internal.pdf": {
+                  "must_contain": ["King Bed", "Island Stone Work", "Vittazio Modular"],
+                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "SECRET_INTERNAL_KITCHEN_COST_85000"],
+              },
+              "ffe-schedule-site.pdf": {
+                  "must_contain": ["King Bed", "Vittazio Modular", "Bed Body & Storage"],
+                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "75,000", "50,000"],
+              },
+              "ffe-schedule-client.pdf": {
+                  "must_contain": ["King Bed", "75,000"],
+                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "50,000", "50000", "Vittazio Modular", "Ramubhai", "Island Stone Work"],
+              },
+              "ffe-schedule-portal-client.pdf": {
+                  "must_contain": ["King Bed", "75,000"],
+                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "50,000", "50000", "Vittazio Modular", "Ramubhai", "Island Stone Work"],
+              },
+          }
+
+          results = {}
+          ok_all = True
+          for fname, rule in expectations.items():
+              p = out_dir / fname
+              reader = PdfReader(str(p))
+              text = "\n".join((page.extract_text() or "") for page in reader.pages)
+              missing = [t for t in rule["must_contain"] if t not in text]
+              leaks = [t for t in rule["must_not_contain"] if t in text]
+              stem = p.stem
+              subprocess.run(
+                  ["pdftoppm", "-png", "-r", "130", str(p), str(prev_dir / stem)],
+                  check=True,
+              )
+              previews = sorted(x.name for x in prev_dir.glob(f"{stem}-*.png"))
+              ok = not missing and not leaks
+              if not ok:
+                  ok_all = False
+              results[fname] = {
+                  "ok": ok,
+                  "pages": len(reader.pages),
+                  "bytes": p.stat().st_size,
+                  "missing": missing,
+                  "leaks": leaks,
+                  "previews": previews,
+              }
+
+          (out_dir / "pdf-audit.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+          print(json.dumps(results, indent=2))
+          if not ok_all:
+              raise SystemExit("PDF privacy/content audit failed")
+          PY
+
+      - name: Write workflow summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          out = Path(os.environ["OUT_DIR"])
+          lines = ["## FF&E Visual QA & PDF Preview Summary", ""]
+          compat = out / "ferretdb-compat.json"
+          if compat.exists():
+              c = json.loads(compat.read_text(encoding="utf-8"))
+              lines.append(f"**Database engine used:** `{c.get('engine')}`")
+              if not c.get("ferretdb_started"):
+                  lines.append(f"> **FerretDB limitation:** {c.get('ferretdb_fail_reason')}")
+              lines.append("")
+              lines.append("| DB Check | Status |")
+              lines.append("|---|---|")
+              for k, v in (c.get("checks") or {}).items():
+                  lines.append(f"| `{k}` | {'PASS' if v.get('ok') else 'FAIL: ' + str(v.get('error'))} |")
+              lines.append("")
+          rep = out / "verification-report.json"
+          if rep.exists():
+              r = json.loads(rep.read_text(encoding="utf-8"))
+              lines.append(f"**Browser checks:** {sum(1 for x in r.get('checks', []) if x['ok'])}/{len(r.get('checks', []))} passed")
+              lines.append(f"**Screenshots captured:** {len(r.get('screenshots', []))}")
+              lines.append(f"**PDFs exported:** {len(r.get('pdfs', []))}")
+              ue = r.get("url_extraction") or {}
+              if ue:
+                  lines.append(f"**URL extraction:** SSRF localhost={ue.get('ssrf_localhost_status')}, metadata={ue.get('ssrf_metadata_status')}, `example.com` ok=`{(ue.get('public_result') or {}).get('ok')}`")
+              lines.append("")
+          pa = out / "pdf-audit.json"
+          if pa.exists():
+              p = json.loads(pa.read_text(encoding="utf-8"))
+              lines.append("| PDF | Pages | Bytes | Audit |")
+              lines.append("|---|---|---|---|")
+              for fn, d in p.items():
+                  lines.append(f"| `{fn}` | {d['pages']} | {d['bytes']} | {'PASS' if d['ok'] else 'FAIL'} |")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              Path(summary_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
+      - name: Stop processes, drop test data & remove temporary containers
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/backend.pid" ]; then kill "$(cat "$RUNNER_TEMP/backend.pid")" 2>/dev/null || true; fi
+          if [ -f "$RUNNER_TEMP/vite.pid" ]; then kill "$(cat "$RUNNER_TEMP/vite.pid")" 2>/dev/null || true; fi
+          if [ -n "${MONGO_URL:-}" ]; then
+            python - <<'PY' || true
+          import os
+          from pymongo import MongoClient
+          client = MongoClient(os.environ["MONGO_URL"], serverSelectionTimeoutMS=3000)
+          client.drop_database(os.environ["DB_NAME"])
+          PY
+          fi
+          docker rm -f ffe-qa-ferretdb ffe-qa-postgres ffe-qa-mongo >/dev/null 2>&1 || true
+          docker volume rm ffe-qa-pgdata >/dev/null 2>&1 || true
+          docker network rm ffe-qa-net >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/files"
+
+      - name: Upload screenshots, PDFs & verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffe-visual-qa-artifacts
+          path: ffe-visual-artifacts/
+          retention-days: 14
+          if-no-files-found: warn
