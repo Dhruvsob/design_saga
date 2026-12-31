@@ -298,9 +298,10 @@ test("cash deposit: Rs 50,000 cash into SBI moves money between accounts, profit
   const form = page.getByTestId("capital-transfers-form");
   await expect(form.getByTestId("transfer-kind")).toHaveValue("own_transfer");
   await form.getByTestId("transfer-from").click();
-  await page.getByRole("option", { name: "Cash", exact: true }).click();
+  await page.locator('[role="listbox"]').last().getByRole("option", { name: "Cash", exact: true }).click();
+  await expect(form.getByTestId("transfer-from")).toHaveAttribute("aria-expanded", "false");
   await form.getByTestId("transfer-to").click();
-  await page.getByRole("option", { name: sbiName, exact: true }).click();
+  await page.locator('[data-state="open"] [role="listbox"]').last().getByRole("option", { name: sbiName, exact: true }).click();
   await form.getByTestId("transfer-amount").fill("50000");
   await expect(form.getByTestId("transfer-explain")).toContainText(`Cash goes down and ${sbiName} goes up by ₹50,000`);
   await form.getByTestId("transfer-submit").click();

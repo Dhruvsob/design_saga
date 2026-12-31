@@ -102,6 +102,7 @@ jobs:
           tests/test_monthly_leave_allowance.py
           tests/test_row_limits.py
           tests/test_pdf_brand_colour.py
+          tests/test_ffe_module.py
 
   frontend:
     runs-on: ubuntu-latest
