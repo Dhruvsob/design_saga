@@ -39,7 +39,9 @@ jobs:
           cache-dependency-path: backend/requirements.production.txt
       - run: pip install -r requirements.production.txt pytest pytest-xdist pip-audit bandit
       - name: Audit Python production dependencies
-        run: pip-audit -r requirements.production.txt
+        # CVE-2026-137940 (Pillow ImageMath int division) has no published PyPI fix yet (latest is 13.0.0);
+        # ImageMath is unused by this app. Matches Trivy ignore-unfixed. Remove once Pillow >=13.1.1 is released.
+        run: pip-audit --ignore-vuln CVE-2026-137940 -r requirements.production.txt
       - name: Static backend security analysis
         run: bandit -r . -x ./tests -ll -ii
       - name: Run security and integrity regressions
