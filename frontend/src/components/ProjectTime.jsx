@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../lib/api";
+import { useAuth } from "../context/AuthContext";
+import { formatINR } from "../lib/format";
 
-const inr = (n) => `Rs. ${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+const inr = (n) => formatINR(n, { decimals: 0 });
 const hrs = (n) => `${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })} h`;
 
 function Bar({ value, max }) {
@@ -14,7 +16,7 @@ function Bar({ value, max }) {
   );
 }
 
-function Profitability({ projectId }) {
+function Profitability({ projectId, showVendorBills }) {
   const [p, setP] = useState(null);
   useEffect(() => {
     api.get(`/projects/${projectId}/profitability`).then(({ data }) => setP(data)).catch(() => setP(false));
@@ -36,7 +38,7 @@ function Profitability({ projectId }) {
           ))}
       </div>
       <dl className="grid grid-cols-[1fr,auto] gap-x-6 gap-y-1 text-sm max-w-md">
-        <dt className="text-[var(--ink-2)]">Vendor bills</dt><dd className="font-mono text-right">{inr(p.costs.vendor_bills)}</dd>
+        {showVendorBills && <><dt className="text-[var(--ink-2)]">Vendor bills</dt><dd className="font-mono text-right">{inr(p.costs.vendor_bills)}</dd></>}
         <dt className="text-[var(--ink-2)]">Project expenses</dt><dd className="font-mono text-right">{inr(p.costs.expenses)}</dd>
         <dt className="text-[var(--ink-2)]">Team time ({hrs(p.approved_hours)} approved)</dt><dd className="font-mono text-right">{inr(p.costs.labour)}</dd>
       </dl>
@@ -53,7 +55,7 @@ function Profitability({ projectId }) {
         </p>
       )}
       <p className="text-[11px] text-[var(--ink-3)]">
-        Costs count approved vendor bills, approved project expense claims and approved timesheet hours at each person&apos;s
+        Costs count {showVendorBills ? "approved vendor bills, " : ""}approved project expense claims and approved timesheet hours at each person&apos;s
         hourly cost when approved.
       </p>
     </div>
@@ -62,6 +64,9 @@ function Profitability({ projectId }) {
 
 /** Hours on this project by phase and person; profitability for finance roles. */
 export default function ProjectTime({ projectId, canSeeFinancials }) {
+  const { currentOrg } = useAuth();
+  const enabledModules = currentOrg?.features?.modules || {};
+  const showVendorBills = (currentOrg?.business_mode || "hybrid").toLowerCase() !== "consultancy" && enabledModules.vendor_billing !== false;
   const [t, setT] = useState(null);
   useEffect(() => {
     api.get(`/projects/${projectId}/time`).then(({ data }) => setT(data)).catch(() => setT(false));
@@ -72,7 +77,7 @@ export default function ProjectTime({ projectId, canSeeFinancials }) {
   const maxPerson = Math.max(0, ...t.by_person.map((r) => r.hours));
   return (
     <div className="space-y-6" data-testid="project-time">
-      {canSeeFinancials && <Profitability projectId={projectId} />}
+      {canSeeFinancials && <Profitability projectId={projectId} showVendorBills={showVendorBills} />}
       <div className="card-flat">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
           <div className="overline">TIME LOGGED</div>

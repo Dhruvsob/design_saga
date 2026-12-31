@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
+import { downloadCsv } from "../lib/csv";
 import { dateForInput, empName, formatDate, statusLabel } from "../lib/format";
 import {
   Plus, X, Trash, DotsSixVertical, MagnifyingGlass, ListChecks,
@@ -215,18 +216,10 @@ export default function TasksBoard() {
     const cols = ["area", "category", "title", "item_description", "quantity",
       "status_detail", "priority", "assignee_name", "vendor_contact.vendor_name",
       "due_date", "follow_up_date", "reminder_date", "remarks"];
-    const rows = filtered.map((t) => cols.map((c) => {
-      const v = c.includes(".")
-        ? c.split(".").reduce((acc, k) => (acc || {})[k], t)
-        : t[c];
-      return `"${(v ?? "").toString().replace(/"/g, '""')}"`;
-    }).join(","));
-    const csv = [cols.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `tasks-${Date.now()}.csv`;
-    link.click();
+    const rows = filtered.map((t) => cols.map((c) => (
+      c.includes(".") ? c.split(".").reduce((acc, k) => (acc || {})[k], t) : t[c]
+    )));
+    downloadCsv(`tasks-${dateForInput(new Date())}.csv`, cols, rows);
   };
 
   const moreCount = MORE_FILTER_KEYS.filter((k) => filters[k]).length;

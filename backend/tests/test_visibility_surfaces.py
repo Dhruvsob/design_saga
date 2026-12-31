@@ -126,7 +126,11 @@ def test_global_search_includes_advanced_quotes_and_only_visible_events(monkeypa
         "calendar_events": event, "employees": empty, "purchase_orders": empty,
         "journal_entries": empty,
     })()
+    async def all_modules_on(_org_id):
+        return None
+
     monkeypatch.setattr(search_routes, "require_user", require_user)
+    monkeypatch.setattr(search_routes, "for_org_id", all_modules_on)
     monkeypatch.setattr(search_routes, "project_visibility_query", no_visibility)
     monkeypatch.setattr(search_routes, "task_visibility_query", no_visibility)
     monkeypatch.setattr(search_routes, "event_visibility_query", private_event_visibility)

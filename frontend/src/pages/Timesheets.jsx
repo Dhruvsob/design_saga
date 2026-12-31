@@ -5,7 +5,7 @@ import { CaretLeft, CaretRight, Check, Plus, X, ArrowUUpLeft } from "@phosphor-i
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
 import CapacityHeatmap from "../components/CapacityHeatmap";
-import { formatDate } from "../lib/format";
+import { formatDate, formatINR } from "../lib/format";
 import { confirmAction } from "../lib/confirm";
 import { useAuth } from "../context/AuthContext";
 import { errText } from "../lib/errors";
@@ -18,7 +18,7 @@ const STATUS = {
   approved: ["Approved", "bg-[var(--success-soft)] text-[var(--success)]"],
   rejected: ["Returned", "bg-[var(--warning-soft)] text-[var(--warning)]"],
 };
-const inr = (n) => `Rs. ${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const inr = (n) => formatINR(n);
 
 /** 6 -> "6", 2.5 -> "2.5", 1.25 -> "1.25" */
 const fmtH = (n) => String(Math.round(Number(n || 0) * 100) / 100);
@@ -339,7 +339,12 @@ function thisMonday() {
 export default function Timesheets() {
   const [params, setParams] = useSearchParams();
   const [week, setWeekState] = useState(params.get("week") || thisMonday());
-  const [tab, setTab] = useState(params.get("tab") || "week");
+  const [tab, setTabState] = useState(params.get("tab") || "week");
+  const setTab = (next) => {
+    setTabState(next);
+    setViewing(null);
+    setParams((p) => { p.set("tab", next); return p; }, { replace: true });
+  };
   const [viewing, setViewing] = useState(null);
   const [caps, setCaps] = useState(null);
   const setWeek = (w) => { setWeekState(w); setParams((p) => { p.set("week", w); return p; }, { replace: true }); };
@@ -353,7 +358,7 @@ export default function Timesheets() {
                 kicker="Log hours against projects and phases each week; approvers sign them off and project costs follow." />
       <div className="flex flex-wrap gap-1 border-b border-[var(--line)]" role="tablist" aria-label="Timesheet sections">
         {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setViewing(null); }}
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                   className={`px-4 py-2.5 text-sm border-b-2 -mb-px transition ${tab === k ? "border-[var(--accent)] text-[var(--accent-strong)] font-semibold" : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"}`}>
             {label}
           </button>

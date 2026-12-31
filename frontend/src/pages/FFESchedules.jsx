@@ -5,6 +5,7 @@ import {
 } from "@phosphor-icons/react";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
+import { downloadCsv } from "../lib/csv";
 import { formatDate } from "../lib/format";
 
 const FILTERS = [
@@ -50,6 +51,18 @@ export default function FFESchedules() {
 
   const totals = data?.totals || {};
 
+  const exportCsv = () => {
+    downloadCsv(
+      "ffe-schedules-overview.csv",
+      ["Project", "Client", "Stage", "Zones", "SqFt", "Items", "Selection Req", "In Progress", "Completed", "Linked Tasks", "Progress %", "Revision", "Portal Live"],
+      rows.map((r) => [
+        r.name, r.client_name || "", r.stage || "", r.zones || 0, r.total_sqft || 0,
+        r.total_items || 0, r.selection_req || 0, r.ongoing || 0, r.done || 0,
+        r.linked_tasks || 0, r.progress_pct || 0, r.revision_code || "Rev A", r.portal_enabled ? "Yes" : "No",
+      ]),
+    );
+  };
+
   return (
     <div className="space-y-6" data-testid="ffe-portfolio-page">
       <PageHero
@@ -57,6 +70,9 @@ export default function FFESchedules() {
         title="FF&E Schedules"
         kicker="Studio-wide overview of every project's room roadmap, pending selections, execution progress, and client schedules."
       >
+        <button type="button" onClick={exportCsv} disabled={!rows.length} className="btn-ghost text-xs">
+          Export CSV
+        </button>
         <button type="button" onClick={() => navigate("/library")} className="btn-ghost text-xs">
           Product Library
         </button>
@@ -141,9 +157,16 @@ export default function FFESchedules() {
                       </div>
                       <h2 className="font-display font-bold text-xl tracking-tight mt-0.5 truncate">{r.name}</h2>
                     </div>
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] shrink-0">
-                      {r.has_roadmap ? r.revision_code : "Not started"}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {r.has_roadmap && (
+                        <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full border ${r.portal_enabled ? "bg-[var(--success-soft)] text-[var(--success)] border-[#C4E0C8]" : "bg-[var(--surface-2)] text-[var(--ink-3)] border-[var(--line)]"}`}>
+                          {r.portal_enabled ? "Portal live" : "Internal"}
+                        </span>
+                      )}
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--line)]">
+                        {r.has_roadmap ? r.revision_code : "Not started"}
+                      </span>
+                    </div>
                   </div>
 
                   {r.has_roadmap ? (

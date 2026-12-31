@@ -141,3 +141,16 @@ test("errorItems keeps the line number for a problem in an invoice line", async 
   ] } } };
   assert.deepEqual(errorItems(err), [{ field: "items.2.rate", text: "Input should be greater than or equal to 0" }]);
 });
+
+test("buildCsv escapes quotes and neutralizes spreadsheet formula injection", async () => {
+  const { buildCsv } = await import("./csv.js");
+  const out = buildCsv(["Name", "Formula", "Amount"], [
+    ['Alice "A"', "=CMD|'/c calc'!A0", 1250],
+    ["Bob", "+SUM(1,2)", "-50"],
+  ]);
+  assert.equal(out, [
+    '"Name","Formula","Amount"',
+    '"Alice ""A""","\'=CMD|\'/c calc\'!A0","1250"',
+    '"Bob","\'+SUM(1,2)","\'-50"',
+  ].join("\r\n"));
+});

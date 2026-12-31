@@ -27,10 +27,14 @@ export default function MasterDataManager() {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const { data: res } = await api.get("/master-data", { params: { include_inactive: true } });
-    setKinds(res.kinds || {});
-    setSystemKinds(res.system_kinds || []);
-    setData(res.data || {});
+    try {
+      const { data: res } = await api.get("/master-data", { params: { include_inactive: true } });
+      setKinds(res.kinds || {});
+      setSystemKinds(res.system_kinds || []);
+      setData(res.data || {});
+    } catch (ex) {
+      fail(ex, "Could not load dropdown lists");
+    }
   };
   useEffect(() => { load(); }, []);
 

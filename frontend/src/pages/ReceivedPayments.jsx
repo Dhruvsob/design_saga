@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { HandCoins, ArrowSquareOut, Notebook, FilePdf } from "@phosphor-icons/react";
+import { DownloadSimple, HandCoins, ArrowSquareOut, Notebook, FilePdf } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import api from "../lib/api";
+import { downloadCsv } from "../lib/csv";
 import { formatDate } from "../lib/format";
 import PageHero from "../components/PageHero";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
@@ -44,10 +45,25 @@ export default function ReceivedPayments() {
     : r.source === "other_receivable_income" ? "/accounting?tab=receivables"
     : r.project_id ? `/projects/${r.project_id}` : r.vendor_id ? `/vendors/${r.vendor_id}` : null;
 
+  const exportCsv = () => {
+    downloadCsv(
+      "received-payments.csv",
+      ["Date", "From", "Project", "For", "Narration", "Into Account", "Reference", "Amount"],
+      rows.map((r) => [
+        formatDate(r.date, ""), r.party || "", r.project_name || "", r.source_label || "",
+        r.narration || "", r.account || "", r.reference || "", r.amount ?? 0,
+      ]),
+    );
+  };
+
   return (
     <div className="space-y-5" data-testid="received-payments-page">
       <PageHero title="Received Payments" count={data ? data.rows.length : undefined}
-        kicker="Every rupee that actually came in, with the Cash/Bank account it went to. To correct one, open its entry from the ⋮ menu." />
+        kicker="Every rupee that actually came in, with the Cash/Bank account it went to. To correct one, open its entry from the ⋮ menu.">
+        <button type="button" className="btn-ghost text-xs" onClick={exportCsv} disabled={!rows.length}>
+          <DownloadSimple size={14} /> Export CSV
+        </button>
+      </PageHero>
       <MoneyInTabs />
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs text-[var(--ink-2)]">From<input type="date" className="input-flat mt-1 block" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>

@@ -5,11 +5,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { optionalList } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { Plus, ArrowRight, Trash, X } from "@phosphor-icons/react";
+import { DownloadSimple, ArrowRight, Plus, Trash, X, FilePdf } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
 import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
-import { FilePdf } from "@phosphor-icons/react";
 import { API } from "../lib/api";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
 import PageHero from "../components/PageHero";
@@ -115,11 +115,25 @@ export default function QuotationsAdv() {
   const totalValue = useMemo(() => rows.reduce((s, r) => s + Number(r.grand_total || 0), 0), [rows]);
   const approvedCount = useMemo(() => rows.filter((r) => ["approved", "converted"].includes(r.status)).length, [rows]);
 
+  const exportCsv = () => {
+    downloadCsv(
+      "quotations.csv",
+      ["Number", "Project", "Client", "Type", "Version", "Area SqFt", "Grand Total", "Status"],
+      filtered.map((r) => [
+        r.number, r.project_title || "", r.client_name || "", TYPE_LABELS[r.type] || r.type,
+        r.version_label || "", r.area_sqft || 0, r.grand_total || 0, r.status || "",
+      ]),
+    );
+  };
+
   return (
     <div className="space-y-6" data-testid="quotations-adv-page">
       <PageHero title="Quotations" count={loaded ? rows.length : undefined}
         kicker="Design proposals and turnkey quotations, with versions, approval and a branded PDF.">
         <div className="flex items-center gap-3">
+          <button type="button" onClick={exportCsv} disabled={!filtered.length} className="btn-ghost text-xs">
+            <DownloadSimple size={14} /> Export CSV
+          </button>
           {hasPerm("quotations.create") && <button onClick={() => setShowForm(!showForm)} className="btn-primary" data-testid="new-quotation-btn">
             {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> New quotation</>}
           </button>}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
+import { downloadCsv } from "../lib/csv";
 import { dateForInput, formatDate, formatINR } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
 import {
   Bank, Plus, Warning, Check, CurrencyInr, CalendarBlank, X,
-  ChartLineUp, TrendUp, PencilSimple, Archive,
+  ChartLineUp, TrendUp, PencilSimple, Archive, DownloadSimple,
 } from "@phosphor-icons/react";
 import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
@@ -48,6 +49,24 @@ export default function Loans() {
   };
   useEffect(() => { load(); }, []);
 
+  const filteredLoans = loans.filter((l) => {
+    if (statusFilter !== "all" && (l.status || "active") !== statusFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${l.lender_name} ${l.loan_type} ${l.account_number || ""}`.toLowerCase().includes(q);
+  });
+
+  const exportCsv = () => {
+    downloadCsv(
+      "loans.csv",
+      ["Lender", "Account #", "Type", "Principal", "Rate %", "Tenure (mo)", "EMI", "Outstanding", "Next Due", "Status"],
+      filteredLoans.map((l) => [
+        l.lender_name, l.account_number || "", l.loan_type, l.principal ?? 0,
+        l.interest_rate_pa ?? 0, l.tenure_months ?? 0, l.emi_amount ?? 0,
+        l.outstanding ?? 0, fmtDate(l.next_due_date), l.status || "active",
+      ]),
+    );
+  };
+
   if (loading) return <div className="skeleton h-96 w-full"></div>;
 
   return (
@@ -58,6 +77,9 @@ export default function Loans() {
         kicker="Track every loan, auto-post EMIs, prepay smart — all reconciled with Accounting."
         count={loans.length}
       >
+        <button type="button" onClick={exportCsv} disabled={!filteredLoans.length} className="btn-ghost text-xs">
+          <DownloadSimple size={14} /> Export CSV
+        </button>
         {canCreate && (
           <button onClick={() => setShowCreate(true)} className="btn-primary" data-testid="create-loan-btn">
             <Plus size={13}/> Add loan
@@ -96,11 +118,7 @@ export default function Loans() {
             <Th>Tenure</Th><Th>EMI</Th><Th>Outstanding</Th><Th>Next Due</Th><Th>Status</Th>
           </tr></thead>
           <tbody>
-            {loans.filter((l) => {
-              if (statusFilter !== "all" && (l.status || "active") !== statusFilter) return false;
-              const q = search.trim().toLowerCase();
-              return !q || `${l.lender_name} ${l.loan_type} ${l.account_number || ""}`.toLowerCase().includes(q);
-            }).map((l) => (
+            {filteredLoans.map((l) => (
               <tr key={l.id} className="row-hover border-b border-[var(--line-soft)] cursor-pointer"
                   onClick={() => setDetail(l.id)} data-testid={`loan-row-${l.id}`}>
                 <Td>

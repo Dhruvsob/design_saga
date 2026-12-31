@@ -32,6 +32,9 @@ class _Collection:
         self.find_calls += 1
         return _Cursor(self.rows)
 
+    async def count_documents(self, *_args, **_kwargs):
+        return len(self.rows)
+
 
 def test_invoice_models_reject_invalid_status_and_non_finite_money():
     with pytest.raises(ValidationError):
@@ -220,6 +223,11 @@ def test_project_detail_separates_invoice_procurement_and_vendor_cost_access(mon
         purchase_orders=_Collection([{"id": "po_1", "grand_total": 600}]),
         vendor_bills=_Collection([{"id": "bill_1", "total": 400, "status": "received"}]),
         journal_entries=_Collection(),
+        ffe_items=_Collection(),
+        drawings=_Collection(),
+        project_selections=_Collection(),
+        snags=_Collection(),
+        approvals=_Collection(),
     )
 
     async def visible_project(_user, _project_id):
