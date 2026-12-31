@@ -10,10 +10,10 @@ import RowActions from "../components/RowActions";
 import PageHero from "../components/PageHero";
 
 const KINDS = [
-  { id: "national", label: "National", color: "#B22B22" },
-  { id: "festival", label: "Festival", color: "#B87F00" },
-  { id: "optional", label: "Optional", color: "#6B7280" },
-  { id: "company",  label: "Company",  color: "#8B7F6A" },
+  { id: "national", label: "National", color: "#9F241C" },
+  { id: "festival", label: "Festival", color: "#8A5E00" },
+  { id: "optional", label: "Optional", color: "#52525B" },
+  { id: "company",  label: "Company",  color: "#5F5A4B" },
   { id: "regional", label: "Regional", color: "#1D633E" },
 ];
 
