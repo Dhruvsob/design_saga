@@ -306,6 +306,7 @@ async function main() {
     await areaModal.getByPlaceholder("e.g. MB").fill("MB");
     await areaModal.getByPlaceholder("e.g. 320").fill("320");
     await areaModal.getByRole("button", { name: "Save Area" }).click();
+    await areaModal.waitFor({ state: "hidden" });
     await page.getByTestId("ffe-area-MB").waitFor({ state: "visible" });
 
     // Create Sub-Area "Master Bathroom" via UI and capture Area/Sub-Area modal screenshot
@@ -318,6 +319,7 @@ async function main() {
     await areaModal.locator("select").selectOption({ label: "MB — Master Bedroom" });
     await saveShot(page, "02-area-subarea-management.png");
     await areaModal.getByRole("button", { name: "Save Area" }).click();
+    await areaModal.waitFor({ state: "hidden" });
     await page.getByText("Master Bathroom").first().waitFor({ state: "visible" });
 
     // Add Kitchen & Pooja Room via API (already verified UI modal create)
@@ -358,13 +360,22 @@ async function main() {
     await itemModal.locator('label:has-text("Lead Time") input').fill("6-8 wks");
     await itemModal.locator('label:has-text("Remarks / Site Notes") input').fill("Match headboard fabric to curtain swatch");
     await itemModal.locator('input[type="file"]').setInputFiles(imgPath);
-    await itemModal.getByRole("button", { name: "Add to Schedule" }).click();
-    await page.getByText("King Bed").first().waitFor({ state: "visible" });
-    recordCheck("ui_create_item_with_image", true, "King Bed added via UI modal with uploaded PNG");
+    const [createItemRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/projects/${project.id}/ffe/items`) && r.request().method() === "POST"),
+      itemModal.getByRole("button", { name: "Add to Schedule" }).click(),
+    ]);
+    if (!createItemRes.ok()) {
+      throw new Error(`UI create item failed: HTTP ${createItemRes.status()} ${await createItemRes.text()}`);
+    }
+    const createdKingBed = await createItemRes.json();
+    await itemModal.waitFor({ state: "hidden", timeout: 20_000 });
+    await page.getByTestId(`ffe-row-${createdKingBed.code}`).waitFor({ state: "visible" });
+    recordCheck("ui_create_item_with_image", true, `King Bed (${createdKingBed.code}) added via UI modal with uploaded PNG`);
 
     // Fetch created IDs and enrich King Bed + seed hierarchy & hidden Kitchen item
     let roadmap = await apiJson(adminCtx.get(`/api/projects/${project.id}/ffe`));
-    const kingBed = roadmap.items.find((i) => i.title === "King Bed");
+    const kingBed = roadmap.items.find((i) => i.id === createdKingBed.id || i.title === "King Bed");
+    recordCheck("king_bed_fetched", Boolean(kingBed), `id=${kingBed?.id}, code=${kingBed?.code}`);
     const mbArea = roadmap.areas.find((a) => a.name === "Master Bedroom");
     const mbtArea = roadmap.areas.find((a) => a.name === "Master Bathroom");
     const poojaInlayCat = roadmap.categories.find((c) => c.name === "Pooja Inlay");
@@ -398,7 +409,14 @@ async function main() {
     await subModal.locator('label:has-text("Status") select').selectOption("In Progress");
     await subModal.locator('label:has-text("Material / Finish") input').fill("Marine Ply + Teak Veneer");
     await subModal.getByPlaceholder("Agency or vendor name").fill("Ramubhai");
-    await subModal.getByRole("button", { name: "Add to Schedule" }).click();
+    const [createSubRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/projects/${project.id}/ffe/items`) && r.request().method() === "POST"),
+      subModal.getByRole("button", { name: "Add to Schedule" }).click(),
+    ]);
+    if (!createSubRes.ok()) {
+      throw new Error(`UI create sub-item failed: HTTP ${createSubRes.status()} ${await createSubRes.text()}`);
+    }
+    await subModal.waitFor({ state: "hidden", timeout: 20_000 });
     await page.getByText("Bed Body & Storage").first().waitFor({ state: "visible" });
 
     // Remaining hierarchy items via API
