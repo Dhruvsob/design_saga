@@ -23,6 +23,8 @@ const Dashboard = lazyPage(() => import("./pages/Dashboard"));
 const Leads = lazyPage(() => import("./pages/Leads"));
 const Projects = lazyPage(() => import("./pages/Projects"));
 const ProjectDetail = lazyPage(() => import("./pages/ProjectDetail"));
+const FFESchedules = lazyPage(() => import("./pages/FFESchedules"));
+const StudioOperations = lazyPage(() => import("./pages/StudioOperations"));
 const Tasks = lazyPage(() => import("./pages/TasksBoard"));
 const TaskDetail = lazyPage(() => import("./pages/TaskDetail"));
 const Attendance = lazyPage(() => import("./pages/Attendance"));
@@ -104,8 +106,8 @@ function ServerUnreachable({ onRetry }) {
   );
 }
 
-function ProtectedShell({ children, requirePerm, requireSuperAdmin }) {
-  const { user, loading, pinLocked, hasPerm, isPending, isRejected, isSuperAdmin, logout, isSuspended, serverDown, refresh } = useAuth();
+function ProtectedShell({ children, requirePerm, requireModule, requireSuperAdmin }) {
+  const { user, loading, pinLocked, hasPerm, isPending, isRejected, isSuperAdmin, logout, isSuspended, currentOrg, serverDown, refresh } = useAuth();
   const navigate = useNavigate();
   useEffect(() => {
     if (!loading && !user && !serverDown) navigate("/login", { replace: true });
@@ -182,6 +184,22 @@ function ProtectedShell({ children, requirePerm, requireSuperAdmin }) {
     );
   }
 
+  const enabledModules = currentOrg?.features?.modules || {};
+  if (requireModule && !isSuperAdmin && enabledModules[requireModule] === false) {
+    const label = requireModule.replace(/_/g, " ");
+    return (
+      <Layout>
+        <div className="max-w-lg mx-auto text-center py-24" data-testid="module-disabled">
+          <div className="overline mb-3">MODULE NOT ENABLED</div>
+          <h1 className="font-display font-bold tracking-tighter text-4xl mb-3 capitalize">{label} unavailable.</h1>
+          <p className="text-[var(--ink-2)]">
+            This workspace is configured without the <b>{label}</b> module. If you need it, ask your platform administrator to upgrade your workspace mode.
+          </p>
+        </div>
+      </Layout>
+    );
+  }
+
   if (requirePerm && !hasPerm(requirePerm)) {
     return (
       <Layout>
@@ -212,34 +230,36 @@ function AppRouter() {
       <Route path="/portal/:token" element={<ClientPortal />} />
       <Route path="/invite/:token" element={<AcceptInvite />} />
       <Route path="/dashboard" element={<ProtectedShell><Dashboard /></ProtectedShell>} />
-      <Route path="/crm" element={<ProtectedShell requirePerm="leads.read"><Leads /></ProtectedShell>} />
-      <Route path="/projects" element={<ProtectedShell requirePerm="projects.read"><Projects /></ProtectedShell>} />
-      <Route path="/projects/:id" element={<ProtectedShell requirePerm="projects.read"><ProjectDetail /></ProtectedShell>} />
-      <Route path="/tasks" element={<ProtectedShell requirePerm="tasks.read"><Tasks /></ProtectedShell>} />
-      <Route path="/tasks/:id" element={<ProtectedShell requirePerm="tasks.read"><TaskDetail /></ProtectedShell>} />
+      <Route path="/crm" element={<ProtectedShell requirePerm="leads.read" requireModule="crm"><Leads /></ProtectedShell>} />
+      <Route path="/projects" element={<ProtectedShell requirePerm="projects.read" requireModule="projects"><Projects /></ProtectedShell>} />
+      <Route path="/projects/:id" element={<ProtectedShell requirePerm="projects.read" requireModule="projects"><ProjectDetail /></ProtectedShell>} />
+      <Route path="/ffe" element={<ProtectedShell requirePerm="projects.read" requireModule="projects"><FFESchedules /></ProtectedShell>} />
+      <Route path="/operations" element={<ProtectedShell requirePerm="projects.read" requireModule="projects"><StudioOperations /></ProtectedShell>} />
+      <Route path="/tasks" element={<ProtectedShell requirePerm="tasks.read" requireModule="tasks"><Tasks /></ProtectedShell>} />
+      <Route path="/tasks/:id" element={<ProtectedShell requirePerm="tasks.read" requireModule="tasks"><TaskDetail /></ProtectedShell>} />
       <Route path="/calendar" element={<ProtectedShell requirePerm="calendar.read"><CalendarPage /></ProtectedShell>} />
-      <Route path="/timesheets" element={<ProtectedShell requirePerm="projects.read"><Timesheets /></ProtectedShell>} />
-      <Route path="/clients" element={<ProtectedShell requirePerm="clients.read"><Clients /></ProtectedShell>} />
-      <Route path="/clients/:id" element={<ProtectedShell requirePerm="clients.read"><ClientDetail /></ProtectedShell>} />
-      <Route path="/invoices" element={<ProtectedShell requirePerm="invoices.read"><Invoices docType="invoice" /></ProtectedShell>} />
-      <Route path="/invoices/:id" element={<Navigate to="/invoices" replace />} />
-      <Route path="/invoices/reminders" element={<ProtectedShell requirePerm="finance.read"><PaymentReminders /></ProtectedShell>} />
-      <Route path="/invoices/received" element={<ProtectedShell requirePerm="finance.read"><ReceivedPayments /></ProtectedShell>} />
-      <Route path="/quotations" element={<ProtectedShell requirePerm="quotations.read"><QuotationsAdv /></ProtectedShell>} />
-      <Route path="/quotations/:id" element={<ProtectedShell requirePerm="quotations.read"><QuotationBuilder /></ProtectedShell>} />
-      <Route path="/employees" element={<ProtectedShell requirePerm="employees.read"><Employees /></ProtectedShell>} />
-      <Route path="/employees/:id" element={<ProtectedShell requirePerm="employees.read"><EmployeeDetail /></ProtectedShell>} />
-      <Route path="/vendors" element={<ProtectedShell requirePerm="vendors.read"><Vendors /></ProtectedShell>} />
-      <Route path="/library" element={<ProtectedShell requirePerm="vendors.read"><Library /></ProtectedShell>} />
-      <Route path="/vendors/:id" element={<ProtectedShell requirePerm="vendors.read"><VendorDetail /></ProtectedShell>} />
-      <Route path="/attendance" element={<ProtectedShell requirePerm="attendance.read"><Attendance /></ProtectedShell>} />
-      <Route path="/holidays" element={<ProtectedShell requirePerm="holidays.read"><Holidays /></ProtectedShell>} />
-      <Route path="/live-map" element={<ProtectedShell requirePerm="attendance.approve"><LiveMap /></ProtectedShell>} />
-      <Route path="/payroll" element={<ProtectedShell requirePerm="payroll.read"><Payroll /></ProtectedShell>} />
-      <Route path="/accounting" element={<ProtectedShell requirePerm="finance.read"><Accounting /></ProtectedShell>} />
-      <Route path="/loans" element={<ProtectedShell requirePerm="loans.read"><Loans /></ProtectedShell>} />
-      <Route path="/purchase-orders" element={<ProtectedShell requirePerm="purchase_orders.read"><PurchaseOrders /></ProtectedShell>} />
-      <Route path="/expenses" element={<ProtectedShell requirePerm="expenses.read"><Expenses /></ProtectedShell>} />
+      <Route path="/timesheets" element={<ProtectedShell requirePerm="projects.read" requireModule="projects"><Timesheets /></ProtectedShell>} />
+      <Route path="/clients" element={<ProtectedShell requirePerm="clients.read" requireModule="clients"><Clients /></ProtectedShell>} />
+      <Route path="/clients/:id" element={<ProtectedShell requirePerm="clients.read" requireModule="clients"><ClientDetail /></ProtectedShell>} />
+      <Route path="/invoices" element={<ProtectedShell requirePerm="invoices.read" requireModule="invoices"><Invoices docType="invoice" /></ProtectedShell>} />
+      <Route path="/invoices/:id" element={<InvoiceRedirect />} />
+      <Route path="/invoices/reminders" element={<ProtectedShell requirePerm="finance.read" requireModule="invoices"><PaymentReminders /></ProtectedShell>} />
+      <Route path="/invoices/received" element={<ProtectedShell requirePerm="finance.read" requireModule="invoices"><ReceivedPayments /></ProtectedShell>} />
+      <Route path="/quotations" element={<ProtectedShell requirePerm="quotations.read" requireModule="quotations"><QuotationsAdv /></ProtectedShell>} />
+      <Route path="/quotations/:id" element={<ProtectedShell requirePerm="quotations.read" requireModule="quotations"><QuotationBuilder /></ProtectedShell>} />
+      <Route path="/employees" element={<ProtectedShell requirePerm="employees.read" requireModule="employees"><Employees /></ProtectedShell>} />
+      <Route path="/employees/:id" element={<ProtectedShell requirePerm="employees.read" requireModule="employees"><EmployeeDetail /></ProtectedShell>} />
+      <Route path="/vendors" element={<ProtectedShell requirePerm="vendors.read" requireModule="vendors"><Vendors /></ProtectedShell>} />
+      <Route path="/library" element={<ProtectedShell requirePerm="vendors.read" requireModule="vendors"><Library /></ProtectedShell>} />
+      <Route path="/vendors/:id" element={<ProtectedShell requirePerm="vendors.read" requireModule="vendors"><VendorDetail /></ProtectedShell>} />
+      <Route path="/attendance" element={<ProtectedShell requirePerm="attendance.read" requireModule="attendance"><Attendance /></ProtectedShell>} />
+      <Route path="/holidays" element={<ProtectedShell requirePerm="holidays.read" requireModule="attendance"><Holidays /></ProtectedShell>} />
+      <Route path="/live-map" element={<ProtectedShell requirePerm="attendance.approve" requireModule="attendance"><LiveMap /></ProtectedShell>} />
+      <Route path="/payroll" element={<ProtectedShell requirePerm="payroll.read" requireModule="payroll"><Payroll /></ProtectedShell>} />
+      <Route path="/accounting" element={<ProtectedShell requirePerm="finance.read" requireModule="accounting"><Accounting /></ProtectedShell>} />
+      <Route path="/loans" element={<ProtectedShell requirePerm="loans.read" requireModule="loans"><Loans /></ProtectedShell>} />
+      <Route path="/purchase-orders" element={<ProtectedShell requirePerm="purchase_orders.read" requireModule="purchase_orders"><PurchaseOrders /></ProtectedShell>} />
+      <Route path="/expenses" element={<ProtectedShell requirePerm="expenses.read" requireModule="expenses"><Expenses /></ProtectedShell>} />
       <Route path="/admin/rbac" element={<ProtectedShell requirePerm="users.read"><RBACAdmin /></ProtectedShell>} />
       <Route path="/settings/company" element={<ProtectedShell requirePerm="*.*"><CompanySettings /></ProtectedShell>} />
       <Route path="/settings/audit" element={<ProtectedShell requirePerm="*.*"><AuditLog /></ProtectedShell>} />
@@ -247,6 +267,12 @@ function AppRouter() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes></Suspense></PageErrorBoundary>
   );
+}
+
+function InvoiceRedirect() {
+  const { pathname } = useLocation();
+  const id = pathname.split("/").pop() || "";
+  return <Navigate to={id ? `/invoices?q=${encodeURIComponent(id)}` : "/invoices"} replace />;
 }
 
 function PublicRoot() {

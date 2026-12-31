@@ -1025,6 +1025,78 @@ async def create_category(
 # ============================================================
 # Main Project Roadmap GET
 # ============================================================
+@router.get("/ffe/overview")
+async def ffe_portfolio_overview(
+    request: Request,
+    session_token: Optional[str] = Cookie(default=None),
+    authorization: Optional[str] = Header(default=None),
+):
+    """Portfolio-wide FF&E Schedule readiness across all projects visible to the caller."""
+    user = await require_user(request, session_token, authorization)
+    if not _can_read(user):
+        raise HTTPException(status_code=403, detail="You do not have permission to view FF&E Schedules")
+    from core.access_control import merge_query, project_visibility_query
+    proj_query = merge_query({"archived": {"$ne": True}}, await project_visibility_query(user))
+    projects = await sdb.projects.find(
+        proj_query,
+        {"_id": 0, "id": 1, "name": 1, "client_name": 1, "stage": 1, "project_type": 1, "site_area_sqft": 1, "share_token": 1},
+    ).sort("updated_at", -1).to_list(MAX_LIST_ROWS)
+    pids = [p["id"] for p in projects if p.get("id")]
+    areas_by_proj: dict[str, list[dict]] = {}
+    items_by_proj: dict[str, list[dict]] = {}
+    settings_by_proj: dict[str, dict] = {}
+    if pids:
+        for a in await sdb.ffe_areas.find({"project_id": {"$in": pids}}, {"_id": 0, "id": 1, "project_id": 1, "parent_area_id": 1, "area_sqft": 1}).to_list(MAX_LIST_ROWS):
+            areas_by_proj.setdefault(a["project_id"], []).append(a)
+        for it in await sdb.ffe_items.find({"project_id": {"$in": pids}}, {"_id": 0, "id": 1, "project_id": 1, "status": 1, "linked_task_id": 1, "updated_at": 1}).to_list(MAX_LIST_ROWS):
+            items_by_proj.setdefault(it["project_id"], []).append(it)
+        for s in await sdb.ffe_settings.find({"project_id": {"$in": pids}}, {"_id": 0, "project_id": 1, "revision_code": 1, "client_portal_enabled": 1}).to_list(MAX_LIST_ROWS):
+            settings_by_proj[s["project_id"]] = s
+
+    rows = []
+    totals = {"projects": len(projects), "projects_started": 0, "total_items": 0, "selection_req": 0, "ongoing": 0, "done": 0}
+    for p in projects:
+        pid = p["id"]
+        p_areas = areas_by_proj.get(pid, [])
+        p_items = items_by_proj.get(pid, [])
+        p_set = settings_by_proj.get(pid, {})
+        top_zones = [a for a in p_areas if not a.get("parent_area_id")]
+        total_sqft = sum(float(a.get("area_sqft") or 0) for a in p_areas)
+        total_items = len(p_items)
+        sel_req = sum(1 for i in p_items if i.get("status") == "Selection Req.")
+        ongoing = sum(1 for i in p_items if i.get("status") in FFE_ONGOING_STATUSES)
+        done = sum(1 for i in p_items if i.get("status") in FFE_DONE_STATUSES)
+        linked = sum(1 for i in p_items if i.get("linked_task_id"))
+        pct = round((done / total_items) * 100) if total_items else 0
+        last_updated = max((i.get("updated_at") or "" for i in p_items), default="")
+        if p_areas or p_items:
+            totals["projects_started"] += 1
+        totals["total_items"] += total_items
+        totals["selection_req"] += sel_req
+        totals["ongoing"] += ongoing
+        totals["done"] += done
+        rows.append({
+            "project_id": pid,
+            "name": p.get("name"),
+            "client_name": p.get("client_name"),
+            "project_type": p.get("project_type"),
+            "stage": p.get("stage"),
+            "has_roadmap": bool(p_areas or p_items),
+            "zones": len(top_zones),
+            "total_sqft": round(total_sqft, 1),
+            "total_items": total_items,
+            "selection_req": sel_req,
+            "ongoing": ongoing,
+            "done": done,
+            "linked_tasks": linked,
+            "progress_pct": pct,
+            "revision_code": p_set.get("revision_code") or "Rev A",
+            "portal_enabled": p_set.get("client_portal_enabled", True),
+            "last_updated": last_updated or None,
+        })
+    return {"totals": totals, "projects": rows}
+
+
 @router.get("/projects/{project_id}/ffe")
 async def get_project_ffe(
     project_id: str,
@@ -2447,10 +2519,42 @@ def _render_ffe_pdf(
         pdf.set_xy(12, sy + 20)
         pdf.set_font("Helvetica", "B", 7)
         pdf.set_text_color(110, 106, 99)
-        pdf.cell(270, 4, "GENERAL NOTES & COORDINATION", 0, 1, "L")
+        pdf.cell(200, 4, "GENERAL NOTES & COORDINATION", 0, 1, "L")
         pdf.set_font("Helvetica", "", 7.8)
         pdf.set_text_color(70, 68, 64)
-        pdf.multi_cell(270, 4.2, safe_text(settings["general_notes"]))
+        pdf.multi_cell(200, 4.2, safe_text(settings["general_notes"]))
+
+    # Official studio stamp & signatory block on Page 1 (bottom-right of summary page)
+    if getattr(brand, "stamp", None) or getattr(brand, "signature", None):
+        sign_y = max(sy + 20, min(158, pdf.get_y() + 4))
+        pdf.set_xy(218, sign_y)
+        pdf.set_font("Helvetica", "B", 7.2)
+        pdf.set_text_color(*dark_rgb)
+        pdf.cell(67, 4, safe_text(f"For {studio_name}"), 0, 1, "R")
+        line_y = sign_y + 22
+        if getattr(brand, "stamp", None):
+            sh = 21.0
+            sw = min(38.0, sh * brand.stamp_ratio)
+            sh = sw / brand.stamp_ratio
+            sx = (285 - sw - 20) if getattr(brand, "signature", None) else (285 - sw - 2)
+            try:
+                pdf.image(io.BytesIO(brand.stamp), x=sx, y=max(sign_y + 1, line_y - sh + 2), w=sw, h=sh)
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(brand, "signature", None):
+            sigh = 12.0
+            sigw = min(46.0, sigh * brand.signature_ratio)
+            sigh = sigw / brand.signature_ratio
+            try:
+                pdf.image(io.BytesIO(brand.signature), x=285 - sigw, y=line_y - sigh - 0.5, w=sigw, h=sigh)
+            except Exception:  # noqa: BLE001
+                pass
+        pdf.set_draw_color(*dark_rgb)
+        pdf.line(225, line_y, 285, line_y)
+        pdf.set_xy(218, line_y + 1)
+        pdf.set_font("Helvetica", "", 7)
+        pdf.set_text_color(110, 106, 99)
+        pdf.cell(67, 3.8, "Authorised Signatory", 0, 0, "R")
 
     # Section 2: Detailed Schedule
     pdf.add_page()

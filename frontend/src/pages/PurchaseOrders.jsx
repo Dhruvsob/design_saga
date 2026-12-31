@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import api, { optionalList } from "../lib/api";
 import PageHero from "../components/PageHero";
 import { formatDate, roundPaise, formatINR, statusLabel } from "../lib/format";
@@ -14,14 +14,9 @@ import { toast } from "sonner";
 import { ArrowSquareOut, XCircle, Receipt } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import PdfPreviewModal from "../components/PdfPreview";
+import { formatDetail as fmtErr } from "../lib/errors";
 
 const fmtMoney = (n) => formatINR(n);
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 
 const STATUS_TONE = {
   draft: "bg-[var(--line-soft)] text-[var(--ink-2)]",
@@ -41,6 +36,8 @@ export default function PurchaseOrders() {
   const [showCreate, setShowCreate] = useState(false);
   const [detail, setDetail] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const canUpdate = hasPerm("purchase_orders.update");
   const canBill = hasPerm("finance.create");
   const navigate = useNavigate();
@@ -70,6 +67,12 @@ export default function PurchaseOrders() {
   };
   useEffect(() => { load(); }, []);
 
+  const filteredPos = useMemo(() => pos.filter((po) => {
+    if (statusFilter !== "all" && po.status !== statusFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${po.po_number} ${po.vendor_name || ""} ${po.project_name || ""}`.toLowerCase().includes(q);
+  }), [pos, search, statusFilter]);
+
   if (loading) return <div className="skeleton h-96"></div>;
 
   return (
@@ -85,22 +88,34 @@ export default function PurchaseOrders() {
 
       {err && <div className="border border-[var(--danger)] bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]"><Warning size={13} className="inline mr-1"/>{err}</div>}
 
+      <div className="flex flex-wrap items-center gap-2">
+        {[["all", "All"], ["draft", "Draft"], ["sent", "Sent"], ["partial", "Partial"], ["received", "Received"], ["cancelled", "Cancelled"]].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setStatusFilter(id)}
+            className={`px-3 py-1.5 text-xs rounded-full border transition ${statusFilter === id ? "bg-[var(--ink)] text-white border-[var(--ink)]" : "bg-white text-[var(--ink-2)] border-[var(--line)]"}`}>
+            {label}
+          </button>
+        ))}
+        <input className="input-flat ml-auto min-w-[220px]" placeholder="Search PO #, vendor or project…"
+          value={search} onChange={(e) => setSearch(e.target.value)} data-testid="po-search" />
+      </div>
+
       <div className="card-flat p-0 overflow-hidden">
-        <div className="p-6 pb-4"><div className="overline">PO LEDGER · {pos.length}</div></div>
+        <div className="p-6 pb-4"><div className="overline">PO LEDGER · {filteredPos.length}</div></div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px]" data-testid="po-table">
+          <table className="w-full min-w-[960px]" data-testid="po-table">
             <thead className="bg-[var(--surface-2)] border-y border-[var(--line)]"><tr className="text-left">
-              <Th>PO #</Th><Th>Vendor</Th><Th>Order Date</Th><Th>Expected</Th>
+              <Th>PO #</Th><Th>Vendor</Th><Th>Project</Th><Th>Order Date</Th><Th>Expected</Th>
               <Th>Grand Total</Th><Th>Status</Th><Th />
             </tr></thead>
             <tbody>
-              {pos.map((po) => (
+              {filteredPos.map((po) => (
                 <tr key={po.id} className="row-hover border-b border-[var(--line-soft)] cursor-pointer"
                     onClick={() => setDetail(po.id)} data-testid={`po-row-${po.id}`}>
                   <Td className="font-mono text-sm accent-blue font-semibold">{po.po_number}</Td>
                   <Td className="text-sm">{po.vendor_name}</Td>
+                  <Td className="text-xs text-[var(--ink-2)]">{po.project_name || "—"}</Td>
                   <Td className="font-mono text-xs">{formatDate(po.order_date)}</Td>
-                  <Td className="font-mono text-xs">{po.expected_delivery || "—"}</Td>
+                  <Td className="font-mono text-xs">{formatDate(po.expected_delivery)}</Td>
                   <Td className="font-mono text-sm">{fmtMoney(po.grand_total)}</Td>
                   <Td><span className={`text-[10px] font-mono uppercase px-2 py-0.5 ${STATUS_TONE[po.status] || "bg-[var(--line-soft)]"}`}>{statusLabel(po.status)}</span></Td>
                   <td className="px-4 py-3 text-right align-middle" onClick={(e) => e.stopPropagation()}>
@@ -117,7 +132,7 @@ export default function PurchaseOrders() {
                   </td>
                 </tr>
               ))}
-              {pos.length === 0 && <tr><td colSpan={7} className="p-12 text-center text-[var(--ink-2)]">No purchase orders yet.</td></tr>}
+              {filteredPos.length === 0 && <tr><td colSpan={8} className="p-12 text-center text-[var(--ink-2)]">{pos.length ? "No purchase orders match this view." : "No purchase orders yet."}</td></tr>}
             </tbody>
           </table>
         </div>

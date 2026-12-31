@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { PERIOD_PRESETS, computeRange, periodLabel } from "../lib/period";
 import { downloadFile } from "../lib/download";
+import { errText } from "../lib/errors";
 import { dateForInput, formatDate, formatINR, plainEntryText } from "../lib/format";
 import { TransactionDetail } from "./TransactionDetail";
 import {
@@ -92,7 +93,7 @@ export const AccountLedgerPanel = ({ account, accounts = [], onClose, clients = 
   const exportCsv = () => {
     if (!account) return;
     downloadFile(`/accounting/ledger/account/${account.id}/csv${rangeQs()}`,
-      `ledger-${(account.name || "account").toLowerCase().replace(/\s+/g, "-")}.csv`).catch(() => {});
+      `ledger-${(account.name || "account").toLowerCase().replace(/\s+/g, "-")}.csv`).catch((e) => toast.error(errText(e, "Could not export ledger CSV")));
   };
 
   const submitAdd = async () => {

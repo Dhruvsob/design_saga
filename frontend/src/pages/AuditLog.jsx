@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { dateForInput, formatDate, formatDateTime } from "../lib/format";
 import PageHero from "../components/PageHero";
+import { usePaged } from "../components/Pager";
 
 const humanize = (value) => (value || "Activity").replace(/[._-]+/g, " ")
   .replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -11,6 +12,7 @@ const humanize = (value) => (value || "Activity").replace(/[._-]+/g, " ")
 export default function AuditLog() {
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState("");
+  const [targetFilter, setTargetFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [verification, setVerification] = useState(null);
   const [verifying, setVerifying] = useState(false);
@@ -75,12 +77,21 @@ export default function AuditLog() {
     } finally { setExporting(false); }
   };
 
+  const targetTypes = useMemo(
+    () => [...new Set(rows.map((r) => r.target_type).filter(Boolean))].sort(),
+    [rows],
+  );
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter((row) => [row.action, row.actor_email, row.actor_role,
-      row.target, row.target_type].some((value) => String(value || "").toLowerCase().includes(needle)));
-  }, [query, rows]);
+    return rows.filter((row) => {
+      if (targetFilter !== "all" && row.target_type !== targetFilter) return false;
+      if (!needle) return true;
+      return [row.action, row.actor_email, row.actor_role,
+        row.target, row.target_type].some((value) => String(value || "").toLowerCase().includes(needle));
+    });
+  }, [query, targetFilter, rows]);
+  const { pageRows, pager } = usePaged(filtered, { key: "audit-log" });
 
   return (
     <div className="max-w-7xl mx-auto" data-testid="audit-log-page">
@@ -141,10 +152,16 @@ export default function AuditLog() {
         </div>
       )}
 
-      <div className="relative mb-4 max-w-lg">
-        <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
-        <input className="input-field !pl-9 w-full" value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search action, actor or record" data-testid="audit-search" />
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative flex-1 min-w-[240px] max-w-lg">
+          <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
+          <input className="input-flat !pl-9 w-full" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search action, actor or record" data-testid="audit-search" />
+        </div>
+        <select aria-label="Filter by record type" className="input-flat !w-auto" value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)}>
+          <option value="all">All record types</option>
+          {targetTypes.map((t) => <option key={t} value={t}>{humanize(t)}</option>)}
+        </select>
       </div>
 
       <div className="border border-[var(--line)] bg-white overflow-x-auto rounded-md">
@@ -159,7 +176,7 @@ export default function AuditLog() {
           <tbody className="divide-y divide-[#EEEEEB]">
             {loading && <tr><td colSpan="5" className="px-4 py-10 text-center text-sm text-[var(--ink-2)]">Loading activities...</td></tr>}
             {!loading && filtered.length === 0 && <tr><td colSpan="5" className="px-4 py-10 text-center text-sm text-[var(--ink-2)]">No matching activities.</td></tr>}
-            {!loading && filtered.map((row) => (
+            {!loading && pageRows.map((row) => (
               <tr key={row.id} className="hover:bg-[var(--surface-2)]" data-testid={`audit-row-${row.id}`}>
                 <td className="px-4 py-3 whitespace-nowrap font-mono text-xs">{formatDateTime(row.at)}</td>
                 <td className="px-4 py-3 text-sm font-semibold">{humanize(row.action)}</td>
@@ -170,6 +187,7 @@ export default function AuditLog() {
             ))}
           </tbody>
         </table>
+        {pager}
       </div>
     </div>
   );

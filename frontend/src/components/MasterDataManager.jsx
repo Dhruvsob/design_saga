@@ -5,14 +5,8 @@ import {
   Plus, PencilSimple, Trash, Eye, EyeSlash, CaretUp, CaretDown, Check, X, Warning,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import { formatDetail as fmtErr } from "../lib/errors";
 import RowActions from "./RowActions";
-
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 
 export default function MasterDataManager() {
   const [kinds, setKinds] = useState({});
@@ -36,12 +30,14 @@ export default function MasterDataManager() {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const { data: res } = await api.get("/master-data", { params: { include_inactive: true } });
-    setKinds(res.kinds || {});
-    setModules(res.modules || []);
-    setUsedIn(res.used_in || {});
-    setSystemKinds(res.system_kinds || []);
-    setData(res.data || {});
+    try {
+      const { data: res } = await api.get("/master-data", { params: { include_inactive: true } });
+      setKinds(res.kinds || {});
+      setSystemKinds(res.system_kinds || []);
+      setData(res.data || {});
+    } catch (ex) {
+      fail(ex, "Could not load dropdown lists");
+    }
   };
   useEffect(() => { load(); }, []);
 

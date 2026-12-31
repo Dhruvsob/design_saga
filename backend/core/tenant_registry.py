@@ -18,6 +18,7 @@ TENANT_COLLECTIONS = (
     "drawings", "snags", "rfis", "meetings", "site_visits", "files", "documents", "comments",
     "approvals", "portal_access", "transmittals", "products", "product_prices",
     "project_selections", "site_reports", "project_lessons",
+    "ffe_areas", "ffe_categories", "ffe_items", "ffe_settings",
     "chat_messages", "ai_messages", "calendar_events",
     # Vendors and procurement
     "vendors", "vendors_acc", "vendor_bills", "vendor_payments", "vendor_commissions",

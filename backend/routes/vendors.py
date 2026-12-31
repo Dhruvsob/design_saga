@@ -38,6 +38,7 @@ from core.db import db
 from core.scoped_db import sdb
 from core.helpers import business_today, iso_now, new_id, payment_method_words
 from core.deps import require_user
+from core.features import require_module
 from core.tenancy import user_org_id
 from core.rbac import has_permission
 from core.locks import doc_lock
@@ -784,6 +785,7 @@ async def create_vendor_bill(payload: VendorBillIn, request: Request,
                              session_token: Optional[str] = Cookie(default=None),
                              authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.create")
 
     idem = (request.headers.get("idempotency-key") or "").strip()[:100] or None
@@ -873,6 +875,7 @@ async def list_vendor_bills(request: Request,
                             session_token: Optional[str] = Cookie(default=None),
                             authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.read")
     query: dict = {}
     if vendor_id:  query["vendor_id"] = vendor_id
@@ -887,6 +890,7 @@ async def get_vendor_bill(bill_id: str, request: Request,
                           session_token: Optional[str] = Cookie(default=None),
                           authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.read")
     bill = await sdb.vendor_bills.find_one({"id": bill_id}, {"_id": 0})
     if not bill:
@@ -903,6 +907,7 @@ async def update_vendor_bill(bill_id: str, payload: VendorBillUpdate, request: R
                              session_token: Optional[str] = Cookie(default=None),
                              authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.update")
     bill = await sdb.vendor_bills.find_one({"id": bill_id}, {"_id": 0})
     if not bill:
@@ -977,6 +982,7 @@ async def delete_vendor_bill(bill_id: str, request: Request,
                              session_token: Optional[str] = Cookie(default=None),
                              authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.delete")
     bill = await sdb.vendor_bills.find_one({"id": bill_id}, {"_id": 0})
     if not bill:
@@ -1046,6 +1052,7 @@ async def create_vendor_payment(payload: VendorPaymentIn, request: Request,
                                 session_token: Optional[str] = Cookie(default=None),
                                 authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.create")
 
     if payload.amount <= 0:
@@ -1283,6 +1290,7 @@ async def list_vendor_payments(request: Request,
                                session_token: Optional[str] = Cookie(default=None),
                                authorization: Optional[str] = Header(default=None)):
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.read")
     query: dict = {}
     if vendor_id:  query["vendor_id"] = vendor_id
@@ -1298,6 +1306,7 @@ async def update_vendor_payment_metadata(
 ):
     """Edit non-financial payment metadata and keep its journal in sync."""
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.update")
     async with doc_lock(sdb.vendor_payments, pmt_id):
         payment = await sdb.vendor_payments.find_one({"id": pmt_id}, {"_id": 0})
@@ -1331,6 +1340,7 @@ async def delete_vendor_payment(pmt_id: str, request: Request,
     REVERSAL journal entry (ledger stays immutable / audit-safe), and refresh
     linked bill statuses."""
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.delete")
     async with doc_lock(sdb.vendor_payments, pmt_id):
         return await _reverse_vendor_payment_locked(user, pmt_id)
@@ -1422,6 +1432,7 @@ async def vendor_full_ledger(vendor_id: str, request: Request,
                              authorization: Optional[str] = Header(default=None)):
     """Chronological running-balance ledger: bills DR the vendor, payments CR them."""
     user = await require_user(request, session_token, authorization)
+    await require_module(user, "vendor_billing")
     _require(user, "finance.read")
     vendor = await sdb.vendors_acc.find_one({"id": vendor_id}, {"_id": 0})
     if not vendor:

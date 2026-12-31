@@ -99,3 +99,7 @@ frontend/node_modules/.cache/default-development/11.pack
 frontend/e2e/.auth/
 frontend/test-results/
 frontend/playwright-report/
+
+# Isolated staging runtime files and template exception
+/staging-data/
+!deploy/staging/.env.example

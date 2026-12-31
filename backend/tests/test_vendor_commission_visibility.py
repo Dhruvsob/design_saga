@@ -118,8 +118,12 @@ def _allow(monkeypatch, fake):
     async def user(*_args, **_kwargs):
         return {"user_id": "admin", "org_id": "org_a", "permissions": ["finance.read"]}
 
+    async def module_enabled(*_args, **_kwargs):
+        return None
+
     monkeypatch.setattr(vendors, "sdb", fake)
     monkeypatch.setattr(vendors, "require_user", user)
+    monkeypatch.setattr(vendors, "require_module", module_enabled)
     monkeypatch.setattr(vendors, "_require", lambda *_args: None)
 
 
@@ -220,8 +224,12 @@ def test_vendor_payment_metadata_edit_updates_source_and_linked_journal(monkeypa
     async def no_audit(*_args, **_kwargs):
         return None
 
+    async def module_enabled(*_args, **_kwargs):
+        return None
+
     monkeypatch.setattr(vendors, "sdb", fake)
     monkeypatch.setattr(vendors, "require_user", user)
+    monkeypatch.setattr(vendors, "require_module", module_enabled)
     monkeypatch.setattr(vendors, "_require", lambda *_args: None)
     monkeypatch.setattr(vendors, "doc_lock", unlocked)
     monkeypatch.setattr(vendors, "audit", no_audit)
@@ -256,8 +264,12 @@ def test_commission_receipt_metadata_edit_updates_source_and_linked_journal(monk
     async def no_audit(*_args, **_kwargs):
         return None
 
+    async def module_enabled(*_args, **_kwargs):
+        return None
+
     monkeypatch.setattr(vendors, "sdb", fake)
     monkeypatch.setattr(vendors, "require_user", user)
+    monkeypatch.setattr(vendors, "require_module", module_enabled)
     monkeypatch.setattr(vendors, "_require", lambda *_args: None)
     monkeypatch.setattr(vendors, "doc_lock", unlocked)
     monkeypatch.setattr(vendors, "audit", no_audit)

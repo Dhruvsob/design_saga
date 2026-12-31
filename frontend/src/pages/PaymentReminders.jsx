@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { BellRinging, FilePdf, WhatsappLogo, Trash } from "@phosphor-icons/react";
+import { BellRinging, DownloadSimple, FilePdf, WhatsappLogo, Trash } from "@phosphor-icons/react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
+import { downloadCsv } from "../lib/csv";
 import { formatDate } from "../lib/format";
 import { confirmAction } from "../lib/confirm";
 import PageHero from "../components/PageHero";
@@ -45,11 +46,37 @@ export default function PaymentReminders() {
   const linkFor = (r) => r.source_type === "invoice" ? "/invoices"
     : r.project_id ? `/projects/${r.project_id}` : r.vendor_id ? `/vendors/${r.vendor_id}` : "/accounting?tab=receivables";
 
+  const exportCsv = () => {
+    downloadCsv(
+      "payment-reminders.csv",
+      ["Number", "Client", "Project", "For", "Pay By", "Asked", "Still Due", "Status"],
+      shown.map((r) => [
+        r.number, r.party_name || "", r.project_name || "", r.title || "",
+        formatDate(r.due_by, ""), r.amount_due ?? 0, r.outstanding_now ?? 0, r.state,
+      ]),
+    );
+  };
+
+  const openList = (rows || []).filter((r) => ["open", "overdue"].includes(r.state));
+  const overdueCount = openList.filter((r) => r.state === "overdue").length;
+  const totalStillDue = openList.reduce((s, r) => s + Number(r.outstanding_now || 0), 0);
+
   return (
     <div className="space-y-5" data-testid="reminders-page">
       <PageHero title="Payment Reminders" count={rows ? rows.length : undefined}
-        kicker="Demand notes sent to clients. A reminder asks for payment; it is not a receipt and never touches Accounting." />
+        kicker="Demand notes sent to clients. A reminder asks for payment; it is not a receipt and never touches Accounting.">
+        <button type="button" className="btn-ghost text-xs" onClick={exportCsv} disabled={!shown.length}>
+          <DownloadSimple size={14} /> Export CSV
+        </button>
+      </PageHero>
       <MoneyInTabs />
+      {rows && (
+        <div className="grid grid-cols-3 gap-3">
+          <div className="card-flat"><div className="overline">Open Reminders</div><div className="font-display font-bold text-2xl mt-1">{openList.length}</div></div>
+          <div className="card-flat"><div className="overline">Pay-By Passed</div><div className={`font-display font-bold text-2xl mt-1 ${overdueCount > 0 ? "text-[var(--danger)]" : ""}`}>{overdueCount}</div></div>
+          <div className="card-flat"><div className="overline">Still Due</div><div className="font-display font-bold text-2xl mt-1 tabular-nums">{inr(totalStillDue)}</div></div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {[["active", "Open"], ["settled", "Paid since"], ["all", "All"]].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setFilter(id)}
@@ -90,7 +117,7 @@ export default function PaymentReminders() {
                   <td className="p-3"><span className={`status-chip ${chip}`}>{label}</span></td>
                   <td className="p-3 text-right whitespace-nowrap">
                     {r.state !== "cancelled" && r.state !== "settled" && (
-                      <a href={r.whatsapp_url} target="_blank" rel="noreferrer" onClick={() => whatsappClick(r)}
+                      <a href={r.whatsapp_url} target="_blank" rel="noopener noreferrer" onClick={() => whatsappClick(r)}
                          className="btn-ghost text-xs mr-1" title="Open WhatsApp with the reminder message">
                         <WhatsappLogo size={14} /> WhatsApp
                       </a>

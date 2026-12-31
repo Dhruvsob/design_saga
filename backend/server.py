@@ -1124,7 +1124,61 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
             util[n] = util.get(n, 0) + weight.get((t.get("priority") or "medium").lower(), 1)
     utilization = sorted([{"name": k, "load": v} for k, v in util.items()], key=lambda x: -x["load"])
 
-    waiting = sum(a["count"] for a in approvals_s or [])
+    # Independent reads run concurrently: the slowest one sets the wait, not the sum.
+    async def _studio_pulse():
+        pulse = {}
+        if has_permission(user, "projects.read"):
+            # Scope FF&E / snags / approvals to the user's visible projects.
+            vis_projects = await sdb.projects.find(
+                merge_query({"archived": {"$ne": True}}, project_scope),
+                {"_id": 0, "id": 1},
+            ).to_list(MAX_LIST_ROWS)
+            pids = [pr["id"] for pr in vis_projects if pr.get("id")]
+            if pids:
+                ffe_sel, ffe_tot, open_snags, pending_appr = await asyncio.gather(
+                    sdb.ffe_items.count_documents({"project_id": {"$in": pids}, "status": "Selection Req."}),
+                    sdb.ffe_items.count_documents({"project_id": {"$in": pids}}),
+                    sdb.snags.count_documents({"project_id": {"$in": pids}, "status": {"$in": ["open", "in_progress"]}}),
+                    sdb.approvals.count_documents({"project_id": {"$in": pids}, "status": "pending"}),
+                )
+                pulse = {
+                    "ffe_selection_req": ffe_sel,
+                    "ffe_total_items": ffe_tot,
+                    "open_snags": open_snags,
+                    "pending_approvals": pending_appr,
+                }
+        return pulse
+
+    (active_projects, total_projects, revenue, summary, overdue_tasks,
+     lead_stats, util, studio_pulse) = await asyncio.gather(
+        sdb.projects.count_documents(merge_query(
+            {"stage": {"$nin": ["Handover"]}, "archived": {"$ne": True}}, project_scope)),
+        sdb.projects.count_documents(merge_query(
+            {"archived": {"$ne": True}}, project_scope)),
+        _revenue() if can_view_revenue else _none(),
+        _collections() if can_view_collections else _none(),
+        sdb.tasks.count_documents(merge_query({
+            "status": {"$ne": "done"},
+            "due_date": {"$lt": today, "$ne": None}
+        }, task_scope)),
+        _lead_stats() if can_view_leads else _none(),
+        _utilization() if can_view_utilization else _none(),
+        _studio_pulse(),
+    )
+
+    collection_due = summary["outstanding"] if summary else None
+    unplanned = summary["unplanned_invoices"] if summary else None
+
+    # Pipeline funnel + lead sources
+    pipeline = []
+    sources = {}
+    if lead_stats:
+        stage_counts, sources = lead_stats
+        pipeline = [{"stage": stage, "count": stage_counts.get(stage, 0)}
+                    for stage in PIPELINE_STAGES]
+    source_list = [{"source": k, "count": v} for k, v in sources.items()]
+
+    # Alerts
     alerts = []
     if tasks_s and tasks_s["overdue"]:
         alerts.append({"level": "high", "message": f"{tasks_s['overdue']} task{'' if tasks_s['overdue'] == 1 else 's'} overdue",
@@ -1155,11 +1209,13 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
     return {
         "date": today,
         "kpis": kpis,
-        "tasks": tasks_s,
-        "projects": projects_s,
-        "people": people_s,
-        "approvals": approvals_s,
-        "sales": leads_s,
+        "financial_visibility": {
+            "revenue": can_view_revenue,
+            "collections": can_view_collections,
+        },
+        "studio_pulse": studio_pulse or {},
+        "pipeline": pipeline,
+        "sources": source_list,
         "alerts": alerts,
         "utilization": utilization,
         "sections": {"tasks": can_tasks, "projects": can_projects, "people": can_people,
@@ -1747,9 +1803,16 @@ async def get_project(project_id: str, request: Request,
         p["tasks"] = []
     p["files"] = (await sdb.files.find({"project_id": project_id}, {"_id": 0}).to_list(MAX_LIST_ROWS)
                   if has_permission(user, "files.read") else [])
+    from core.entitlements import for_org_id
+    ent = await for_org_id(user.get("org_id"))
+    ent_modules = (ent or {}).get("modules") or {}
     can_invoice = _can_read_invoices(user)
-    can_procurement = has_permission(user, "purchase_orders.read")
-    can_vendor_cost = has_permission(user, "*.*") or has_permission(user, "finance.read")
+    po_module_on = ent_modules.get("purchase_orders") is not False
+    vb_module_on = ent_modules.get("vendor_billing") is not False
+    # Consultancy projects never expose POs or vendor bills even in hybrid workspaces.
+    is_consultancy_job = (p.get("engagement_type") or "").lower() == "consultancy"
+    can_procurement = po_module_on and not is_consultancy_job and has_permission(user, "purchase_orders.read")
+    can_vendor_cost = vb_module_on and not is_consultancy_job and (has_permission(user, "*.*") or has_permission(user, "finance.read"))
     p["invoices"] = (await sdb.invoices.find(
         {"project_id": project_id}, {"_id": 0}).to_list(MAX_LIST_ROWS) if can_invoice else [])
     p["milestones"] = (await sdb.payment_milestones.find(
@@ -1844,6 +1907,23 @@ async def get_project(project_id: str, request: Request,
     p["can_view_financials"] = bool(can_invoice)
     p["can_view_procurement"] = bool(can_procurement)
     p["can_view_vendor_costs"] = bool(can_vendor_cost)
+    # Lightweight tab badges & hub attention counts
+    ffe_items_c, ffe_sel_c, drawings_c, selections_c, snags_open_c, approvals_pending_c = await asyncio.gather(
+        sdb.ffe_items.count_documents({"project_id": project_id}),
+        sdb.ffe_items.count_documents({"project_id": project_id, "status": "Selection Req."}),
+        sdb.drawings.count_documents({"project_id": project_id}) if has_permission(user, "files.read") else asyncio.sleep(0, result=0),
+        sdb.project_selections.count_documents({"project_id": project_id}),
+        sdb.snags.count_documents({"project_id": project_id, "status": {"$in": ["open", "in_progress"]}}),
+        sdb.approvals.count_documents({"project_id": project_id, "status": "pending"}),
+    )
+    p["counts"] = {
+        "ffe_items": ffe_items_c,
+        "ffe_selection_req": ffe_sel_c,
+        "drawings": drawings_c,
+        "selections": selections_c,
+        "snags_open": snags_open_c,
+        "approvals_pending": approvals_pending_c,
+    }
     if not has_permission(user, "projects.update"):
         p.pop("share_token", None)
     return p
@@ -4828,11 +4908,30 @@ def generate_quotation_pdf_adv(doc: dict, org: Optional[dict] = None) -> bytes:
     header_section("10 / Acceptance & Signature")
     pdf.cell(0, 9, _safe("This quotation is binding once signed."), ln=1)
     hr()
-    pdf.ln(10)
+    pdf.ln(8)
     y = pdf.get_y()
+    # Studio stamp + signature above the left acceptance line
+    line_y = y + 25
+    if getattr(brand, "stamp", None):
+        sh = 23.0
+        sw = min(38.0, sh * brand.stamp_ratio)
+        sh = sw / brand.stamp_ratio
+        try:
+            pdf.image(io.BytesIO(brand.stamp), x=22, y=max(y + 1, line_y - sh + 2), w=sw, h=sh)
+        except Exception:  # noqa: BLE001
+            pass
+    if getattr(brand, "signature", None):
+        sig_h = 13.0
+        sig_w = min(56.0, sig_h * brand.signature_ratio)
+        sig_h = sig_w / brand.signature_ratio
+        sig_x = 42 if getattr(brand, "stamp", None) else 22
+        try:
+            pdf.image(io.BytesIO(brand.signature), x=sig_x, y=line_y - sig_h - 0.5, w=sig_w, h=sig_h)
+        except Exception:  # noqa: BLE001
+            pass
     pdf.set_draw_color(*ink)
-    pdf.line(20, y + 25, 95, y + 25)
-    pdf.line(115, y + 25, 190, y + 25)
+    pdf.line(20, line_y, 95, line_y)
+    pdf.line(115, line_y, 190, line_y)
     pdf.set_xy(20, y + 27)
     pdf.set_font("Helvetica", "B", 10)
     pdf.cell(75, 5, _safe(f"FOR {org_name.upper()}"), 0, 0)
@@ -6312,6 +6411,8 @@ from routes.meetings import router as meetings_router  # noqa: E402
 api.include_router(meetings_router)
 from routes.ffe import router as ffe_router, for_portal as portal_ffe  # noqa: E402
 api.include_router(ffe_router)
+from routes.operations import router as operations_router  # noqa: E402
+api.include_router(operations_router)
 
 app.include_router(api)
 
@@ -6428,6 +6529,41 @@ async def _bootstrap_default_org():
         if updates:
             await db.organizations.update_one({"org_id": DEFAULT_ORG_ID}, {"$set": updates})
             logger.info("[Bootstrap] Retro-fit default org: %s", list(updates.keys()))
+
+    # Auto-provision the official Design Saga circular studio stamp once for the
+    # default organisation (never overwrites an uploaded stamp or explicit removal).
+    try:
+        current_def = await db.organizations.find_one({"org_id": DEFAULT_ORG_ID}, {"_id": 0})
+        if current_def and not current_def.get("stamp_path") and not current_def.get("stamp_disabled"):
+            from core.company_stamp import generate_stamp_png, stamp_location_from_org
+            from services import storage as _stamp_storage
+            png = generate_stamp_png(
+                current_def.get("display_name") or current_def.get("name") or "Design Saga",
+                location=stamp_location_from_org(current_def),
+                label="AUTHORISED SIGNATORY",
+                gstin=current_def.get("gstin"),
+                ink_color="blue",
+                size=600,
+            )
+            info = _stamp_storage.save_generated_stamp_png(png, owner_id=DEFAULT_ORG_ID)
+            await db.organizations.update_one(
+                {"org_id": DEFAULT_ORG_ID},
+                {"$set": {
+                    "stamp_path": info["path"],
+                    "stamp_meta": {
+                        "name": current_def.get("display_name") or current_def.get("name") or "Design Saga",
+                        "location": stamp_location_from_org(current_def),
+                        "label": "AUTHORISED SIGNATORY",
+                        "ink_color": "blue",
+                        "include_gstin": bool(current_def.get("gstin")),
+                    },
+                    "branding.pdf_show_stamp": True,
+                    "updated_at": iso(now_utc()),
+                }},
+            )
+            logger.info("[Bootstrap] Provisioned official Design Saga studio stamp")
+    except Exception as _stamp_exc:  # noqa: BLE001 - never block startup
+        logger.warning("[Bootstrap] Skipping automatic stamp setup: %s", type(_stamp_exc).__name__)
 
     # Infer message ownership before the generic legacy backfill. This keeps
     # messages created by non-default tenants with their actual tenant.

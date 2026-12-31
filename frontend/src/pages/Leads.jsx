@@ -7,8 +7,9 @@ import useMasterData from "../hooks/useMasterData";
 import { Plus, ArrowRight, Trash, DotsSixVertical, PencilSimple, Eye, X, Check, ClockCounterClockwise, NotePencil } from "@phosphor-icons/react";
 import PageHero from "../components/PageHero";
 import { formatDateTime, statusLabel } from "../lib/format";
+import { errText } from "../lib/errors";
 import { askForm, confirmAction } from "../lib/confirm";
-import { confirmNotDuplicate, findDuplicates } from "../lib/duplicateCheck";
+import { findDuplicates } from "../lib/duplicateCheck";
 import { describeMatch, returningClient } from "../lib/duplicates";
 import { overallWinRate, winRateBySource } from "../lib/leadStats";
 import RowActions from "../components/RowActions";
@@ -59,13 +60,23 @@ export default function Leads() {
 
   const submit = async (e) => {
     e.preventDefault();
-    // Same person entered twice, or a returning client? The server compares
-    // phone (last 10 digits), email and name with open leads and existing clients.
-    if (!await confirmNotDuplicate("lead", { name: form.name, phone: form.phone, email: form.email })) return;
-    await api.post("/leads", { ...form, budget: Number(form.budget || 0) });
-    setShowForm(false);
-    setForm({ name: "", email: "", phone: "", source: "Website", project_type: "Residential", budget: "", location: "", stage: "New" });
-    load();
+    // Same person entered twice? Compare phone (last 10 digits) and email with existing leads.
+    const digits = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+    const phone = digits(form.phone);
+    const email = String(form.email || "").trim().toLowerCase();
+    const dupe = leads.find((l) => (phone.length === 10 && digits(l.phone) === phone)
+      || (email && String(l.email || "").trim().toLowerCase() === email));
+    if (dupe && !await confirmAction(
+      `${dupe.name} is already a lead with this ${phone && digits(dupe.phone) === phone ? "phone number" : "email"} (stage: ${dupe.stage || "New"}). Add another lead anyway?`)) return;
+    try {
+      await api.post("/leads", { ...form, budget: Number(form.budget || 0) });
+      setShowForm(false);
+      setForm({ name: "", email: "", phone: "", source: "Website", project_type: "Residential", budget: "", location: "", stage: "New" });
+      toast.success("Lead added");
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not add lead"));
+    }
   };
 
   const drop = async (stage) => {

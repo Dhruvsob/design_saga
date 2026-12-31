@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react";
 import api from "../../lib/api";
 import { confirmAction } from "../../lib/confirm";
+import { useAuth } from "../../context/AuthContext";
 import { formatDate, formatINR } from "../../lib/format";
 import { safeExternalUrl } from "../../lib/url";
 import {
@@ -40,6 +41,8 @@ export default function FFEItemDrawer({
   onDuplicate,
 }) {
   const navigate = useNavigate();
+  const { currentOrg } = useAuth();
+  const isConsultancy = (currentOrg?.business_mode || "hybrid").toLowerCase() === "consultancy";
   const [f, setF] = useState({});
   const [parties, setParties] = useState([]);
   const [newPartyName, setNewPartyName] = useState("");
@@ -633,9 +636,9 @@ export default function FFEItemDrawer({
           {/* Commercial / Pricing (role-gated) */}
           {canViewCost && (
             <section className="space-y-2.5 pt-4 border-t border-[var(--line-soft)]">
-              <div className="overline">PRICING &amp; COST (INTERNAL)</div>
+              <div className="overline">{isConsultancy ? "INDICATIVE BUDGET (INTERNAL)" : "PRICING & COST (INTERNAL)"}</div>
               <div className="grid grid-cols-3 gap-2.5">
-                <label className="text-xs text-[var(--ink-2)]">Trade Cost / Unit (₹)
+                <label className="text-xs text-[var(--ink-2)]">{isConsultancy ? "Est. Vendor / Unit (₹)" : "Trade Cost / Unit (₹)"}
                   <input type="number" step="0.01" min="0" className="input-flat w-full mt-1" value={f.trade_cost ?? ""} onChange={set("trade_cost")} disabled={!canEdit} />
                 </label>
                 <label className="text-xs text-[var(--ink-2)]">GST %

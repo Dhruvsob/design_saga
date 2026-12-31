@@ -6,9 +6,11 @@ import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import {
   Plus, MagnifyingGlass, Star, Buildings, Phone, Envelope, CurrencyInr,
-  CaretRight, X, HardHat, PencilSimple, Archive,
+  CaretRight, X, HardHat, PencilSimple, Archive, DownloadSimple,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import { downloadCsv } from "../lib/csv";
+import { errText } from "../lib/errors";
 import { confirmNotDuplicate } from "../lib/duplicateCheck";
 import { amountOrZero, typedNumber } from "../lib/numbers";
 import RowActions from "../components/RowActions";
@@ -48,19 +50,29 @@ export default function Vendors() {
     };
   }
 
-  const load = async () => {
+  const load = async (overrideQ) => {
+    const query = overrideQ !== undefined ? overrideQ : q;
     const params = {};
-    if (q) params.q = q;
-    if (filterKind) params.kind = filterKind;
-    const [{ data: v }, { data: m }] = await Promise.all([
-      api.get("/vendors", { params }),
-      api.get("/vendors/meta"),
-    ]);
-    setRows(v);
-    setLoaded(true);
-    setMeta(m);
+    if (query) params.q = query;
+    if (filterKind) params.agency_type = filterKind;
+    try {
+      const [{ data: v }, { data: m }] = await Promise.all([
+        api.get("/vendors", { params }),
+        api.get("/vendors/meta"),
+      ]);
+      setRows(v);
+      setMeta(m);
+    } catch (ex) {
+      toast.error(errText(ex, "Could not load vendors"));
+    } finally {
+      setLoaded(true);
+    }
   };
-  useEffect(() => { load().catch(() => {}).finally(() => setLoaded(true)); /* eslint-disable-next-line */ }, [filterKind]);
+  useEffect(() => {
+    const t = setTimeout(() => { load(q); }, q ? 260 : 0);
+    return () => clearTimeout(t);
+    /* eslint-disable-next-line */
+  }, [filterKind, q]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -70,7 +82,10 @@ export default function Vendors() {
       await api.post("/vendors", { ...form, tds_rate: amountOrZero(form.tds_rate) });
       setForm(initial());
       setShowForm(false);
+      toast.success("Vendor added");
       await load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not add vendor"));
     } finally { setSaving(false); }
   };
 
@@ -96,10 +111,25 @@ export default function Vendors() {
     }
   };
 
+  const exportCsv = () => {
+    downloadCsv(
+      "vendors.csv",
+      ["Name", "Company", "Type", "Category", ...(canSeeContacts ? ["Phone", "Email", "City"] : []), "Rating", "Outstanding"],
+      rows.map((v) => [
+        v.name, v.company || "", AGENCY_LABELS[v.agency_type] || v.agency_type || "",
+        v.category || "", ...(canSeeContacts ? [v.phone || "", v.email || "", v.city || ""] : []),
+        v.rating || "", v.outstanding || 0,
+      ]),
+    );
+  };
+
   return (
     <div className="space-y-6" data-testid="vendors-page">
       <PageHero title="Vendors" count={loaded ? rows.length : undefined}
         kicker="Contractors, agencies and suppliers, with their bills, payments, vendor incentives and ratings.">
+        <button type="button" onClick={exportCsv} disabled={!rows.length} className="btn-ghost text-xs">
+          <DownloadSimple size={14} /> Export CSV
+        </button>
         {canCreate && (
           <button
             onClick={() => setShowForm(!showForm)}
@@ -130,6 +160,11 @@ export default function Vendors() {
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && load()}
           />
+          {q && (
+            <button type="button" onClick={() => setQ("")} className="text-[var(--ink-3)] hover:text-[var(--ink)]" aria-label="Clear search">
+              <X size={13} />
+            </button>
+          )}
         </div>
         <select aria-label="Vendor or agency"
           data-testid="vendor-filter-type"

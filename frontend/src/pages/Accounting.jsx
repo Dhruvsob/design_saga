@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { optionalList } from "../lib/api";
 import PageHero from "../components/PageHero";
 import { Daybook } from "../components/Daybook";
@@ -87,11 +87,16 @@ const TAB_GROUPS = [
 
 export default function Accounting() {
   const { hasPerm } = useAuth();
+  const [searchParams] = useSearchParams();
   // Deep links such as /accounting?tab=receivables (from Invoices > Collections Due).
   const [tab, setTab] = useState(() => {
-    const wanted = new URLSearchParams(window.location.search).get("tab");
+    const wanted = searchParams.get("tab");
     return TABS.some((t) => t.id === wanted) ? wanted : "dashboard";
   });
+  useEffect(() => {
+    const wanted = searchParams.get("tab");
+    if (wanted && TABS.some((t) => t.id === wanted)) setTab(wanted);
+  }, [searchParams]);
   const [dashboard, setDashboard] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [clients, setClients] = useState([]);
@@ -2224,7 +2229,7 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
     if (showInactive) params.set("include_inactive", "true");
     api.get(`/accounts?${params.toString()}`)
        .then(({ data }) => setAccounts(data))
-       .catch(() => {});
+       .catch((e) => toast.error(e?.response?.data?.detail || "Could not load account balances"));
   }, [showInactive]);
   const grouped = accounts.reduce((acc, a) => {
     (acc[a.type] = acc[a.type] || []).push(a); return acc;

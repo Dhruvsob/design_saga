@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { optionalList } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
@@ -63,6 +63,7 @@ export default function Projects() {
     try { localStorage.setItem("ds_projects_view", v); } catch { /* storage unavailable */ }
   };
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [pinned, setPinned] = useState(() => {
     try { return JSON.parse(localStorage.getItem("ds_projects_pinned") || "[]"); } catch { return []; }
   });
@@ -89,6 +90,13 @@ export default function Projects() {
   };
   useEffect(() => { load(); }, []);
   useEffect(() => { setForm((f) => ({ ...f, engagement_type: defaultEng })); }, [defaultEng]);
+  useEffect(() => {
+    const wantClient = searchParams.get("client");
+    if (wantClient && canCreate) {
+      setForm((f) => ({ ...f, client_id: wantClient }));
+      setShowForm(true);
+    }
+  }, [searchParams, canCreate]);
 
   const toggleTeam = (id) =>
     setForm((f) => ({
@@ -210,7 +218,7 @@ export default function Projects() {
               <option value="">— Select fee type —</option>
               <option value="lump_sum">Lump Sum (fixed fee)</option>
               <option value="percentage_consultancy">Consultancy % (% of project value)</option>
-              <option value="turnkey">Turnkey (materials + execution)</option>
+              {businessMode !== "consultancy" && <option value="turnkey">Turnkey (materials + execution)</option>}
               <option value="per_sqft">Per Sq Ft (rate × area)</option>
             </select>
             {form.fee_structure_type === "lump_sum" && (

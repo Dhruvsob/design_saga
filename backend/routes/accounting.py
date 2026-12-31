@@ -3034,22 +3034,24 @@ async def finance_dashboard(request: Request,
     _ms = business_today().replace(day=1)
     month_end = ((_ms.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).isoformat()
 
-    # Cash / Bank balances: real cash and bank accounts only (never "Bank Charges",
-    # an expense that an old default chart flagged as a bank because of its name).
+    # Cash / Bank balances: real money accounts only (never an expense account
+    # that legacy data happened to flag as a bank). Aggregate all movements once.
     accs = [a for a in await sdb.accounts.find(MONEY_ACCOUNT_QUERY, {"_id": 0}).to_list(None)
             if is_money_account(a)]
-    cash_bank = []
-    for a in accs:
-        # sum all movements for that account
-        agg = await sdb.journal_entries.aggregate([
+    acc_ids = [a["id"] for a in accs if a.get("id")]
+    totals_by_acc = {}
+    if acc_ids:
+        agg_rows = await sdb.journal_entries.aggregate([
             {"$unwind": "$lines"},
-            {"$match": {"lines.account_id": a["id"], "voided_from_view": {"$ne": True}}},
-            {"$group": {"_id": None,
+            {"$match": {"lines.account_id": {"$in": acc_ids}, "voided_from_view": {"$ne": True}}},
+            {"$group": {"_id": "$lines.account_id",
                         "debit": {"$sum": "$lines.debit"},
                         "credit": {"$sum": "$lines.credit"}}},
-        ]).to_list(None)
-        d = agg[0]["debit"] if agg else 0.0
-        c = agg[0]["credit"] if agg else 0.0
+        ]).to_list(len(acc_ids))
+        totals_by_acc = {r["_id"]: (float(r.get("debit") or 0.0), float(r.get("credit") or 0.0)) for r in agg_rows}
+    cash_bank = []
+    for a in accs:
+        d, c = totals_by_acc.get(a["id"], (0.0, 0.0))
         bal = float(a.get("opening_balance") or 0) + _movement_for("asset", d, c)
         cash_bank.append({"account_id": a["id"], "name": a["name"], "balance": round(bal, 2)})
 

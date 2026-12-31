@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import api, { API } from "../lib/api";
+import { formatDetail as fmtErr } from "../lib/errors";
 import SignaturePad from "../components/SignaturePad";
 import { confirmAction } from "../lib/confirm";
 import { useAuth } from "../context/AuthContext";
@@ -8,19 +10,19 @@ import MasterDataManager from "../components/MasterDataManager";
 import PlanUsage from "../components/PlanUsage";
 import Connections from "../components/Connections";
 import {
-  Palette, Buildings, Upload, Check, Warning, PaintBrush, ImageSquare, X,
-  ListChecks, Gauge, PlugsConnected,
+  Palette, Buildings, Upload, Check, Warning, PaintBrush, ImageSquare, X, PlugsConnected,
+  ListChecks, Gauge, Stamp, Sparkle,
 } from "@phosphor-icons/react";
+
+const STAMP_INKS = [
+  { id: "blue", label: "Royal Blue", hex: "#1B3A7A" },
+  { id: "taupe", label: "Studio Taupe", hex: "#5F5A4B" },
+  { id: "charcoal", label: "Charcoal", hex: "#2C2C2C" },
+  { id: "crimson", label: "Crimson", hex: "#8F2420" },
+];
 
 const BRAND_PDF_COLOUR = "#76705E";   // matches backend core.pdf_brand.BRAND_PRIMARY
 const LEGACY_PDF_BLUE = "#002FA7";
-
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 
 export default function CompanySettings() {
   const { currentOrg, refreshOrg } = useAuth();
@@ -32,10 +34,60 @@ export default function CompanySettings() {
   const [err, setErr] = useState("");
   const fileRef = useRef(null);
   const sigFileRef = useRef(null);
+  const stampFileRef = useRef(null);
   const [sigMode, setSigMode] = useState(null);        // null | "draw"
   const [sigBusy, setSigBusy] = useState(false);
   const [sigVersion, setSigVersion] = useState(Date.now());
   const [sigMsg, setSigMsg] = useState("");
+  const [stampBusy, setStampBusy] = useState(false);
+  const [stampVersion, setStampVersion] = useState(Date.now());
+  const [stampMsg, setStampMsg] = useState("");
+  const [stampForm, setStampForm] = useState({
+    name: "", location: "", label: "AUTHORISED SIGNATORY", ink_color: "blue", include_gstin: true,
+  });
+
+  const generateStamp = async () => {
+    setStampBusy(true); setStampMsg("");
+    try {
+      const { data } = await api.post("/org/current/stamp/generate", stampForm);
+      setOrg(data);
+      await refreshOrg();
+      setStampVersion(Date.now());
+      setStampMsg("Official studio stamp generated. It now prints on invoices, quotations, proposals, POs, receipts, transmittals, payslips & FF&E schedules.");
+    } catch (e) {
+      setStampMsg(fmtErr(e?.response?.data?.detail, "Could not generate the stamp"));
+    } finally { setStampBusy(false); }
+  };
+  const uploadStamp = (file) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      setStampMsg("Use a PNG, JPEG or WebP image for your stamp.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setStampBusy(true); setStampMsg("");
+      try {
+        const { data } = await api.post("/org/current/stamp", { stamp_data_url: reader.result });
+        setOrg(data);
+        await refreshOrg();
+        setStampVersion(Date.now());
+        setStampMsg("Stamp uploaded and cleaned. It now appears on all official PDFs.");
+      } catch (e) {
+        setStampMsg(fmtErr(e?.response?.data?.detail, "Could not upload the stamp"));
+      } finally { setStampBusy(false); }
+    };
+    reader.readAsDataURL(file);
+  };
+  const removeStamp = async () => {
+    if (!await confirmAction("Remove the company stamp from PDFs?")) return;
+    try {
+      const { data } = await api.delete("/org/current/stamp");
+      setOrg(data);
+      await refreshOrg();
+      setStampMsg("Company stamp removed.");
+    } catch (e) { setStampMsg(fmtErr(e?.response?.data?.detail, "Could not remove the stamp")); }
+  };
 
   const saveSignature = async (dataUrl) => {
     setSigBusy(true); setSigMsg("");
@@ -67,7 +119,21 @@ export default function CompanySettings() {
     } catch (e) { setSigMsg(e?.response?.data?.detail || "Could not remove the signature"); }
   };
 
-  useEffect(() => { setOrg(currentOrg); }, [currentOrg]);
+  useEffect(() => {
+    setOrg(currentOrg);
+    if (currentOrg) {
+      const addr = currentOrg.address || {};
+      const defaultLoc = [addr.city, addr.state].filter(Boolean).join(" · ") || addr.country || "INDIA";
+      setStampForm((prev) => ({
+        ...prev,
+        name: currentOrg.stamp_meta?.name || currentOrg.display_name || currentOrg.name || prev.name,
+        location: currentOrg.stamp_meta?.location || defaultLoc,
+        label: currentOrg.stamp_meta?.label || prev.label,
+        ink_color: currentOrg.stamp_meta?.ink_color || prev.ink_color,
+        include_gstin: currentOrg.stamp_meta?.include_gstin ?? Boolean(currentOrg.gstin),
+      }));
+    }
+  }, [currentOrg]);
   useEffect(() => { setLogoBroken(false); }, [org?.branding?.logo_url]);
 
   const setBranding = (patch) => {
@@ -137,9 +203,16 @@ export default function CompanySettings() {
         eyebrow="ADMIN / COMPANY"
         title="Company settings"
         kicker={org?.business_mode
-          ? `Business mode: ${(org.business_mode || "hybrid").toUpperCase()} · Logo, colours and company info flow into the sidebar, login screen, PDFs and every export.`
+          ? `${(org.business_mode || "hybrid").toUpperCase()} mode · ${
+            org.business_mode === "consultancy"
+              ? "Design-only studio (Purchase Orders, GRNs & Vendor Billing hidden)."
+              : org.business_mode === "turnkey"
+              ? "End-to-end delivery (Procurement, POs, GRNs & Vendor Billing active)."
+              : "Hybrid workspace (choose Consultancy or Turnkey per project)."
+          }`
           : "Logo, colours and company info flow into the sidebar, login screen, PDFs and every export."}
       >
+        <Link to="/admin/rbac" className="btn-ghost text-xs">Team &amp; Roles</Link>
         {saved && (
           <span className="text-xs text-[var(--success)] font-mono flex items-center gap-1" data-testid="saved-indicator">
             <Check size={13} /> SAVED
@@ -272,6 +345,96 @@ export default function CompanySettings() {
               )}
               {sigMsg && <p className="text-xs mt-2 text-[var(--ink-2)]" data-testid="signature-msg">{sigMsg}</p>}
             </div>
+
+            <div className="card-flat" data-testid="stamp-card">
+              <div className="flex items-start justify-between gap-3 flex-wrap mb-2">
+                <div>
+                  <div className="overline"><Stamp size={11} className="inline mr-1" /> COMPANY STAMP / OFFICIAL SEAL</div>
+                  <p className="text-xs text-[var(--ink-2)] mt-1 max-w-xl">
+                    Printed cleanly alongside your signature across invoices, quotations, proposals, purchase orders,
+                    payment receipts, reminders, statements, transmittals, salary slips, and FF&amp;E schedules.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--ink)] cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={branding.pdf_show_stamp !== false}
+                    onChange={(e) => setBranding({ pdf_show_stamp: e.target.checked })}
+                    data-testid="stamp-show-toggle"
+                  />
+                  Show on PDFs
+                </label>
+              </div>
+
+              {org.has_stamp && (
+                <div className="flex items-center gap-4 flex-wrap my-3 p-3 rounded-lg bg-[var(--surface-2)] border border-[var(--line)]">
+                  <img
+                    src={`${API}/org/current/stamp?v=${stampVersion}`}
+                    alt="Company stamp preview"
+                    className="w-24 h-24 object-contain"
+                    data-testid="stamp-preview"
+                  />
+                  <div className="text-xs text-[var(--ink-2)] space-y-1">
+                    <div className="font-semibold text-[var(--ink)]">Active studio stamp</div>
+                    <div>Click <strong>Save changes</strong> if you toggle &ldquo;Show on PDFs&rdquo;.</div>
+                    <button type="button" className="btn-ghost text-xs mt-1 text-[var(--danger)]" onClick={removeStamp} data-testid="stamp-remove-btn">
+                      Remove stamp
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                <label className="text-xs text-[var(--ink-2)]">Studio Name (top arc)
+                  <input className="input-flat w-full mt-1" value={stampForm.name}
+                    onChange={(e) => setStampForm((s) => ({ ...s, name: e.target.value }))}
+                    placeholder={(org?.name || currentOrg?.name || "YOUR STUDIO NAME").toUpperCase()} data-testid="stamp-name-input" />
+                </label>
+                <label className="text-xs text-[var(--ink-2)]">Location (bottom arc)
+                  <input className="input-flat w-full mt-1" value={stampForm.location}
+                    onChange={(e) => setStampForm((s) => ({ ...s, location: e.target.value }))}
+                    placeholder="CITY · STATE" data-testid="stamp-location-input" />
+                </label>
+                <label className="text-xs text-[var(--ink-2)]">Center Label
+                  <input className="input-flat w-full mt-1" value={stampForm.label}
+                    onChange={(e) => setStampForm((s) => ({ ...s, label: e.target.value }))}
+                    placeholder="AUTHORISED SIGNATORY" data-testid="stamp-label-input" />
+                </label>
+                <div className="text-xs text-[var(--ink-2)]">Ink Colour
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    {STAMP_INKS.map((ink) => (
+                      <button key={ink.id} type="button"
+                        onClick={() => setStampForm((s) => ({ ...s, ink_color: ink.id }))}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border transition ${
+                          stampForm.ink_color === ink.id ? "border-[var(--ink)] bg-white font-semibold" : "border-[var(--line)] bg-[var(--surface-2)]"
+                        }`}
+                        data-testid={`stamp-ink-${ink.id}`}>
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: ink.hex }} />
+                        {ink.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[var(--ink-2)] mt-3 cursor-pointer">
+                <input type="checkbox" checked={stampForm.include_gstin}
+                  onChange={(e) => setStampForm((s) => ({ ...s, include_gstin: e.target.checked }))} />
+                Include GSTIN inside the seal {org.gstin ? `(${org.gstin})` : "(set in Company Profile)"}
+              </label>
+
+              <div className="flex gap-2 flex-wrap mt-4">
+                <button type="button" className="btn-primary text-xs" onClick={generateStamp} disabled={stampBusy} data-testid="stamp-generate-btn">
+                  <Sparkle size={13} /> {stampBusy ? "Generating…" : org.has_stamp ? "Regenerate Official Stamp" : "Generate Official Stamp"}
+                </button>
+                <button type="button" className="btn-ghost text-xs" onClick={() => stampFileRef.current?.click()} disabled={stampBusy}>
+                  <Upload size={13} /> Upload Scan / PNG
+                </button>
+                <input ref={stampFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+                  onChange={(e) => { uploadStamp(e.target.files?.[0]); e.target.value = ""; }} data-testid="stamp-file-input" />
+              </div>
+              {stampMsg && <p className="text-xs mt-2 text-[var(--ink-2)]" data-testid="stamp-msg">{stampMsg}</p>}
+            </div>
           </div>
 
           {/* Right column: Live preview */}
@@ -315,6 +478,25 @@ export default function CompanySettings() {
                     )}
                   </div>
                   <div className="mt-2 h-[3px]" style={{ background: pdfColour }} />
+                </div>
+              </div>
+              {/* Signatory & Stamp preview */}
+              <div className="mt-4">
+                <div className="overline mb-2 text-[9px]">SIGNATORY &amp; STAMP BLOCK</div>
+                <div className="border border-[var(--line)] rounded-md p-3 bg-white text-right">
+                  <div className="text-[10px] font-semibold text-[var(--ink)]">For {org.display_name || org.name}</div>
+                  <div className="relative h-16 mt-1 flex items-end justify-end">
+                    {org.has_stamp && branding.pdf_show_stamp !== false && (
+                      <img src={`${API}/org/current/stamp?v=${stampVersion}`} alt="Stamp" className="w-16 h-16 object-contain mr-6 opacity-90" />
+                    )}
+                    {org.has_signature && (
+                      <img src={`${API}/org/current/signature?v=${sigVersion}`} alt="Signature" className="absolute right-0 bottom-0 h-9 object-contain" />
+                    )}
+                    {!org.has_stamp && !org.has_signature && (
+                      <span className="text-[10px] text-[var(--ink-2)] italic mb-2">Generate or upload stamp &amp; signature</span>
+                    )}
+                  </div>
+                  <div className="border-t border-[var(--ink)] pt-1 text-[9px] text-[var(--ink-3)]">Authorised Signatory</div>
                 </div>
               </div>
             </div>

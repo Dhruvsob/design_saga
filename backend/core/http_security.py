@@ -93,7 +93,8 @@ RATE_RULES = [
     ("*", re.compile(r"^/api/ai/|/ai-suggest$"), "ai", 15, 60),
     ("*", re.compile(r"^/api/ai/|/ai-suggest$"), "ai_daily", 200, 86400),
     ("GET", re.compile(r"(\.csv|/csv|/pdf|/export[^/]*|/payslip[^/]*)$"), "export", 30, 60),
-    ("POST", re.compile(r"/logo(/upload)?$|/bank-statement|/import|/files/upload$|/documents/upload$|^/api/products/[^/]+/files$"), "upload", 20, 300),
+    ("POST", re.compile(r"/logo(/upload)?$|/bank-statement|/import|/files/upload$|/documents/upload$|^/api/products/[^/]+/files$|^/api/ffe/items/[^/]+/media$"), "upload", 20, 300),
+    ("POST", re.compile(r"^/api/ffe/(?:extract-url|items/[^/]+/media-url)$"), "ffe_fetch", 20, 300),
     ("POST", re.compile(r"^/api/site-visits/[^/]+/photos$"), "site_photo", 60, 300),
     ("POST", re.compile(r"^/api/notifications/test-email$"), "test_email", 5, 3600),
 ]

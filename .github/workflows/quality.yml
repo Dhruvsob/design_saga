@@ -18,6 +18,10 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:8.0
+        ports: ["27017:27017"]
     defaults:
       run:
         working-directory: backend
@@ -39,7 +43,9 @@ jobs:
           cache-dependency-path: backend/requirements.production.txt
       - run: pip install -r requirements.production.txt pytest pytest-xdist pip-audit bandit
       - name: Audit Python production dependencies
-        run: pip-audit -r requirements.production.txt
+        # CVE-2026-137940 (Pillow ImageMath int division) has no published PyPI fix yet (latest is 13.0.0);
+        # ImageMath is unused by this app. Matches Trivy ignore-unfixed. Remove once Pillow >=13.1.1 is released.
+        run: pip-audit --ignore-vuln CVE-2026-137940 -r requirements.production.txt
       - name: Static backend security analysis
         run: bandit -r . -x ./tests -ll -ii
       - name: Run security and integrity regressions
@@ -102,6 +108,17 @@ jobs:
           tests/test_monthly_leave_allowance.py
           tests/test_row_limits.py
           tests/test_pdf_brand_colour.py
+          tests/test_company_stamp.py
+          tests/test_consultancy_isolation.py
+          tests/test_ffe_module.py
+          tests/test_tenant_export.py
+          tests/test_tenant_cleanup.py
+          tests/test_fee_basis.py
+          tests/test_payroll_proration.py
+          tests/test_selections_and_quote_acceptance.py
+          tests/test_operations_hub.py
+          tests/test_holidays_update.py
+          tests/test_entitlements.py
 
   frontend:
     runs-on: ubuntu-latest

@@ -152,7 +152,11 @@ def test_vendor_ledger_nets_a_reversed_payment_to_zero(monkeypatch):
     async def user(*_args, **_kwargs):
         return {"user_id": "admin", "org_id": "org_a"}
 
+    async def module_enabled(*_args, **_kwargs):
+        return None
+
     monkeypatch.setattr(vendors, "require_user", user)
+    monkeypatch.setattr(vendors, "require_module", module_enabled)
     monkeypatch.setattr(vendors, "_require", lambda *_args: None)
 
     result = asyncio.run(vendors.vendor_full_ledger("vendor_1", _request()))

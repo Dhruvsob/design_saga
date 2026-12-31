@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../lib/api";
 import { PERIOD_PRESETS, computeRange, periodLabel } from "../lib/period";
 import { downloadFile } from "../lib/download";
+import { errText } from "../lib/errors";
+import { toast } from "sonner";
 import { empName, formatDate, formatINR, plainEntryText } from "../lib/format";
 import { TransactionDetail } from "./TransactionDetail";
 import {
@@ -108,7 +110,7 @@ export const Daybook = ({ accounts = [], clients = [], vendors = [], projects = 
     (typeFilter !== "all" ? 1 : 0);
 
   const exportCsv = () => {
-    downloadFile(`/journal-entries.csv${rangeQs(false)}`, `daybook-${preset}.csv`).catch(() => {});
+    downloadFile(`/journal-entries.csv${rangeQs(false)}`, `daybook-${preset}.csv`).catch((e) => toast.error(errText(e, "Could not export daybook CSV")));
   };
 
   const enriched = useMemo(() => {

@@ -1,0 +1,177 @@
+name: design-saga-staging
+
+x-staging-logging: &staging-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    build:
+      context: ../..
+      dockerfile: deploy/documentdb/Dockerfile
+    image: design-saga-staging-postgres-documentdb:17-0.107.0-ferretdb-2.7.0
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${STAGING_POSTGRES_USER:?STAGING_POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${STAGING_POSTGRES_PASSWORD:?STAGING_POSTGRES_PASSWORD is required}
+      POSTGRES_DB: postgres
+    volumes:
+      - staging_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    shm_size: 256mb
+    mem_limit: 1536m
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    logging: *staging-logging
+    networks:
+      - staging_data
+
+  ferretdb:
+    build:
+      context: ../..
+      dockerfile: deploy/ferretdb/Dockerfile
+    image: design-saga-staging-ferretdb:2.7.0
+    restart: unless-stopped
+    environment:
+      FERRETDB_POSTGRESQL_URL: postgres://${STAGING_POSTGRES_USER}:${STAGING_POSTGRES_PASSWORD}@postgres:5432/postgres
+      FERRETDB_DEBUG_ADDR: 127.0.0.1:8088
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 512m
+    read_only: true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    logging: *staging-logging
+    networks:
+      - staging_data
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    image: design-saga-staging-backend:latest
+    restart: unless-stopped
+    environment:
+      MONGO_URL: mongodb://${STAGING_POSTGRES_USER}:${STAGING_POSTGRES_PASSWORD}@ferretdb:27017/
+      DB_NAME: ${STAGING_DB_NAME:-design_saga_staging}
+      # Match production cookie-only auth & strict CORS checks on isolated staging DB/domain.
+      ENV: production
+      APP_ENV: production
+      CORS_ORIGINS: ${STAGING_CORS_ORIGINS:?STAGING_CORS_ORIGINS is required}
+      SUPER_ADMIN_EMAILS: ${STAGING_SUPER_ADMIN_EMAILS:?STAGING_SUPER_ADMIN_EMAILS is required}
+      COOKIE_SECURE: ${STAGING_COOKIE_SECURE:-true}
+      AUDIT_HMAC_KEY: ${STAGING_AUDIT_HMAC_KEY:?STAGING_AUDIT_HMAC_KEY is required}
+      BUSINESS_TIMEZONE: ${STAGING_BUSINESS_TIMEZONE:-Asia/Kolkata}
+      APP_BASE_URL: ${STAGING_APP_BASE_URL:?STAGING_APP_BASE_URL is required}
+      GOOGLE_CALENDAR_CLIENT_ID: ${STAGING_GOOGLE_CALENDAR_CLIENT_ID:-}
+      GOOGLE_CALENDAR_CLIENT_SECRET: ${STAGING_GOOGLE_CALENDAR_CLIENT_SECRET:-}
+      GOOGLE_CALENDAR_ENCRYPTION_KEY: ${STAGING_GOOGLE_CALENDAR_ENCRYPTION_KEY:-}
+      GOOGLE_CALENDAR_REDIRECT_URI: ${STAGING_GOOGLE_CALENDAR_REDIRECT_URI:-}
+      ENABLE_SEED_DEMO: "false"
+      EMERGENT_LLM_KEY: ${STAGING_EMERGENT_LLM_KEY:-}
+      FILE_STORAGE_ROOT: /data/files
+      FILE_STORAGE_MAX_BYTES: ${STAGING_FILE_STORAGE_MAX_BYTES:-2147483648}
+      FILE_STORAGE_TENANT_MAX_BYTES: ${STAGING_FILE_STORAGE_TENANT_MAX_BYTES:-536870912}
+    volumes:
+      - ../../staging-data/files:/data/files
+    depends_on:
+      ferretdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 5
+      start_period: 30s
+    mem_limit: 768m
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    logging: *staging-logging
+    networks:
+      - staging_default
+      - staging_data
+
+  web:
+    build:
+      context: ../..
+      dockerfile: frontend/Dockerfile
+    image: design-saga-staging-web:latest
+    restart: unless-stopped
+    expose:
+      - "80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 128m
+    init: true
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=16m,mode=0755
+      - /var/run:size=1m,mode=0755
+      - /tmp:size=8m,mode=1777
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    logging: *staging-logging
+    networks:
+      - staging_default
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    restart: unless-stopped
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      STAGING_TLS_EMAIL: ${STAGING_TLS_EMAIL:?STAGING_TLS_EMAIL is required}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile.staging:/etc/caddy/Caddyfile:ro
+      - staging_caddy_data:/data
+      - staging_caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+    mem_limit: 128m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging: *staging-logging
+    networks:
+      - staging_default
+
+volumes:
+  staging_postgres_data:
+  staging_caddy_data:
+  staging_caddy_config:
+
+networks:
+  staging_default:
+  staging_data:
+    internal: true

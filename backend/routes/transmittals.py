@@ -286,7 +286,7 @@ async def void_transmittal(transmittal_id: str, payload: VoidIn, request: Reques
 # ------------------------------------------------------------------ PDF
 def transmittal_pdf(t: dict, org: Optional[dict], project: dict) -> bytes:
     from core.pdf_brand import (BrandedPDF, Brand, CONTENT_W, GREY, INK, LEFT, LINE, RIGHT,
-                                draw_letterhead, safe_text, section_label)
+                                draw_letterhead, draw_signatory, safe_text, section_label)
     brand = Brand(org)
     pdf = BrandedPDF(brand, "Drawing transmittal", t.get("number") or "")
     pdf.add_page()
@@ -377,6 +377,10 @@ def transmittal_pdf(t: dict, org: Optional[dict], project: dict) -> bytes:
     pdf.multi_cell(CONTENT_W, 4, safe_text(
         f"Issued by {t.get('created_by_name') or brand.name}. Lines marked SUPERSEDED have a newer revision; "
         "please use the latest revision for any work."), 0, "L", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(5)
+    if pdf.get_y() > 240:
+        pdf.add_page()
+    draw_signatory(pdf, 125, 70, label="Issued By / Authorised Signatory")
     return pdf.to_bytes()
 
 

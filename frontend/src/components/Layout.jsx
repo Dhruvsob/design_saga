@@ -6,7 +6,7 @@ import {
   Files as FilesIcon, SignOut, MagnifyingGlass, Bell, CaretRight, ShieldCheck,
   IdentificationCard, Clock, Bank, HardHat, Buildings, Palette, Crown, CreditCard, CalendarCheck,
   Package, Wallet, List, X, CalendarBlank, ArrowsOut, ArrowsIn, MapTrifold,
-  Scroll, LockKey, CaretDoubleLeft, CaretDoubleRight, Money, Timer, Books,
+  Scroll, LockKey, CaretDoubleLeft, CaretDoubleRight, Money, Timer, Books, Stack, Checks,
 } from "@phosphor-icons/react";
 import NotificationBell from "./NotificationBell";
 import CommandPalette from "./CommandPalette";
@@ -31,6 +31,8 @@ const NAV_GROUPS = [
   ] },
   { id: "projects", label: "Projects", items: [
     { to: "/projects",    label: "Projects",     perm: "projects.read",  Icon: Briefcase, module: "projects" },
+    { to: "/ffe",         label: "FF&E Schedules", perm: "projects.read", Icon: Stack, module: "projects" },
+    { to: "/operations",  label: "Operations",   perm: "projects.read",  Icon: Checks, module: "projects" },
     { to: "/tasks",       label: "Tasks",        perm: "tasks.read",     Icon: Kanban, module: "tasks" },
     { to: "/timesheets",  label: "Timesheets",   perm: "projects.read",  Icon: Timer, module: "projects" },
     { to: "/calendar",    label: "Calendar",     perm: "calendar.read",  Icon: CalendarBlank },
@@ -186,7 +188,14 @@ export default function Layout({ children }) {
   // Filter nav by permission + module feature flag. Admin links follow the
   // same permissions the backend enforces rather than the role's name.
   const enabledModules = currentOrg?.features?.modules || {};
-  const groups = visibleNavGroups(NAV_GROUPS, hasPerm, enabledModules);
+  const businessMode = (currentOrg?.business_mode || "hybrid").toLowerCase();
+  const isConsultancyOnly = businessMode === "consultancy" || enabledModules.purchase_orders === false;
+  const navGroups = NAV_GROUPS.map((g) => (
+    g.id === "procurement" && isConsultancyOnly
+      ? { ...g, label: "Vendors & Library" }
+      : g
+  ));
+  const groups = visibleNavGroups(navGroups, hasPerm, enabledModules);
   let currentNav = null;
   let currentGroup = null;
   for (const g of groups) {
@@ -236,7 +245,7 @@ export default function Layout({ children }) {
             <div className="font-display font-bold text-[17px] leading-tight text-[var(--ink)] truncate" data-testid="sidebar-brand-name">
               {brandName}
             </div>
-            <div className="text-[10.5px] uppercase tracking-[0.14em] text-[var(--ink-3)] truncate mt-0.5">{brandTagline}</div>
+            <div className="text-[10.5px] uppercase tracking-[0.14em] text-[var(--ink-3)] truncate mt-0.5" title={brandTagline}>{brandTagline}</div>
           </div>
         </button>
 

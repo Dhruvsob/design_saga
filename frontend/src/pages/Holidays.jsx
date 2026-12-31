@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import api from "../lib/api";
 import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
 import { dateForInput } from "../lib/format";
-import { Calendar, Plus, Trash, ArrowsClockwise } from "@phosphor-icons/react";
+import { errText } from "../lib/errors";
+import { Calendar, Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { askForm, confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 import PageHero from "../components/PageHero";
 
 const KINDS = [
-  { id: "national", label: "National", color: "#B22B22" },
-  { id: "festival", label: "Festival", color: "#B87F00" },
-  { id: "optional", label: "Optional", color: "#6B7280" },
-  { id: "company",  label: "Company",  color: "#8B7F6A" },
+  { id: "national", label: "National", color: "#9F241C" },
+  { id: "festival", label: "Festival", color: "#8A5E00" },
+  { id: "optional", label: "Optional", color: "#52525B" },
+  { id: "company",  label: "Company",  color: "#5F5A4B" },
   { id: "regional", label: "Regional", color: "#1D633E" },
 ];
 
@@ -21,7 +23,16 @@ const kindMeta = (id) => KINDS.find((k) => k.id === id) || KINDS[3];
 export default function Holidays() {
   const { hasPerm } = useAuth();
   const currentYear = Number(dateForInput(new Date()).slice(0, 4));
-  const [year, setYear] = useState(currentYear);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const parsedYear = Number(searchParams.get("year"));
+  const [year, setYearState] = useState(parsedYear >= 2000 && parsedYear <= 2100 ? parsedYear : currentYear);
+  const setYear = (next) => {
+    setYearState(next);
+    const p = new URLSearchParams(searchParams);
+    p.set("year", String(next));
+    setSearchParams(p, { replace: true });
+  };
+  const [search, setSearch] = useState("");
   const [rows, setRows] = useState([]);
   const [offs, setOffs] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -29,6 +40,7 @@ export default function Holidays() {
     date: "", name: "", kind: "company", recurring: false, description: "",
   });
   const canCreate = hasPerm("holidays.create");
+  const canUpdate = hasPerm("holidays.update");
   const canDelete = hasPerm("holidays.delete");
 
   const load = useCallback(async () => {
@@ -39,6 +51,8 @@ export default function Holidays() {
       );
       setRows(data.holidays || []);
       setOffs(data.weekly_off_dates || []);
+    } catch (e) {
+      toast.error(errText(e, "Could not load holidays"));
     } finally {
       setLoading(false);
     }
@@ -47,13 +61,14 @@ export default function Holidays() {
   useEffect(() => { load(); }, [load]);
 
   const grouped = useMemo(() => {
+    const q = search.trim().toLowerCase();
     const g = {};
-    rows.forEach((r) => {
+    rows.filter((r) => !q || `${r.name} ${r.kind} ${r.date}`.toLowerCase().includes(q)).forEach((r) => {
       const m = r.date.slice(0, 7);
       (g[m] = g[m] || []).push(r);
     });
     return g;
-  }, [rows]);
+  }, [rows, search]);
 
   const create = async () => {
     if (!form.date || !form.name.trim()) {
@@ -112,11 +127,40 @@ export default function Holidays() {
     load();
   };
 
+  const edit = async (h) => {
+    const v = await askForm({
+      title: `Edit ${h.name}`,
+      body: "Changes apply immediately to attendance and payroll for this date.",
+      fields: [
+        { name: "date", label: "Date", type: "date", required: true, defaultValue: h.date },
+        { name: "name", label: "Holiday name", required: true, defaultValue: h.name },
+        { name: "kind", label: "Type", type: "select", defaultValue: h.kind || "company",
+          options: KINDS.map((k) => ({ value: k.id, label: k.label })) },
+        { name: "description", label: "Notes (optional)", defaultValue: h.description || "" },
+      ],
+      confirmLabel: "Save changes",
+    });
+    if (!v) return;
+    try {
+      await api.patch(`/holidays/${h.id}`, {
+        date: v.date, name: String(v.name || "").trim(), kind: v.kind, description: v.description || "",
+      });
+      toast.success("Holiday updated");
+      load();
+    } catch (e) {
+      toast.error(errText(e, "Could not update holiday"));
+    }
+  };
+
   const del = async (id) => {
     if (!await confirmAction("Delete this holiday?")) return;
-    await api.delete(`/holidays/${id}`);
-    toast.success("Deleted");
-    load();
+    try {
+      await api.delete(`/holidays/${id}`);
+      toast.success("Deleted");
+      load();
+    } catch (e) {
+      toast.error(errText(e, "Could not delete holiday"));
+    }
   };
 
   return (
@@ -180,6 +224,19 @@ export default function Holidays() {
         </div>
       </div>}
 
+      <div className="flex flex-wrap items-center gap-2">
+        {KINDS.map((k) => {
+          const cnt = rows.filter((r) => r.kind === k.id).length;
+          return (
+            <span key={k.id} className="text-xs px-2.5 py-1 rounded-full border border-[var(--line)] bg-white" style={{ color: k.color }}>
+              {k.label}: <b>{cnt}</b>
+            </span>
+          );
+        })}
+        <input className="input-flat ml-auto min-w-[200px]" placeholder="Search holidays…"
+          value={search} onChange={(e) => setSearch(e.target.value)} data-testid="holiday-search" />
+      </div>
+
       {loading && <div className="overline">LOADING…</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -201,6 +258,8 @@ export default function Holidays() {
                       </td>
                       <td className="py-1.5 text-right">
                         <RowActions label={h.name} testid={`holiday-actions-${h.id}`} actions={[
+                          { label: "Edit", icon: PencilSimple, onSelect: () => edit(h), testid: `holiday-edit-${h.id}`,
+                            hidden: !(canUpdate && !h.materialized_from_recurring) },
                           { label: "Delete", icon: Trash, danger: true, onSelect: () => del(h.id), testid: `holiday-delete-${h.id}`,
                             hidden: !(canDelete && !h.materialized_from_recurring) },
                         ]} />

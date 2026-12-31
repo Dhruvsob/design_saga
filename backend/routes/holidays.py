@@ -51,6 +51,7 @@ class HolidayBulkIn(BaseModel):
 
 
 class HolidayUpdate(BaseModel):
+    date: Optional[str] = None
     name: Optional[str] = None
     kind: Optional[str] = None
     description: Optional[str] = None
@@ -148,6 +149,8 @@ async def bulk_create(payload: HolidayBulkIn, request: Request,
         raise HTTPException(403, "Missing permission: holidays.create")
     inserted = 0
     for h in payload.holidays:
+        if h.kind and h.kind not in HOLIDAY_KINDS:
+            raise HTTPException(400, f"kind must be one of {HOLIDAY_KINDS}")
         _validate_date(h.date)
         if await sdb.holidays.find_one({"date": h.date, "name": h.name}, {"_id": 0}):
             continue

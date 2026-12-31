@@ -46,8 +46,9 @@ MAX_LOGO_BYTES = 2 * 1024 * 1024   # 2MB decoded
 # external references) and cannot be safely sanitised server-side here.
 ALLOWED_LOGO_MIME = {"image/png", "image/jpeg", "image/jpg", "image/webp"}
 LOGO_PATH_RE = re.compile(r"^" + re.escape("designsaga-erp") + r"/org-logos/[A-Za-z0-9_-]{1,64}/[a-f0-9]{32}\.(png|jpg|webp)$")
-# Signatures live apart from logos and are never served by the public logo proxy.
+# Signatures and stamps live apart from logos and are never served by the public logo proxy.
 SIGNATURE_PATH_RE = re.compile(r"^" + re.escape("designsaga-erp") + r"/org-signatures/[A-Za-z0-9_-]{1,64}/[a-f0-9]{32}\.png$")
+STAMP_PATH_RE = re.compile(r"^" + re.escape("designsaga-erp") + r"/org-stamps/[A-Za-z0-9_-]{1,64}/[a-f0-9]{32}\.png$")
 
 
 def sniff_image_mime(raw: bytes) -> Optional[str]:
@@ -150,8 +151,8 @@ _LOCAL_EXT_MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"
 
 
 def _local_branding_path(path: str) -> Optional[Path]:
-    """Local, backed-up location for logo objects (strict path allowlist)."""
-    if not (LOGO_PATH_RE.match(path or "") or SIGNATURE_PATH_RE.match(path or "")):
+    """Local, backed-up location for logo/signature/stamp objects (strict path allowlist)."""
+    if not (LOGO_PATH_RE.match(path or "") or SIGNATURE_PATH_RE.match(path or "") or STAMP_PATH_RE.match(path or "")):
         return None
     root = Path(os.environ.get("FILE_STORAGE_ROOT", "/data/files")) / "branding"
     target = (root / path).resolve()
@@ -314,3 +315,27 @@ def upload_signature_data_url(data_url: str, owner_id: str) -> dict:
     path = f"{APP_NAME}/org-signatures/{owner_id}/{uuid.uuid4().hex}.png"
     result = put_object(path, png, "image/png")
     return {"path": result.get("path", path), "size": len(png)}
+
+
+def upload_stamp_data_url(data_url: str, owner_id: str) -> dict:
+    raw, mime = parse_data_url(data_url)
+    if mime not in ALLOWED_LOGO_MIME:
+        raise ValueError("Use a PNG, JPEG or WebP image for the stamp")
+    validate_logo_bytes(raw, mime)
+    try:
+        png = normalize_signature(raw)
+    except ValueError:
+        raise
+    except Exception as e:  # noqa: BLE001 - undecodable image
+        raise ValueError("The stamp image could not be read") from e
+    path = f"{APP_NAME}/org-stamps/{owner_id}/{uuid.uuid4().hex}.png"
+    result = put_object(path, png, "image/png")
+    return {"path": result.get("path", path), "size": len(png)}
+
+
+def save_generated_stamp_png(png_bytes: bytes, owner_id: str) -> dict:
+    if not png_bytes or not png_bytes.startswith(b"\x89PNG"):
+        raise ValueError("Generated stamp must be a PNG")
+    path = f"{APP_NAME}/org-stamps/{owner_id}/{uuid.uuid4().hex}.png"
+    result = put_object(path, png_bytes, "image/png")
+    return {"path": result.get("path", path), "size": len(png_bytes)}

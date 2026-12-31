@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { API, optionalList } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -13,7 +14,7 @@ import { usePaged } from "../components/Pager";
 import { Receipt } from "@phosphor-icons/react";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
 import ErrorSummary from "../components/ErrorSummary";
-import { errorItems } from "../lib/errors";
+import { errText, errorItems } from "../lib/errors";
 
 const INVOICE_FIELDS = { client_id: "Client", project_id: "Project", due_date: "Due date", tax_rate: "Tax %",
   notes: "Notes", items: "Line items", milestone_id: "Milestone" };
@@ -40,7 +41,12 @@ export default function Invoices({ docType = "invoice" }) {
   const canRemind = hasPerm("finance.read") && (hasPerm("finance.create") || canUpdate);
   const [rows, setRows] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("q") || "");
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q) setSearch(q);
+  }, [searchParams]);
   const [statusFilter, setStatusFilter] = useState("all");
   const due = (r) => roundPaise(Math.max(0, Number(r.total || 0) - Number(r.paid_amount || 0)));
   // Invoices are documents. Only invoices that already carry money from the old
@@ -173,7 +179,7 @@ export default function Invoices({ docType = "invoice" }) {
       load();
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not add to Collections Due"); }
   };
-  useEffect(() => { load().catch(() => {}).finally(() => setLoaded(true)); setForm(initialForm(docType)); /* eslint-disable-next-line */ }, [docType]);
+  useEffect(() => { load().catch((e) => toast.error(errText(e, "Could not load invoices"))).finally(() => setLoaded(true)); setForm(initialForm(docType)); /* eslint-disable-next-line */ }, [docType]);
 
   const updateItem = (i, key, val) => {
     const items = [...form.items];

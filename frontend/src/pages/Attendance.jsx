@@ -357,7 +357,7 @@ export default function Attendance() {
               {!checkedIn && lateInfo && attType === "office" && (
                 <div className={`border p-3 mb-3 ${lateInfo.fineApplies ? "border-[var(--warning)] bg-[var(--warning-soft)]" : "border-[var(--info)] bg-[var(--hover)]"}`}
                   data-testid="late-banner">
-                  <div className={`flex items-center gap-2 font-semibold text-sm ${lateInfo.fineApplies ? "text-[var(--warning)]" : "text-[var(--accent-strong)]"}`}
+                  <div className={`flex items-center gap-2 font-semibold text-sm ${lateInfo.fineApplies ? "text-[var(--warning)]" : "text-[var(--ink)]"}`}
                     data-testid="late-banner-text">
                     <Warning size={14} /> You are {lateInfo.lateMinutes} minute{lateInfo.lateMinutes === 1 ? "" : "s"} late.
                   </div>
@@ -368,7 +368,7 @@ export default function Attendance() {
                       Late is never auto half-day — your manager can approve to waive the fine.
                     </div>
                   ) : (
-                    <div className="text-xs text-[var(--accent-strong)] mt-1">
+                    <div className="text-xs text-[var(--ink)] mt-1">
                       {lateInfo.lateMinutes <= lateInfo.grace
                         ? `Within the ${lateInfo.grace}-minute grace period — no penalty.`
                         : "The late fine system is off — a reason may still be required."}
@@ -1447,7 +1447,7 @@ function LateConfigCard({ policy, onSaved }) {
   const [savedAt, setSavedAt] = useState(null);
   useEffect(() => {
     if (policy) setP({ ...policy });
-    else api.get("/attendance/policy").then((r) => setP(r.data)).catch(() => {});
+    else api.get("/attendance/policy").then((r) => setP(r.data)).catch((e) => toast.error(e?.response?.data?.detail || "Could not load attendance policy"));
   }, [policy]);
   if (!p) return <div className="skeleton h-48 w-full" />;
   const cats = p.late_reason_categories || [];

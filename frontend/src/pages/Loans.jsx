@@ -1,22 +1,18 @@
 import { useEffect, useState } from "react";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
+import { downloadCsv } from "../lib/csv";
 import { dateForInput, formatDate, formatINR } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
 import {
   Bank, Plus, Warning, Check, CurrencyInr, CalendarBlank, X,
-  ChartLineUp, TrendUp, PencilSimple, Archive,
+  ChartLineUp, TrendUp, PencilSimple, Archive, DownloadSimple,
 } from "@phosphor-icons/react";
 import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
+import { formatDetail as fmtErr } from "../lib/errors";
 import { isMoneyAccount } from "../lib/cashbank";
 
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 const fmtMoney = (n) => formatINR(n);
 const fmtDate = formatDate;
 
@@ -27,6 +23,8 @@ export default function Loans() {
   const [accounts, setAccounts] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const canCreate = hasPerm("finance.create") || hasPerm("loans.create");
@@ -47,6 +45,24 @@ export default function Loans() {
   };
   useEffect(() => { load(); }, []);
 
+  const filteredLoans = loans.filter((l) => {
+    if (statusFilter !== "all" && (l.status || "active") !== statusFilter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${l.lender_name} ${l.loan_type} ${l.account_number || ""}`.toLowerCase().includes(q);
+  });
+
+  const exportCsv = () => {
+    downloadCsv(
+      "loans.csv",
+      ["Lender", "Account #", "Type", "Principal", "Rate %", "Tenure (mo)", "EMI", "Outstanding", "Next Due", "Status"],
+      filteredLoans.map((l) => [
+        l.lender_name, l.account_number || "", l.loan_type, l.principal ?? 0,
+        l.interest_rate_pa ?? 0, l.tenure_months ?? 0, l.emi_amount ?? 0,
+        l.outstanding ?? 0, fmtDate(l.next_due_date), l.status || "active",
+      ]),
+    );
+  };
+
   if (loading) return <div className="skeleton h-96 w-full"></div>;
 
   return (
@@ -57,6 +73,9 @@ export default function Loans() {
         kicker="Track every loan, auto-post EMIs, prepay smart — all reconciled with Accounting."
         count={loans.length}
       >
+        <button type="button" onClick={exportCsv} disabled={!filteredLoans.length} className="btn-ghost text-xs">
+          <DownloadSimple size={14} /> Export CSV
+        </button>
         {canCreate && (
           <button onClick={() => setShowCreate(true)} className="btn-primary" data-testid="create-loan-btn">
             <Plus size={13}/> Add loan
@@ -76,16 +95,26 @@ export default function Loans() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2">
+        {[["all", "All"], ["active", "Active"], ["closed", "Closed"]].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setStatusFilter(id)}
+            className={`px-3 py-1.5 text-xs rounded-full border transition ${statusFilter === id ? "bg-[var(--ink)] text-white border-[var(--ink)]" : "bg-white text-[var(--ink-2)] border-[var(--line)]"}`}>
+            {label}
+          </button>
+        ))}
+        <input className="input-flat ml-auto min-w-[220px]" placeholder="Search lender, type or account…"
+          value={search} onChange={(e) => setSearch(e.target.value)} data-testid="loans-search" />
+      </div>
+
       <div className="card-flat p-0 overflow-hidden">
         <div className="p-6 pb-4"><div className="overline">LOAN LEDGER · {loans.length}</div></div>
-        <div className="overflow-x-auto">
         <div className="overflow-x-auto"><table className="w-full min-w-[900px]" data-testid="loans-table">
           <thead className="bg-[var(--surface-2)] border-y border-[var(--line)]"><tr className="text-left">
             <Th>Lender</Th><Th>Type</Th><Th>Principal</Th><Th>Rate</Th>
             <Th>Tenure</Th><Th>EMI</Th><Th>Outstanding</Th><Th>Next Due</Th><Th>Status</Th>
           </tr></thead>
           <tbody>
-            {loans.map((l) => (
+            {filteredLoans.map((l) => (
               <tr key={l.id} className="row-hover border-b border-[var(--line-soft)] cursor-pointer"
                   onClick={() => setDetail(l.id)} data-testid={`loan-row-${l.id}`}>
                 <Td>
@@ -115,7 +144,6 @@ export default function Loans() {
             )}
           </tbody>
         </table></div>
-        </div>
       </div>
 
       <PersonLoans />

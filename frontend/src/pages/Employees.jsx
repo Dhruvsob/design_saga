@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
@@ -7,7 +8,7 @@ import { dateForInput, formatDate, statusLabel } from "../lib/format";
 import { Plus, ArrowRight, MagnifyingGlass, UserMinus, X, FileArrowUp } from "@phosphor-icons/react";
 import EmployeeImport from "../components/EmployeeImport";
 import ErrorSummary from "../components/ErrorSummary";
-import { errorItems } from "../lib/errors";
+import { errText, errorItems } from "../lib/errors";
 
 const FIELD = "text-xs font-semibold text-[var(--ink-2)]";
 const EMPLOYEE_LABELS = {
@@ -84,8 +85,13 @@ export default function Employees() {
   const remove = async (id, e) => {
     e.stopPropagation();
     if (!await confirmAction("Terminate this employee? Their login will be disabled, while attendance, payroll, and accounting history will be retained.")) return;
-    await api.delete(`/employees/${id}`);
-    load();
+    try {
+      await api.delete(`/employees/${id}`);
+      toast.success("Employee marked terminated");
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not terminate employee"));
+    }
   };
 
   const filtered = useMemo(() => {
@@ -108,14 +114,22 @@ export default function Employees() {
   const canDelete = hasPerm("employees.delete") || user?.role === "Admin";
   const canPayrollRead = hasPerm("payroll.read");
 
+  const activeCount = useMemo(() => rows.filter((r) => r.employment_status !== "terminated").length, [rows]);
+  const formerCount = rows.length - activeCount;
+
   return (
     <div className="space-y-8" data-testid="employees-page">
       <PageHero
         eyebrow="HR / EMPLOYEES"
         title="Employees"
-        kicker="Complete HR record — payroll structure, documents, warnings, rewards, KPIs. All in one place."
-        count={rows.length}
+        kicker={`Complete HR record — payroll structure, documents, warnings, rewards, KPIs.${formerCount > 0 ? ` (${activeCount} active · ${formerCount} former)` : ""}`}
+        count={activeCount}
       >
+        {hasPerm("users.read") && (
+          <Link to="/admin/rbac" className="btn-ghost" data-testid="rbac-cross-link">
+            Team &amp; Roles
+          </Link>
+        )}
         {canCreate && (
           <button onClick={() => setShowForm(!showForm)} className="btn-primary" data-testid="new-employee-btn">
             {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> {"New employee"}</>}
