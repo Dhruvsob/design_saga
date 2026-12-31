@@ -499,7 +499,7 @@ export default function CompanySettings() {
                       <img src={`${API}/org/current/signature?v=${sigVersion}`} alt="Signature" className="absolute right-0 bottom-0 h-9 object-contain" />
                     )}
                     {!org.has_stamp && !org.has_signature && (
-                      <span className="text-[10px] text-[var(--ink-4)] italic mb-2">Generate or upload stamp &amp; signature</span>
+                      <span className="text-[10px] text-[var(--ink-2)] italic mb-2">Generate or upload stamp &amp; signature</span>
                     )}
                   </div>
                   <div className="border-t border-[var(--ink)] pt-1 text-[9px] text-[var(--ink-3)]">Authorised Signatory</div>
