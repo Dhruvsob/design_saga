@@ -2101,6 +2101,30 @@ async def seed_project_template(
     return {"ok": True, "areas_created": len(area_docs), "items_created": len(item_docs)}
 
 
+def _filter_visible_areas(areas: list[dict], items: list[dict]) -> list[dict]:
+    """Return only areas that contain items or have a sub-area containing items."""
+    by_id = {a["id"]: a for a in areas if a.get("id")}
+    keep: set[str] = set()
+    for it in items:
+        aid = it.get("area_id")
+        cur = aid
+        seen: set[str] = set()
+        while cur and cur not in seen:
+            seen.add(cur)
+            keep.add(cur)
+            parent = (by_id.get(cur) or {}).get("parent_area_id")
+            cur = parent
+    return [a for a in areas if a.get("id") in keep]
+
+
+def _wrap_height(pdf: FPDF, width: float, line_h: float, text: str) -> float:
+    cleaned = safe_text(text)
+    if not cleaned:
+        return 0.0
+    lines = pdf.multi_cell(width, line_h, cleaned, dry_run=True, output="LINES")
+    return max(1, len(lines)) * line_h
+
+
 # ============================================================
 # Client Portal Integration Helpers (called by server.py & routes below)
 # ============================================================
@@ -2124,6 +2148,8 @@ async def for_portal(database, ctx: dict, token: str) -> Optional[dict]:
         raw_items = [i for i in raw_items if i.get("item_type") != "site_work"]
     if not settings.get("client_show_sub_items", True):
         raw_items = [i for i in raw_items if not i.get("parent_item_id")]
+    # Omit internal-only zones that contain zero client-visible items.
+    areas = _filter_visible_areas(areas, raw_items)
     if not areas and not raw_items:
         return None
 
@@ -2460,11 +2486,13 @@ def _render_ffe_pdf(
     for it in items:
         items_by_area.setdefault(it["area_id"], []).append(it)
 
-    for z_idx, area in enumerate(top_areas, start=1):
+    zone_num = 0
+    for area in top_areas:
         area_items = items_by_area.get(area["id"], [])
         sub_areas = [a for a in areas if a.get("parent_area_id") == area["id"]]
         if not area_items and not any(items_by_area.get(sa["id"]) for sa in sub_areas):
             continue
+        zone_num += 1
         if pdf.get_y() > 175:
             pdf.add_page()
             hdrs = _draw_table_header()
@@ -2472,7 +2500,7 @@ def _render_ffe_pdf(
         pdf.set_font("Helvetica", "B", 7.8)
         pdf.set_text_color(*dark_rgb)
         sqft_txt = f" ({area['area_sqft']:g} Sq.Ft.)" if area.get("area_sqft") else ""
-        pdf.cell(273, 6.2, safe_text(f"ZONE {z_idx:02d}  -  {(area.get('name') or '').upper()}{sqft_txt}"), "B", 1, "L", True)
+        pdf.cell(273, 6.2, safe_text(f"ZONE {zone_num:02d}  -  {(area.get('name') or '').upper()}{sqft_txt}"), "B", 1, "L", True)
 
         def _render_rows(row_list: list[dict], sub_label: Optional[str] = None):
             nonlocal hdrs
@@ -2501,15 +2529,38 @@ def _render_ffe_pdf(
                     ordered.append((i, 0))
 
             for it, depth in ordered:
-                row_h = 13.5
+                col_w = {lbl: w for lbl, w in hdrs}
+                w_item = col_w["ITEM / SPECIFICATION"]
+                prefix = "- " if depth > 0 else ""
+                title_txt = (prefix + (it.get("title") or ""))[:160]
+                spec_bits = [it.get("brand"), it.get("material"), it.get("finish"), _format_dims(it), it.get("description")]
+                spec_line = " | ".join(b for b in spec_bits if b)[:420]
+                v_str = (" / ".join(p.get("name") for p in (it.get("parties") or []) if p.get("name")) or "-")[:140]
+                remarks_txt = (it.get("remarks") or "")[:320]
+
+                # Measure actual wrapped heights so descriptions never truncate mid-phrase or clip rows.
+                pdf.set_font("Helvetica", "B" if depth == 0 else "", 7.4)
+                title_h = _wrap_height(pdf, w_item - 1.5, 3.6, title_txt)
+                pdf.set_font("Helvetica", "", 6.3)
+                spec_h = _wrap_height(pdf, w_item - 1.5, 3.0, spec_line)
+                vendor_h = 0.0
+                if show_vendor:
+                    pdf.set_font("Helvetica", "", 6.6)
+                    vendor_h = _wrap_height(pdf, col_w["AGENCY / VENDOR"] - 1.5, 3.1, v_str)
+                remarks_h = 0.0
+                if show_remarks and "REMARKS / NOTES" in col_w and remarks_txt:
+                    pdf.set_font("Helvetica", "", 6.4)
+                    remarks_h = _wrap_height(pdf, col_w["REMARKS / NOTES"] - 1.5, 3.1, remarks_txt)
+                row_h = max(13.5, max(title_h + spec_h + 0.6, vendor_h, remarks_h) + 3.4)
+
                 if pdf.get_y() + row_h > 192:
                     pdf.add_page()
                     hdrs = _draw_table_header()
+                    col_w = {lbl: w for lbl, w in hdrs}
+                    w_item = col_w["ITEM / SPECIFICATION"]
                 y0 = pdf.get_y()
                 x = 12
                 pdf.set_draw_color(230, 227, 220)
-                # Col widths lookup
-                col_w = {lbl: w for lbl, w in hdrs}
                 # CODE
                 pdf.set_xy(x, y0 + 2)
                 pdf.set_font("Helvetica", "B" if depth == 0 else "", 7.0)
@@ -2540,18 +2591,16 @@ def _render_ffe_pdf(
                     pdf.cell(11, 3.5, badge, 0, 0, "C")
                 x += col_w["IMG"]
 
-                # ITEM / SPEC (clamped cleanly to max 3 lines so text never overflows row_h)
-                w_item = col_w["ITEM / SPECIFICATION"]
+                # ITEM / SPEC (wrapped cleanly to dynamic row_h)
                 pdf.set_xy(x, y0 + 1.5)
                 pdf.set_font("Helvetica", "B" if depth == 0 else "", 7.4)
                 pdf.set_text_color(*dark_rgb)
-                prefix = "- " if depth > 0 else ""
-                pdf.cell(w_item - 1, 3.8, safe_text((prefix + (it.get("title") or ""))[:52]), 0, 2, "L")
-                pdf.set_font("Helvetica", "", 6.3)
-                pdf.set_text_color(105, 100, 92)
-                spec_bits = [it.get("brand"), it.get("material"), it.get("finish"), _format_dims(it), it.get("description")]
-                spec_line = " | ".join(b for b in spec_bits if b)
-                pdf.multi_cell(w_item - 1, 3.0, safe_text(spec_line[:95]))
+                pdf.multi_cell(w_item - 1.5, 3.6, safe_text(title_txt))
+                if spec_line:
+                    pdf.set_xy(x, y0 + 1.5 + title_h + 0.4)
+                    pdf.set_font("Helvetica", "", 6.3)
+                    pdf.set_text_color(105, 100, 92)
+                    pdf.multi_cell(w_item - 1.5, 3.0, safe_text(spec_line))
                 x += w_item
 
                 # CATEGORY
@@ -2569,9 +2618,10 @@ def _render_ffe_pdf(
 
                 # VENDOR / AGENCY
                 if show_vendor:
-                    v_str = " / ".join(p.get("name") for p in (it.get("parties") or []) if p.get("name")) or "-"
                     pdf.set_xy(x, y0 + 1.8)
-                    pdf.multi_cell(col_w["AGENCY / VENDOR"] - 1, 3.2, safe_text(v_str[:46]))
+                    pdf.set_font("Helvetica", "", 6.6)
+                    pdf.set_text_color(75, 72, 68)
+                    pdf.multi_cell(col_w["AGENCY / VENDOR"] - 1.5, 3.1, safe_text(v_str))
                     x += col_w["AGENCY / VENDOR"]
 
                 # COST (never fall back to trade_cost on client exports)
@@ -2598,7 +2648,7 @@ def _render_ffe_pdf(
                     pdf.set_xy(x, y0 + 1.8)
                     pdf.set_font("Helvetica", "", 6.4)
                     pdf.set_text_color(85, 82, 76)
-                    pdf.multi_cell(col_w["REMARKS / NOTES"] - 1, 3.1, safe_text((it.get("remarks") or "")[:90]))
+                    pdf.multi_cell(col_w["REMARKS / NOTES"] - 1.5, 3.1, safe_text(remarks_txt))
 
                 pdf.set_draw_color(232, 229, 222)
                 pdf.line(12, y0 + row_h, 285, y0 + row_h)
@@ -2639,6 +2689,8 @@ async def export_project_ffe_pdf(
             items = [i for i in items if i.get("item_type") != "site_work"]
         if not settings.get("client_show_sub_items", True):
             items = [i for i in items if not i.get("parent_item_id")]
+        # Never show empty internal-only zones on the client PDF summary or schedule.
+        areas = _filter_visible_areas(areas, items)
         sc = bool(show_cost if show_cost is not None else settings.get("client_show_cost", False)) and _can_view_cost(user)
         sv = bool(show_vendor if show_vendor is not None else settings.get("client_show_vendor", True))
         sr = bool(show_remarks if show_remarks is not None else settings.get("client_show_remarks", True))
@@ -2691,6 +2743,8 @@ async def portal_ffe_pdf(token: str):
         items = [i for i in items if i.get("item_type") != "site_work"]
     if not settings.get("client_show_sub_items", True):
         items = [i for i in items if not i.get("parent_item_id")]
+    # Omit internal-only zones with zero client-visible items.
+    areas = _filter_visible_areas(areas, items)
     enriched_areas, summary = _compute_summary(areas, items)
     show_v = bool(settings.get("client_show_vendor", True))
     if not show_v:

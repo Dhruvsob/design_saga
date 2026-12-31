@@ -48,7 +48,7 @@ const EMPTY_ITEM = {
   save_to_library: false,
 };
 
-export default function ProjectFFE({ projectId }) {
+export default function ProjectFFE({ projectId, onTasksChanged }) {
   const navigate = useNavigate();
   const { hasPerm } = useAuth();
   const [data, setData] = useState(null);
@@ -168,6 +168,7 @@ export default function ProjectFFE({ projectId }) {
       await api.delete(`/ffe/areas/${area.id}`);
       toast.success("Area removed");
       await load();
+      onTasksChanged?.();
     } catch (ex) {
       toast.error(ex?.response?.data?.detail || "Could not remove area");
     }
@@ -924,7 +925,8 @@ export default function ProjectFFE({ projectId }) {
           canCreateTask={can_create_task}
           onClose={() => setSelectedItemId(null)}
           onSaved={load}
-          onDeleted={load}
+          onDeleted={() => { load(); onTasksChanged?.(); }}
+          onTasksChanged={onTasksChanged}
           onDuplicate={duplicateItem}
           onAddSubItem={(parent) => {
             setSelectedItemId(null);

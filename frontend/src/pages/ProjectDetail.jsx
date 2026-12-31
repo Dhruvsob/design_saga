@@ -90,6 +90,13 @@ export default function ProjectDetail() {
       return (await api.get(`/projects/${id}`)).data;
     }
   };
+  const refreshProjectQuiet = async () => {
+    try {
+      const { data } = await api.get(\`/projects/\${id}\`);
+      setP(data);
+    } catch { /* keep current project state */ }
+  };
+
   const load = async () => {
     setLoading(true);
     setLoadError("");
@@ -547,7 +554,7 @@ export default function ProjectDetail() {
 
       {tab === "Time" && <ProjectTime projectId={id} canSeeFinancials={hasPerm("finance.read")} />}
 
-      {tab === "FF&E Schedule" && <ProjectFFE projectId={id} />}
+      {tab === "FF&E Schedule" && <ProjectFFE projectId={id} onTasksChanged={refreshProjectQuiet} />}
 
       {tab === "Tasks" && (
         <div className="space-y-2">

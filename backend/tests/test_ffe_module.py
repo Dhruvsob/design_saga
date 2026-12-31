@@ -59,13 +59,23 @@ class _Cursor:
     def sort(self, keys, direction=1):
         if isinstance(keys, list):
             for key, d in reversed(keys):
-                self.rows.sort(key=lambda r: (r.get(key) is None, r.get(key) or ""), reverse=d == -1)
+                self.rows.sort(key=lambda r: (r.get(key) is None, "" if r.get(key) is None else r.get(key)), reverse=d == -1)
         else:
-            self.rows.sort(key=lambda r: (r.get(keys) is None, r.get(keys) or ""), reverse=direction == -1)
+            self.rows.sort(key=lambda r: (r.get(keys) is None, "" if r.get(keys) is None else r.get(keys)), reverse=direction == -1)
         return self
 
     async def to_list(self, _n=None):
         return [copy.deepcopy(r) for r in self.rows]
+
+    def __aiter__(self):
+        self._iter = iter([copy.deepcopy(r) for r in self.rows])
+        return self
+
+    async def __anext__(self):
+        try:
+            return next(self._iter)
+        except StopIteration:
+            raise StopAsyncIteration
 
 
 class _Coll:
@@ -383,6 +393,43 @@ def test_pdf_generation_modes(env):
         assert "attachment;" in resp.headers["Content-Disposition"]
 
 
+def test_client_pdf_and_portal_omit_hidden_only_zones_and_wrap_long_desc(env):
+    from pypdf import PdfReader
+
+    mb = _create_area("Master Bedroom", "MB", 320)
+    kw = _create_area("Kitchen", "KW", 180)
+    pr = _create_area("Pooja Room", "PR", 65)
+    long_desc = (
+        "Platform king bed with fluted walnut headboard, concealed hydraulic storage, "
+        "brass inlay plinth detailing, and custom acoustic wall paneling finish."
+    )
+    run(ffe.create_item("p_a", ffe.ItemIn(
+        area_id=mb["id"], title="King Bed", brand="Custom Studio", material="Teak Veneer",
+        description=long_desc, trade_cost=50000, retail_cost=75000, is_client_visible=True,
+    ), request=None))
+    run(ffe.create_item("p_a", ffe.ItemIn(
+        area_id=kw["id"], title="Island Stone Work", is_client_visible=False,
+    ), request=None))
+    run(ffe.create_item("p_a", ffe.ItemIn(
+        area_id=pr["id"], title="Custom Mandir", is_client_visible=True,
+    ), request=None))
+
+    ctx = run(client_portal.resolve(env.raw, "t" * 43))
+    portal = run(ffe.for_portal(env.raw, ctx, "t" * 43))
+    assert [a["name"] for a in portal["areas"]] == ["Master Bedroom", "Pooja Room"]
+    assert portal["summary"]["total_zones"] == 2
+
+    async def _read_stream(resp):
+        chunks = [c async for c in resp.body_iterator]
+        return b"".join(chunks)
+
+    pdf_bytes = run(_read_stream(run(ffe.portal_ffe_pdf("t" * 43))))
+    text = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(pdf_bytes)).pages)
+    assert "Kitchen" not in text
+    assert "ZONE 01" in text and "ZONE 02" in text and "ZONE 03" not in text
+    assert "acoustic wall paneling finish." in " ".join(text.split())
+
+
 def test_valid_png_upload_serves_cleanly(env):
     mb = _create_area()
     item = run(ffe.create_item("p_a", ffe.ItemIn(area_id=mb["id"], title="Mirror"), request=None))
@@ -393,5 +440,7 @@ def test_valid_png_upload_serves_cleanly(env):
         b"\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
     )
     up = UploadFile(file=io.BytesIO(png_bytes), filename="mirror.png")
-    updated = run(ffe.upload_item_media(item["id"], request=None, upload=up))
+    updated = run(ffe.upload_item_media(
+        item["id"], request=None, kind="image", caption=None, set_primary=True, upload=up,
+    ))
     assert len(updated["media"]) == 1 and updated["primary_image_url"]

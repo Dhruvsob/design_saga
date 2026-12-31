@@ -34,6 +34,7 @@ export default function FFEItemDrawer({
   onClose,
   onSaved,
   onDeleted,
+  onTasksChanged,
   onAddSubItem,
   onCategoryCreated,
   onDuplicate,
@@ -223,6 +224,7 @@ export default function FFEItemDrawer({
       await api.patch(`/ffe/items/${item.id}`, body);
       toast.success("Item saved");
       onSaved?.();
+      if (body.sync_to_task) onTasksChanged?.();
       onClose?.();
     } catch (ex) {
       toast.error(ex?.response?.data?.detail || "Could not save item");
@@ -243,6 +245,7 @@ export default function FFEItemDrawer({
       });
       toast.success(`Task created & linked: ${data.task.title}`);
       onSaved?.();
+      onTasksChanged?.();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Could not create task");
     } finally {
@@ -256,6 +259,7 @@ export default function FFEItemDrawer({
       setLinkTaskId(tid);
       toast.success(tid ? "Linked to existing task" : "Task unlinked");
       onSaved?.();
+      onTasksChanged?.();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Could not link task");
     }
