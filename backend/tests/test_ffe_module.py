@@ -59,9 +59,9 @@ class _Cursor:
     def sort(self, keys, direction=1):
         if isinstance(keys, list):
             for key, d in reversed(keys):
-                self.rows.sort(key=lambda r: (r.get(key) is None, r.get(key) or ""), reverse=d == -1)
+                self.rows.sort(key=lambda r: (r.get(key) is None, "" if r.get(key) is None else r.get(key)), reverse=d == -1)
         else:
-            self.rows.sort(key=lambda r: (r.get(keys) is None, r.get(keys) or ""), reverse=direction == -1)
+            self.rows.sort(key=lambda r: (r.get(keys) is None, "" if r.get(keys) is None else r.get(keys)), reverse=direction == -1)
         return self
 
     async def to_list(self, _n=None):
