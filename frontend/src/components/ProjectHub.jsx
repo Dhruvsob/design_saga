@@ -46,8 +46,15 @@ export default function ProjectAttention({ p, visibleTabs, onOpen, canSeeFinanci
   // Only when the server sent a count: an older server leaves it out.
   const askLessons = typeof p.lessons_count === "number" && needsLessons(p.stage, stages, p.lessons_count);
 
+  const counts = p.counts || {};
   const items = [
     overdue > 0 && { tab: "Tasks", text: `${overdue} task${overdue > 1 ? "s are" : " is"} past due`, action: "Review tasks" },
+    counts.ffe_selection_req > 0 && { tab: "FF&E Schedule",
+      text: `${counts.ffe_selection_req} FF&E item${counts.ffe_selection_req > 1 ? "s need" : " needs"} selection`, action: "Open FF&E" },
+    counts.approvals_pending > 0 && { tab: "Approvals",
+      text: `${counts.approvals_pending} client approval${counts.approvals_pending > 1 ? "s are" : " is"} waiting`, action: "Review approvals" },
+    counts.snags_open > 0 && { tab: "Snags",
+      text: `${counts.snags_open} site snag${counts.snags_open > 1 ? "s are" : " is"} still open`, action: "Open snags" },
     canSeeFinancials && dueMilestones.length > 0 && { tab: "Milestones",
       text: `${formatINR(dueAmount)} due from ${dueMilestones.length} milestone${dueMilestones.length > 1 ? "s" : ""}`, action: "Collect" },
     canSeeFinancials && outstanding > 0 && dueMilestones.length === 0 && { tab: "Milestones", text: `${formatINR(outstanding)} still to receive on this project`, action: "View fee milestones" },
@@ -56,6 +63,7 @@ export default function ProjectAttention({ p, visibleTabs, onOpen, canSeeFinanci
     !p.project_manager && { tab: null, text: "No project manager assigned", action: null },
     p.has_phase_plan === false && { tab: "Phases", text: "No phase plan yet", action: "Plan phases" },
     askLessons && { tab: "Lessons", text: "At handover: note what went well and what to do differently", action: "Record lessons" },
+    counts.ffe_items === 0 && { tab: "FF&E Schedule", text: "No FF&E roadmap started yet", action: "Start roadmap" },
   ].filter(Boolean).filter((i) => !i.tab || visibleTabs.includes(i.tab));
 
   return (

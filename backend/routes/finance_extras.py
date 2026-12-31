@@ -452,8 +452,8 @@ async def vendor_commission_statement_pdf(vendor_id: str, request: Request,
     pending = round(earned - received, 2)
 
     # Build the branded PDF (shared tenant letterhead, logo, numbered footer).
-    from core.pdf_brand import (Brand, BrandedPDF, draw_letterhead, section_label,
-                                safe_text, INK, GREY, SOFT, LEFT, CONTENT_W)
+    from core.pdf_brand import (Brand, BrandedPDF, draw_letterhead, draw_signatory,
+                                section_label, safe_text, INK, GREY, SOFT, LEFT, CONTENT_W)
 
     def _money(v):
         try:
@@ -541,6 +541,10 @@ async def vendor_commission_statement_pdf(vendor_id: str, request: Request,
         pdf.set_text_color(*GREY)
         pdf.cell(0, 8, "No vendor incentive rows in this period.", 0, 1, "C")
 
+    pdf.ln(6)
+    if pdf.get_y() > 240:
+        pdf.add_page()
+    draw_signatory(pdf, 125, 70)
     body = pdf.to_bytes()
     filename = f"vendor-incentive-statement-{(vendor.get('name') or 'vendor').replace(' ', '-').lower()}.pdf"
     return FastAPIResponse(

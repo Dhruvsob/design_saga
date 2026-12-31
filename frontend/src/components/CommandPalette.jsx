@@ -4,7 +4,7 @@ import api from "../lib/api";
 import {
   MagnifyingGlass, Briefcase, UserCircle, UsersThree, Kanban, HardHat,
   Receipt, IdentificationCard, Package, ArrowRight, Plus, Coins,
-  CalendarBlank, FileText,
+  CalendarBlank, FileText, Stack, Books,
 } from "@phosphor-icons/react";
 
 const TYPE_META = {
@@ -19,17 +19,25 @@ const TYPE_META = {
   transaction:    { label: "TXN",      Icon: Coins },
   quotation:      { label: "QUOTE",    Icon: FileText },
   calendar_event: { label: "EVENT",    Icon: CalendarBlank },
+  ffe_item:       { label: "FF&E",     Icon: Stack },
+  product:        { label: "LIBRARY",  Icon: Books },
 };
 
 const QUICK_ACTIONS = [
-  { id: "qa-lead",     label: "New lead",        hint: "CRM pipeline",     route: "/crm" },
-  { id: "qa-project",  label: "New project",     hint: "Studio projects",  route: "/projects" },
-  { id: "qa-client",   label: "New client",      hint: "Directory",        route: "/clients" },
-  { id: "qa-task",     label: "New task",        hint: "Task board",       route: "/tasks" },
-  { id: "qa-invoice",  label: "New invoice",     hint: "Billing",          route: "/invoices" },
-  { id: "qa-expense",  label: "Submit expense",  hint: "Expense claims",   route: "/expenses" },
-  { id: "qa-checkin",  label: "Attendance check-in", hint: "GPS check-in", route: "/attendance" },
-  { id: "qa-settings", label: "Company settings", hint: "Control center",  route: "/settings/company" },
+  { id: "qa-lead",      label: "New lead",           hint: "CRM pipeline",      route: "/crm" },
+  { id: "qa-project",   label: "New project",        hint: "Studio projects",   route: "/projects" },
+  { id: "qa-ffe",       label: "FF&E Schedules",     hint: "Project roadmaps",  route: "/ffe" },
+  { id: "qa-library",   label: "Product library",    hint: "Vendor catalog",    route: "/library" },
+  { id: "qa-quote",     label: "New quotation",      hint: "Proposals & BOQ",   route: "/quotations" },
+  { id: "qa-client",    label: "New client",         hint: "Directory",         route: "/clients" },
+  { id: "qa-task",      label: "New task",           hint: "Task board",        route: "/tasks" },
+  { id: "qa-po",        label: "Purchase orders",    hint: "Procurement",       route: "/purchase-orders" },
+  { id: "qa-invoice",   label: "New invoice",        hint: "Billing",           route: "/invoices" },
+  { id: "qa-reminders", label: "Payment reminders",  hint: "Collections",       route: "/invoices/reminders" },
+  { id: "qa-expense",   label: "Submit expense",     hint: "Expense claims",    route: "/expenses" },
+  { id: "qa-checkin",   label: "Attendance check-in", hint: "GPS check-in",     route: "/attendance" },
+  { id: "qa-payroll",   label: "Payroll",            hint: "Salary slips",      route: "/payroll" },
+  { id: "qa-settings",  label: "Company & stamp",    hint: "Branding & PDFs",   route: "/settings/company" },
 ];
 
 export default function CommandPalette({ open, setOpen }) {

@@ -61,6 +61,39 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                lambda r: " \u00b7 ".join(x for x in [r.get("client_name"), r.get("stage")] if x),
                "projects.read")
 
+    if has_permission(user, "projects.read"):
+        vis_projects = await sdb.projects.find(
+            project_query, {"_id": 0, "id": 1, "name": 1}
+        ).to_list(200)
+        pname_map = {p["id"]: p.get("name") for p in vis_projects if p.get("id")}
+        if pname_map:
+            await push(
+                sdb.ffe_items,
+                {"$and": [
+                    {"project_id": {"$in": list(pname_map.keys())}},
+                    {"$or": [{"code": rx}, {"title": rx}, {"brand": rx}, {"material": rx}, {"category_name": rx}]},
+                ]},
+                "ffe_item", "title",
+                lambda r: f"/projects/{r.get('project_id')}?tab=FF%26E%20Schedule",
+                lambda r: " \u00b7 ".join(x for x in [
+                    r.get("code"), pname_map.get(r.get("project_id")), r.get("status"),
+                ] if x),
+                "projects.read",
+            )
+
+    if has_permission(user, "vendors.read"):
+        await push(
+            sdb.products,
+            {"$and": [
+                {"status": {"$ne": "archived"}},
+                {"$or": [{"name": rx}, {"brand": rx}, {"category": rx}, {"sku": rx}]},
+            ]},
+            "product", "name",
+            lambda _r: "/library",
+            lambda r: " \u00b7 ".join(x for x in [r.get("brand"), r.get("category")] if x),
+            "vendors.read",
+        )
+
     await push(sdb.clients, {"$or": [{"name": rx}, {"company": rx}, {"email": rx}, {"phone": rx}]},
                "client", "name",
                lambda r: f"/clients/{r.get('id')}",

@@ -279,4 +279,8 @@ def generate_client_statement_pdf(client: dict, rows: list[dict], summary: dict,
         pdf.set_text_color(*(brand.primary if label == "Closing balance" else INK))
         pdf.cell(42, 7, label, 0, 0)
         pdf.cell(33, 7, safe_text(inr(value)), 0, 1, "R")
+    pdf.ln(6)
+    if pdf.get_y() > pdf.h - 46:
+        pdf.add_page()
+    draw_signatory(pdf, 125, 70)
     return pdf.to_bytes()

@@ -438,7 +438,7 @@ def generate_proposal_pdf(doc: dict, org: Optional[dict] = None) -> bytes:
             bullet(f"{label}: {t['content']}" if label else t["content"])
 
     # ---- closing + signatory (kept together)
-    ensure(48 if brand.has_bank else 34)
+    ensure(62 if brand.has_bank else 48)
     pdf.ln(4)
     para(p["closing"], style="I")
     pdf.ln(5)
@@ -446,6 +446,26 @@ def generate_proposal_pdf(doc: dict, org: Optional[dict] = None) -> bytes:
     pdf.set_font("Helvetica", "", 9.6)
     pdf.cell(CONTENT_W, 5, "Regards,", 0, 1)
     sign_top = pdf.get_y()
+    import io as _io
+    if getattr(brand, "stamp", None):
+        sh = 22.0
+        sw = min(36.0, sh * brand.stamp_ratio)
+        sh = sw / brand.stamp_ratio
+        try:
+            pdf.image(_io.BytesIO(brand.stamp), x=LEFT + 2, y=sign_top + 1, w=sw, h=sh)
+        except Exception:  # noqa: BLE001
+            pass
+    if getattr(brand, "signature", None):
+        sig_h = 12.0
+        sig_w = min(52.0, sig_h * brand.signature_ratio)
+        sig_h = sig_w / brand.signature_ratio
+        sig_x = LEFT + 24 if getattr(brand, "stamp", None) else LEFT + 2
+        try:
+            pdf.image(_io.BytesIO(brand.signature), x=sig_x, y=sign_top + 7, w=sig_w, h=sig_h)
+        except Exception:  # noqa: BLE001
+            pass
+    text_y = sign_top + (24 if (getattr(brand, "stamp", None) or getattr(brand, "signature", None)) else 2)
+    pdf.set_y(text_y)
     pdf.set_font("Helvetica", "B", 10)
     if p["signatory_name"]:
         pdf.set_x(LEFT)
@@ -457,11 +477,11 @@ def generate_proposal_pdf(doc: dict, org: Optional[dict] = None) -> bytes:
     pdf.set_x(LEFT)
     pdf.cell(90, 5, safe_text(f"{firm}."), 0, 1)
     # client acceptance on the right
-    pdf.set_xy(125, sign_top + 10)
+    pdf.set_xy(125, sign_top + 22)
     pdf.set_draw_color(*INK)
     pdf.set_line_width(0.3)
-    pdf.line(125, sign_top + 10, 195, sign_top + 10)
-    pdf.set_xy(125, sign_top + 11)
+    pdf.line(125, sign_top + 22, 195, sign_top + 22)
+    pdf.set_xy(125, sign_top + 23)
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*GREY)
     pdf.cell(70, 4.5, safe_text(f"Accepted by {greet or 'client'}"), 0, 1, "C")
@@ -469,7 +489,7 @@ def generate_proposal_pdf(doc: dict, org: Optional[dict] = None) -> bytes:
     pdf.cell(70, 4.5, "Signature & date", 0, 1, "C")
     pdf.set_text_color(*INK)
     if brand.has_bank:
-        pdf.set_y(max(pdf.get_y(), sign_top + 22) + 4)
+        pdf.set_y(max(pdf.get_y(), sign_top + 34) + 4)
         ensure(30)
         draw_bank_block(pdf, LEFT, 110)
     return pdf.to_bytes()

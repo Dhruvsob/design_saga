@@ -105,8 +105,9 @@ def _pack_org(o: dict) -> dict:
     """Public projection of an org doc."""
     if not o:
         return o
-    out = {k: v for k, v in o.items() if k not in ("_id", "notes", "signature_path")}
+    out = {k: v for k, v in o.items() if k not in ("_id", "notes", "signature_path", "stamp_path")}
     out["has_signature"] = bool(o.get("signature_path"))
+    out["has_stamp"] = bool(o.get("stamp_path"))
     out["branding"] = _safe_branding_projection(
         out.get("branding") or {}, out.get("org_id") or DEFAULT_ORG_ID)
     for k, v in DEFAULT_BRANDING.items():
@@ -290,6 +291,127 @@ async def view_signature(request: Request,
         data, _ctype = _storage.get_object(path)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(404, "No signature saved") from e
+    return Response(content=data, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/current/stamp")
+async def upload_stamp(request: Request,
+                       session_token: Optional[str] = Cookie(default=None),
+                       authorization: Optional[str] = Header(default=None),
+                       payload: dict = Body(...)):
+    """Upload a custom company stamp/seal scan (white paper stripped automatically)."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "*.*"):
+        raise HTTPException(403, "Admin only")
+    oid = user_org_id(user)
+    if not oid:
+        raise HTTPException(400, "No organisation context")
+    data_url = payload.get("stamp_data_url")
+    if not isinstance(data_url, str) or not data_url.startswith("data:"):
+        raise HTTPException(400, "stamp_data_url is required")
+    if len(data_url) > 2_800_000:
+        raise HTTPException(413, "Stamp image too large. Use an image under 2 MB.")
+    try:
+        info = _storage.upload_stamp_data_url(data_url, owner_id=oid)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:  # noqa: BLE001
+        _log.warning("Stamp storage failed: %s", type(e).__name__)
+        raise HTTPException(503, "Stamp storage is temporarily unavailable. Try again later.") from e
+    await db.organizations.update_one({"org_id": oid}, {"$set": {
+        "stamp_path": info["path"], "stamp_disabled": False,
+        "stamp_updated_at": iso_now(), "stamp_updated_by": user["user_id"],
+        "branding.pdf_show_stamp": True, "updated_at": iso_now()}})
+    from core.audit import audit
+    await audit(user, "org.stamp.set", target=oid, target_type="organization", org_id=oid)
+    from core import pdf_brand
+    pdf_brand.clear_stamp_cache()
+    return _pack_org(await get_org(oid))
+
+
+@router.post("/current/stamp/generate")
+async def generate_stamp(request: Request,
+                         session_token: Optional[str] = Cookie(default=None),
+                         authorization: Optional[str] = Header(default=None),
+                         payload: dict = Body(default={})):
+    """Generate a crisp official studio circular seal PNG from company details."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "*.*"):
+        raise HTTPException(403, "Admin only")
+    oid = user_org_id(user)
+    if not oid:
+        raise HTTPException(400, "No organisation context")
+    org = await get_org(oid) or {}
+    from core.company_stamp import generate_stamp_png, stamp_location_from_org
+    name = (payload.get("name") or org.get("display_name") or org.get("name") or "DESIGN SAGA").strip()
+    location = (payload.get("location") or stamp_location_from_org(org)).strip()
+    label = (payload.get("label") or "AUTHORISED SIGNATORY").strip()
+    include_gstin = bool(payload.get("include_gstin", True))
+    gstin = org.get("gstin") if include_gstin else None
+    ink_color = (payload.get("ink_color") or "blue").strip()
+    try:
+        png = generate_stamp_png(
+            name, location=location, label=label, gstin=gstin, ink_color=ink_color, size=600,
+        )
+        info = _storage.save_generated_stamp_png(png, owner_id=oid)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:  # noqa: BLE001
+        _log.warning("Stamp generation failed: %s", type(e).__name__)
+        raise HTTPException(503, "Stamp storage is temporarily unavailable. Try again later.") from e
+    await db.organizations.update_one({"org_id": oid}, {"$set": {
+        "stamp_path": info["path"],
+        "stamp_disabled": False,
+        "stamp_meta": {"name": name, "location": location, "label": label,
+                       "ink_color": ink_color, "include_gstin": include_gstin},
+        "stamp_updated_at": iso_now(),
+        "stamp_updated_by": user["user_id"],
+        "branding.pdf_show_stamp": True,
+        "updated_at": iso_now(),
+    }})
+    from core.audit import audit
+    await audit(user, "org.stamp.generate", target=oid, target_type="organization",
+                meta={"ink_color": ink_color, "label": label}, org_id=oid)
+    from core import pdf_brand
+    pdf_brand.clear_stamp_cache()
+    return _pack_org(await get_org(oid))
+
+
+@router.delete("/current/stamp")
+async def remove_stamp(request: Request,
+                       session_token: Optional[str] = Cookie(default=None),
+                       authorization: Optional[str] = Header(default=None)):
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "*.*"):
+        raise HTTPException(403, "Admin only")
+    oid = user_org_id(user)
+    await db.organizations.update_one({"org_id": oid}, {
+        "$unset": {"stamp_path": ""},
+        "$set": {"stamp_disabled": True, "updated_at": iso_now()},
+    })
+    from core.audit import audit
+    await audit(user, "org.stamp.remove", target=oid, target_type="organization", org_id=oid)
+    from core import pdf_brand
+    pdf_brand.clear_stamp_cache()
+    return _pack_org(await get_org(oid))
+
+
+@router.get("/current/stamp")
+async def view_stamp(request: Request,
+                     session_token: Optional[str] = Cookie(default=None),
+                     authorization: Optional[str] = Header(default=None)):
+    """Admin preview only; PDFs read the stamp server-side."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "*.*"):
+        raise HTTPException(403, "Admin only")
+    org = await get_org(user_org_id(user)) or {}
+    path = org.get("stamp_path")
+    if not path or not _storage.STAMP_PATH_RE.match(path):
+        raise HTTPException(404, "No stamp saved")
+    try:
+        data, _ctype = _storage.get_object(path)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(404, "No stamp saved") from e
     return Response(content=data, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
