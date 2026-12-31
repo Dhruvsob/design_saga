@@ -5,7 +5,8 @@ import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
 import { safeExternalUrl } from "../lib/url";
 import { formatDate, formatINR, statusLabel } from "../lib/format";
-import { formatDetail as fmtErr } from "../lib/errors";
+import { formatDetail as fmtErr, errorItems } from "../lib/errors";
+import ErrorSummary from "../components/ErrorSummary";
 import {
   Receipt, Plus, Warning, Check, X, ThumbsUp, ThumbsDown, Wallet,
   PencilSimple, Trash, Camera, Paperclip, LinkSimple, FilePdf, DownloadSimple,
@@ -261,7 +262,8 @@ function CreateExpense({ onClose, onCreated, initial = null, expenseId = null })
       tax_rate: Number(line.tax_rate || 0), date: line.date || null,
     })) || [blankLine()],
   });
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false); const [formErrors, setFormErrors] = useState([]);
+  const formRef = useRef(null);
   const [receiptAbove, setReceiptAbove] = useState(null);
   const [touch] = useState(isTouchDevice);
   const total = f.lines.reduce((s, l) => s + Number(l.amount || 0) + Number(l.amount || 0) * Number(l.tax_rate || 0)/100, 0);
@@ -322,7 +324,7 @@ function CreateExpense({ onClose, onCreated, initial = null, expenseId = null })
   };
 
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setErr("");
+    e.preventDefault(); setBusy(true); setFormErrors([]);
     try {
       const body = {
         ...f,
@@ -337,13 +339,16 @@ function CreateExpense({ onClose, onCreated, initial = null, expenseId = null })
       else await api.post("/expenses", body);
       onCreated();
     } catch (ex) {
-      setErr(fmtErr(ex?.response?.data?.detail, "Submit failed"));
+      setFormErrors(errorItems(ex, "Submit failed"));
     } finally { setBusy(false); }
   };
   return (
     <Modal onClose={close} title={expenseId ? "Correct Expense Claim" : "Submit Expense Claim"} eyebrow={expenseId ? "EDIT CLAIM" : "NEW CLAIM"} wide>
-      <form onSubmit={submit} className="space-y-4" data-testid="exp-create-form">
-        <F label="Title *"><input placeholder="Title" required data-testid="exp-title" className="input-flat w-full" value={f.title} onChange={(e) => setF({...f, title: e.target.value})} /></F>
+      <form ref={formRef} onSubmit={submit} className="space-y-4" data-testid="exp-create-form">
+        <ErrorSummary items={formErrors} formRef={formRef} labels={{
+          title: "Title", payment_mode: "Payment mode", notes: "Notes", lines: "Line items",
+        }} />
+        <F label="Title *"><input name="title" placeholder="Title" required data-testid="exp-title" className="input-flat w-full" value={f.title} onChange={(e) => setF({...f, title: e.target.value})} /></F>
         <F label="Payment mode">
           <select aria-label="Payment mode" className="input-flat w-full" value={f.payment_mode} onChange={(e) => setF({...f, payment_mode: e.target.value})}>
             <option value="personal">Paid personally (reimburse me)</option>
@@ -411,7 +416,6 @@ function CreateExpense({ onClose, onCreated, initial = null, expenseId = null })
           <span className="font-display font-bold text-2xl tabular-nums" data-testid="exp-total">{fmtMoney(total)}</span>
         </div>
 
-        {err && <div className="border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-2">{err}</div>}
         <div className="flex gap-2 justify-end">
           <button type="button" onClick={close} className="btn-ghost">Cancel</button>
           <button disabled={busy || uploading || !f.title || f.lines.length === 0 || f.lines.some((line) => !(Number(line.amount) > 0))} className="btn-primary" data-testid="exp-submit">{busy ? "Saving…" : uploading ? "Uploading receipt…" : expenseId ? "Save and restart approval" : "Submit claim"}</button>

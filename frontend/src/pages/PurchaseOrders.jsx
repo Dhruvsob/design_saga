@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import api, { optionalList } from "../lib/api";
 import PageHero from "../components/PageHero";
 import { formatDate, roundPaise, formatINR, statusLabel } from "../lib/format";
@@ -16,7 +16,8 @@ import { ArrowSquareOut, XCircle, Receipt } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import PdfPreviewModal from "../components/PdfPreview";
 import { usePaged } from "../components/Pager";
-import { formatDetail as fmtErr } from "../lib/errors";
+import ErrorSummary from "../components/ErrorSummary";
+import { errorItems, formatDetail as fmtErr } from "../lib/errors";
 
 const fmtMoney = (n) => formatINR(n);
 
@@ -170,7 +171,8 @@ function CreatePO({ vendors, onClose, onCreated }) {
     vendor_id: vendors[0]?.id || "", project_id: "", expected_delivery: "", payment_terms: "Net 30",
     delivery_address: "", notes: "", lines: [{ item_name: "", description: "", quantity: 1, unit: "nos", unit_price: "", tax_rate: 18 }],
   });
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false); const [formErrors, setFormErrors] = useState([]);
+  const formRef = useRef(null);
   // The order can belong to a project (the API always allowed it; the form had
   // no field), and the project's client-approved selections can become lines.
   const [projects, setProjects] = useState([]);
@@ -204,7 +206,7 @@ function CreatePO({ vendors, onClose, onCreated }) {
   const tax = roundPaise(f.lines.reduce((s, l) => s + roundPaise(lineAmount(l) * Number(l.tax_rate || 0) / 100), 0));
 
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setErr("");
+    e.preventDefault(); setBusy(true); setFormErrors([]);
     try {
       await api.post("/purchase-orders", {
         ...f, project_id: f.project_id || undefined,
@@ -212,13 +214,17 @@ function CreatePO({ vendors, onClose, onCreated }) {
       });
       onCreated();
     } catch (ex) {
-      setErr(fmtErr(ex?.response?.data?.detail, "Create failed"));
+      setFormErrors(errorItems(ex, "Create failed"));
     } finally { setBusy(false); }
   };
 
   return (
     <Modal onClose={onClose} title="New Purchase Order" eyebrow="PROCUREMENT" wide>
-      <form onSubmit={submit} className="space-y-4" data-testid="po-create-form">
+      <form ref={formRef} onSubmit={submit} className="space-y-4" data-testid="po-create-form">
+        <ErrorSummary items={formErrors} formRef={formRef} labels={{
+          vendor_id: "Vendor", project_id: "Project", expected_delivery: "Expected delivery",
+          payment_terms: "Payment terms", delivery_address: "Delivery address", notes: "Notes",
+        }} />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <F label="Vendor *">
             <SearchSelect required data-testid="po-vendor" className="input-flat w-full" value={f.vendor_id} onChange={(e) => setF({...f, vendor_id: e.target.value})}>
@@ -226,8 +232,8 @@ function CreatePO({ vendors, onClose, onCreated }) {
               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </SearchSelect>
           </F>
-          <F label="Expected delivery"><input type="date" aria-label="Expected delivery" className="input-flat w-full" value={f.expected_delivery} onChange={(e) => setF({...f, expected_delivery: e.target.value})} /></F>
-          <F label="Payment terms"><input placeholder="Payment terms" className="input-flat w-full" value={f.payment_terms} onChange={(e) => setF({...f, payment_terms: e.target.value})} /></F>
+          <F label="Expected delivery"><input name="expected_delivery" type="date" aria-label="Expected delivery" className="input-flat w-full" value={f.expected_delivery} onChange={(e) => setF({...f, expected_delivery: e.target.value})} /></F>
+          <F label="Payment terms"><input name="payment_terms" placeholder="Payment terms" className="input-flat w-full" value={f.payment_terms} onChange={(e) => setF({...f, payment_terms: e.target.value})} /></F>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <F label="Project">
@@ -237,7 +243,7 @@ function CreatePO({ vendors, onClose, onCreated }) {
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </SearchSelect>
           </F>
-          <F label="Delivery address"><input placeholder="Delivery address" className="input-flat w-full" value={f.delivery_address} onChange={(e) => setF({...f, delivery_address: e.target.value})} /></F>
+          <F label="Delivery address"><input name="delivery_address" placeholder="Delivery address" className="input-flat w-full" value={f.delivery_address} onChange={(e) => setF({...f, delivery_address: e.target.value})} /></F>
         </div>
         {f.project_id && selections && (notApproved.length > 0 || approved.length > 0) && (
           <div className={`border-l-4 pl-3 py-1 text-sm ${notApproved.length ? "border-[var(--warning)]" : "border-[var(--success)]"}`} role="status" data-testid="po-selection-check">
@@ -279,7 +285,6 @@ function CreatePO({ vendors, onClose, onCreated }) {
           <div className="p-3 bg-[#8B7F6A]/10"><div className="overline text-[10px]">GRAND TOTAL</div><div className="font-mono font-bold text-lg accent-blue">{fmtMoney(subtotal + tax)}</div></div>
         </div>
 
-        {err && <div className="border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-2">{err}</div>}
         <div className="flex gap-2 justify-end">
           <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
           <button disabled={busy || !f.vendor_id} className="btn-primary" data-testid="po-submit">{busy ? "Creating…" : "Create PO"}</button>

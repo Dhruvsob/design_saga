@@ -983,11 +983,6 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
     today = today_d.isoformat()
     soon = (today_d + timedelta(days=14)).isoformat()
     week_ago = (today_d - timedelta(days=7)).isoformat()
-    can_view_revenue = has_permission(user, "finance.read")
-    can_view_collections = can_view_revenue or has_permission(user, "invoices.read")
-    can_view_leads = has_permission(user, "leads.read")
-    can_view_utilization = (has_permission(user, "tasks.read")
-                            and has_permission(user, "employees.read"))
     project_scope, task_scope = await _dashboard_scope_queries(user)
 
     can_tasks = has_permission(user, "tasks.read")
@@ -1119,7 +1114,6 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
 
     tasks_s, projects_s, people_s, leads_s, approvals_s = await asyncio.gather(
         _tasks(), _projects(), _people(), _leads(), _approvals())
-    waiting = sum(a["count"] for a in approvals_s or [])
 
     # Util (team load) — open tasks weighted by priority, as before.
     util: dict = {}
@@ -1130,102 +1124,29 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
             util[n] = util.get(n, 0) + weight.get((t.get("priority") or "medium").lower(), 1)
     utilization = sorted([{"name": k, "load": v} for k, v in util.items()], key=lambda x: -x["load"])
 
-    async def _none():
-        return None
+    waiting = sum(a["count"] for a in approvals_s or [])
 
-    async def _revenue():
-        # Keep revenue sourced from posted journal lines, matching the P&L.
-        rows = await sdb.journal_entries.aggregate([
-            {"$match": {"lines.account_type": "income"}},
-            {"$unwind": "$lines"},
-            {"$match": {"lines.account_type": "income"}},
-            {"$group": {"_id": None,
-                        "debit": {"$sum": "$lines.debit"},
-                        "credit": {"$sum": "$lines.credit"}}},
-        ]).to_list(1)
-        totals = rows[0] if rows else {}
-        return round(float(totals.get("credit") or 0) - float(totals.get("debit") or 0), 2)
+    studio_pulse = {}
+    if has_permission(user, "projects.read"):
+        vis_projects = await sdb.projects.find(
+            merge_query({"archived": {"$ne": True}}, project_scope),
+            {"_id": 0, "id": 1},
+        ).to_list(MAX_LIST_ROWS)
+        pids = [pr["id"] for pr in vis_projects if pr.get("id")]
+        if pids:
+            ffe_sel, ffe_tot, open_snags, pending_appr = await asyncio.gather(
+                sdb.ffe_items.count_documents({"project_id": {"$in": pids}, "status": "Selection Req."}),
+                sdb.ffe_items.count_documents({"project_id": {"$in": pids}}),
+                sdb.snags.count_documents({"project_id": {"$in": pids}, "status": {"$in": ["open", "fixed"]}}),
+                sdb.approvals.count_documents({"project_id": {"$in": pids}, "status": "pending"}),
+            )
+            studio_pulse = {
+                "ffe_selection_req": ffe_sel,
+                "ffe_total_items": ffe_tot,
+                "open_snags": open_snags,
+                "pending_approvals": pending_appr,
+            }
 
-    async def _collections():
-        # Use the same total shown in Collections Due.
-        from routes.accounting import collections_summary
-        return await collections_summary()
-
-    async def _lead_stats():
-        stage_counts: dict = {}
-        sources: dict = {}
-        async for lead in sdb.leads.find({}, {"_id": 0, "stage": 1, "source": 1}):
-            stage = lead.get("stage")
-            stage_counts[stage] = stage_counts.get(stage, 0) + 1
-            source = lead.get("source") or "Other"
-            sources[source] = sources.get(source, 0) + 1
-        return stage_counts, sources
-
-    async def _utilization():
-        weight = {"urgent": 3, "critical": 3, "high": 2, "medium": 1, "low": 1}
-        load = {}
-        async for task in sdb.tasks.find(
-                merge_query({"status": {"$ne": "done"}}, task_scope),
-                {"_id": 0, "assignee_name": 1, "priority": 1}):
-            name = task.get("assignee_name") or "Unassigned"
-            load[name] = load.get(name, 0) + weight.get((task.get("priority") or "medium").lower(), 1)
-        return load
-
-    # Independent reads run concurrently: the slowest one sets the wait, not the sum.
-    async def _studio_pulse():
-        pulse = {}
-        if has_permission(user, "projects.read"):
-            # Scope FF&E / snags / approvals to the user's visible projects.
-            vis_projects = await sdb.projects.find(
-                merge_query({"archived": {"$ne": True}}, project_scope),
-                {"_id": 0, "id": 1},
-            ).to_list(MAX_LIST_ROWS)
-            pids = [pr["id"] for pr in vis_projects if pr.get("id")]
-            if pids:
-                ffe_sel, ffe_tot, open_snags, pending_appr = await asyncio.gather(
-                    sdb.ffe_items.count_documents({"project_id": {"$in": pids}, "status": "Selection Req."}),
-                    sdb.ffe_items.count_documents({"project_id": {"$in": pids}}),
-                    sdb.snags.count_documents({"project_id": {"$in": pids}, "status": {"$in": ["open", "in_progress"]}}),
-                    sdb.approvals.count_documents({"project_id": {"$in": pids}, "status": "pending"}),
-                )
-                pulse = {
-                    "ffe_selection_req": ffe_sel,
-                    "ffe_total_items": ffe_tot,
-                    "open_snags": open_snags,
-                    "pending_approvals": pending_appr,
-                }
-        return pulse
-
-    (active_projects, total_projects, revenue, summary, overdue_tasks,
-     lead_stats, util, studio_pulse) = await asyncio.gather(
-        sdb.projects.count_documents(merge_query(
-            {"stage": {"$nin": ["Handover"]}, "archived": {"$ne": True}}, project_scope)),
-        sdb.projects.count_documents(merge_query(
-            {"archived": {"$ne": True}}, project_scope)),
-        _revenue() if can_view_revenue else _none(),
-        _collections() if can_view_collections else _none(),
-        sdb.tasks.count_documents(merge_query({
-            "status": {"$ne": "done"},
-            "due_date": {"$lt": today, "$ne": None}
-        }, task_scope)),
-        _lead_stats() if can_view_leads else _none(),
-        _utilization() if can_view_utilization else _none(),
-        _studio_pulse(),
-    )
-
-    collection_due = summary["outstanding"] if summary else None
-    unplanned = summary["unplanned_invoices"] if summary else None
-
-    # Pipeline funnel + lead sources
-    pipeline = []
-    sources = {}
-    if lead_stats:
-        stage_counts, sources = lead_stats
-        pipeline = [{"stage": stage, "count": stage_counts.get(stage, 0)}
-                    for stage in PIPELINE_STAGES]
-    source_list = [{"source": k, "count": v} for k, v in sources.items()]
-
-    # Alerts
     alerts = []
     if tasks_s and tasks_s["overdue"]:
         alerts.append({"level": "high", "message": f"{tasks_s['overdue']} task{'' if tasks_s['overdue'] == 1 else 's'} overdue",
@@ -1253,20 +1174,15 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
         "waiting_approval": waiting if approvals_s is not None else None,
         "new_leads_week": leads_s["new_this_week"] if leads_s else None,
     }
-    if can_view_revenue:
-        kpis["revenue"] = revenue
-    if can_view_collections:
-        kpis["collection_due"] = collection_due
     return {
         "date": today,
         "kpis": kpis,
-        "financial_visibility": {
-            "revenue": can_view_revenue,
-            "collections": can_view_collections,
-        },
-        "studio_pulse": studio_pulse or {},
-        "pipeline": pipeline,
-        "sources": source_list,
+        "tasks": tasks_s,
+        "projects": projects_s,
+        "people": people_s,
+        "approvals": approvals_s,
+        "sales": leads_s,
+        "studio_pulse": studio_pulse,
         "alerts": alerts,
         "utilization": utilization,
         "sections": {"tasks": can_tasks, "projects": can_projects, "people": can_people,
@@ -1964,7 +1880,7 @@ async def get_project(project_id: str, request: Request,
         sdb.ffe_items.count_documents({"project_id": project_id, "status": "Selection Req."}),
         sdb.drawings.count_documents({"project_id": project_id}) if has_permission(user, "files.read") else asyncio.sleep(0, result=0),
         sdb.project_selections.count_documents({"project_id": project_id}),
-        sdb.snags.count_documents({"project_id": project_id, "status": {"$in": ["open", "in_progress"]}}),
+        sdb.snags.count_documents({"project_id": project_id, "status": {"$in": ["open", "fixed"]}}),
         sdb.approvals.count_documents({"project_id": project_id, "status": "pending"}),
     )
     p["counts"] = {
