@@ -14,14 +14,9 @@ import { toast } from "sonner";
 import { ArrowSquareOut, XCircle, Receipt } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import PdfPreviewModal from "../components/PdfPreview";
+import { formatDetail as fmtErr } from "../lib/errors";
 
 const fmtMoney = (n) => formatINR(n);
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 
 const STATUS_TONE = {
   draft: "bg-[var(--line-soft)] text-[var(--ink-2)]",

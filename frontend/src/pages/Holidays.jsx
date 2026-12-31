@@ -4,7 +4,8 @@ import api from "../lib/api";
 import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
 import { dateForInput } from "../lib/format";
-import { Calendar, Plus, Trash, ArrowsClockwise } from "@phosphor-icons/react";
+import { errText } from "../lib/errors";
+import { Calendar, Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { askForm, confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 import PageHero from "../components/PageHero";
@@ -39,6 +40,7 @@ export default function Holidays() {
     date: "", name: "", kind: "company", recurring: false, description: "",
   });
   const canCreate = hasPerm("holidays.create");
+  const canUpdate = hasPerm("holidays.update");
   const canDelete = hasPerm("holidays.delete");
 
   const load = useCallback(async () => {
@@ -49,6 +51,8 @@ export default function Holidays() {
       );
       setRows(data.holidays || []);
       setOffs(data.weekly_off_dates || []);
+    } catch (e) {
+      toast.error(errText(e, "Could not load holidays"));
     } finally {
       setLoading(false);
     }
@@ -123,11 +127,40 @@ export default function Holidays() {
     load();
   };
 
+  const edit = async (h) => {
+    const v = await askForm({
+      title: `Edit ${h.name}`,
+      body: "Changes apply immediately to attendance and payroll for this date.",
+      fields: [
+        { name: "date", label: "Date", type: "date", required: true, defaultValue: h.date },
+        { name: "name", label: "Holiday name", required: true, defaultValue: h.name },
+        { name: "kind", label: "Type", type: "select", defaultValue: h.kind || "company",
+          options: KINDS.map((k) => ({ value: k.id, label: k.label })) },
+        { name: "description", label: "Notes (optional)", defaultValue: h.description || "" },
+      ],
+      confirmLabel: "Save changes",
+    });
+    if (!v) return;
+    try {
+      await api.patch(`/holidays/${h.id}`, {
+        date: v.date, name: String(v.name || "").trim(), kind: v.kind, description: v.description || "",
+      });
+      toast.success("Holiday updated");
+      load();
+    } catch (e) {
+      toast.error(errText(e, "Could not update holiday"));
+    }
+  };
+
   const del = async (id) => {
     if (!await confirmAction("Delete this holiday?")) return;
-    await api.delete(`/holidays/${id}`);
-    toast.success("Deleted");
-    load();
+    try {
+      await api.delete(`/holidays/${id}`);
+      toast.success("Deleted");
+      load();
+    } catch (e) {
+      toast.error(errText(e, "Could not delete holiday"));
+    }
   };
 
   return (
@@ -225,6 +258,8 @@ export default function Holidays() {
                       </td>
                       <td className="py-1.5 text-right">
                         <RowActions label={h.name} testid={`holiday-actions-${h.id}`} actions={[
+                          { label: "Edit", icon: PencilSimple, onSelect: () => edit(h), testid: `holiday-edit-${h.id}`,
+                            hidden: !(canUpdate && !h.materialized_from_recurring) },
                           { label: "Delete", icon: Trash, danger: true, onSelect: () => del(h.id), testid: `holiday-delete-${h.id}`,
                             hidden: !(canDelete && !h.materialized_from_recurring) },
                         ]} />

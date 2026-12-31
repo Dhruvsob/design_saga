@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
 import { safeExternalUrl } from "../lib/url";
 import { formatDate, formatINR, statusLabel } from "../lib/format";
+import { formatDetail as fmtErr } from "../lib/errors";
 import {
   Receipt, Plus, Warning, Check, X, ThumbsUp, ThumbsDown, Wallet,
   PencilSimple, Trash, Camera, Paperclip, LinkSimple, FilePdf,
@@ -13,12 +14,6 @@ import { confirmAction } from "../lib/confirm";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
 
 const fmtMoney = (n) => formatINR(n);
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 
 const STATUS_TONE = {
   draft: "bg-[var(--line-soft)] text-[var(--ink-2)]",

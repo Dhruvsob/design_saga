@@ -12,13 +12,7 @@ import {
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
 import PlatformBilling from "../components/PlatformBilling";
-
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
+import { formatDetail as fmtErr } from "../lib/errors";
 
 function fmtMoney(n) {
   return "₹" + (n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });

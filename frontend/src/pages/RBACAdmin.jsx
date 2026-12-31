@@ -5,6 +5,7 @@ import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
 import { formatDate } from "../lib/format";
+import { formatDetail as fmtErr } from "../lib/errors";
 import {
   ShieldCheck, CaretDown, Info, UserPlus, Key, Check, X, Warning,
   LockKeyOpen, FloppyDisk, ArrowCounterClockwise, Sliders, Copy, LinkSimple,
@@ -20,13 +21,6 @@ const ROLE_DESCRIPTIONS = {
   Employee:       "Reads projects/tasks/clients. Updates own tasks.",
   Client:         "No studio panel access (portal-only via share link).",
 };
-
-function fmtErr(detail, fb = "Failed") {
-  if (!detail) return fb;
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) return detail.map((e) => e?.msg || String(e)).join(" · ");
-  return typeof detail === "object" ? (detail.msg || fb) : String(detail);
-}
 
 export default function RBACAdmin() {
   const { user: me, refresh, isSuperAdmin } = useAuth();

@@ -10,13 +10,8 @@ import {
 } from "@phosphor-icons/react";
 import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
+import { formatDetail as fmtErr } from "../lib/errors";
 
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 const fmtMoney = (n) => formatINR(n);
 const fmtDate = formatDate;
 

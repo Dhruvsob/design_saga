@@ -116,6 +116,9 @@ jobs:
           tests/test_fee_basis.py
           tests/test_payroll_proration.py
           tests/test_selections_and_quote_acceptance.py
+          tests/test_operations_hub.py
+          tests/test_holidays_update.py
+          tests/test_entitlements.py
 
   frontend:
     runs-on: ubuntu-latest
