@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { API } from "../lib/api";
+import { formatDetail as fmtErr } from "../lib/errors";
 import SignaturePad from "../components/SignaturePad";
 import { confirmAction } from "../lib/confirm";
 import { useAuth } from "../context/AuthContext";
@@ -22,13 +23,6 @@ const STAMP_INKS = [
 
 const BRAND_PDF_COLOUR = "#76705E";   // matches backend core.pdf_brand.BRAND_PRIMARY
 const LEGACY_PDF_BLUE = "#002FA7";
-
-function fmtErr(d, fb = "Failed") {
-  if (!d) return fb;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((e) => e?.msg || String(e)).join(" · ");
-  return d?.msg || String(d);
-}
 
 export default function CompanySettings() {
   const { currentOrg, refreshOrg } = useAuth();

@@ -10,6 +10,16 @@ const FIELD = (loc) => {
   return words.charAt(0).toUpperCase() + words.slice(1) + ": ";
 };
 
+export function formatDetail(d, fallback = "Failed") {
+  if (!d) return fallback;
+  if (typeof d === "string") return d.trim() || fallback;
+  if (Array.isArray(d)) {
+    const text = d.map((e) => (e?.msg ? `${FIELD(e.loc)}${String(e.msg).replace(/^Value error, /, "")}` : String(e))).join(" · ");
+    return text || fallback;
+  }
+  return typeof d === "object" ? (d.msg || d.message || fallback) : String(d);
+}
+
 export function errText(e, fallback = "Something went wrong. Please try again.") {
   const d = e?.response?.data?.detail;
   if (typeof d === "string" && d.trim()) return d;
