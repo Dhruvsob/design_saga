@@ -983,6 +983,11 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
     today = today_d.isoformat()
     soon = (today_d + timedelta(days=14)).isoformat()
     week_ago = (today_d - timedelta(days=7)).isoformat()
+    can_view_revenue = has_permission(user, "finance.read")
+    can_view_collections = can_view_revenue or has_permission(user, "invoices.read")
+    can_view_leads = has_permission(user, "leads.read")
+    can_view_utilization = (has_permission(user, "tasks.read")
+                            and has_permission(user, "employees.read"))
     project_scope, task_scope = await _dashboard_scope_queries(user)
 
     can_tasks = has_permission(user, "tasks.read")
@@ -1114,6 +1119,7 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
 
     tasks_s, projects_s, people_s, leads_s, approvals_s = await asyncio.gather(
         _tasks(), _projects(), _people(), _leads(), _approvals())
+    waiting = sum(a["count"] for a in approvals_s or [])
 
     # Util (team load) — open tasks weighted by priority, as before.
     util: dict = {}
@@ -1123,6 +1129,47 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
             n = t.get("assignee_name") or "Unassigned"
             util[n] = util.get(n, 0) + weight.get((t.get("priority") or "medium").lower(), 1)
     utilization = sorted([{"name": k, "load": v} for k, v in util.items()], key=lambda x: -x["load"])
+
+    async def _none():
+        return None
+
+    async def _revenue():
+        # Keep revenue sourced from posted journal lines, matching the P&L.
+        rows = await sdb.journal_entries.aggregate([
+            {"$match": {"lines.account_type": "income"}},
+            {"$unwind": "$lines"},
+            {"$match": {"lines.account_type": "income"}},
+            {"$group": {"_id": None,
+                        "debit": {"$sum": "$lines.debit"},
+                        "credit": {"$sum": "$lines.credit"}}},
+        ]).to_list(1)
+        totals = rows[0] if rows else {}
+        return round(float(totals.get("credit") or 0) - float(totals.get("debit") or 0), 2)
+
+    async def _collections():
+        # Use the same total shown in Collections Due.
+        from routes.accounting import collections_summary
+        return await collections_summary()
+
+    async def _lead_stats():
+        stage_counts: dict = {}
+        sources: dict = {}
+        async for lead in sdb.leads.find({}, {"_id": 0, "stage": 1, "source": 1}):
+            stage = lead.get("stage")
+            stage_counts[stage] = stage_counts.get(stage, 0) + 1
+            source = lead.get("source") or "Other"
+            sources[source] = sources.get(source, 0) + 1
+        return stage_counts, sources
+
+    async def _utilization():
+        weight = {"urgent": 3, "critical": 3, "high": 2, "medium": 1, "low": 1}
+        load = {}
+        async for task in sdb.tasks.find(
+                merge_query({"status": {"$ne": "done"}}, task_scope),
+                {"_id": 0, "assignee_name": 1, "priority": 1}):
+            name = task.get("assignee_name") or "Unassigned"
+            load[name] = load.get(name, 0) + weight.get((task.get("priority") or "medium").lower(), 1)
+        return load
 
     # Independent reads run concurrently: the slowest one sets the wait, not the sum.
     async def _studio_pulse():
@@ -1206,6 +1253,10 @@ async def dashboard_stats(request: Request, session_token: Optional[str] = Cooki
         "waiting_approval": waiting if approvals_s is not None else None,
         "new_leads_week": leads_s["new_this_week"] if leads_s else None,
     }
+    if can_view_revenue:
+        kpis["revenue"] = revenue
+    if can_view_collections:
+        kpis["collection_due"] = collection_due
     return {
         "date": today,
         "kpis": kpis,
