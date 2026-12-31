@@ -280,6 +280,7 @@ def test_every_api_route_has_authentication_or_reviewed_public_delegation():
         # (core.portal.resolve, tenant-bound, rate-limited).
         "portal_approval_file", "portal_decide",
         "portal_transmittal_file", "portal_transmittal_pdf", "portal_acknowledge",
+        "portal_ffe_media", "portal_ffe_pdf",
     }
     auth_calls = {"require_user", "require_super_admin", "get_current_user", "require_platform_owner"}
     backend = Path(__file__).resolve().parents[1]

@@ -67,6 +67,16 @@ class _Cursor:
     async def to_list(self, _n=None):
         return [copy.deepcopy(r) for r in self.rows]
 
+    def __aiter__(self):
+        self._iter = iter([copy.deepcopy(r) for r in self.rows])
+        return self
+
+    async def __anext__(self):
+        try:
+            return next(self._iter)
+        except StopIteration:
+            raise StopAsyncIteration
+
 
 class _Coll:
     def __init__(self, rows=None, org=None):
