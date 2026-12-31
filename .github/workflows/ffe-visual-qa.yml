@@ -9,12 +9,18 @@ name: FF&E Visual QA & PDF Preview
 
 on:
   workflow_dispatch:
+  # GitHub requires workflow_dispatch-only files to exist on the default branch (main).
+  # To stay exclusively on feat/ffe-schedule without touching main, allow triggering
+  # via push to feat/ffe-schedule only when the commit message includes [run-ffe-visual-qa].
+  push:
+    branches: [feat/ffe-schedule]
 
 permissions:
   contents: read
 
 jobs:
   visual-qa:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-ffe-visual-qa]')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
