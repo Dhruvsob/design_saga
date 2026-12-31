@@ -284,7 +284,7 @@ test("1st and 4th Saturdays are added as holidays in one go, without duplicates"
   // Desktop and mobile share one tenant per run: whichever project runs second finds them already added.
   await expect(page.getByText(/Added \d+ Saturday holidays|Those Saturdays were already added/)).toBeVisible({ timeout: 30000 });
   const ctx = await api("admin");
-  const year = new Date().getFullYear();
+  const year = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric" }).format(new Date());
   const list = (await json(ctx.get(`/api/holidays?year=${year}`))).holidays.filter((h) => /Saturday$/.test(h.name));
   expect(list.length).toBe(24);
   for (const h of list) expect(new Date(`${h.date}T00:00:00Z`).getUTCDay()).toBe(6);
