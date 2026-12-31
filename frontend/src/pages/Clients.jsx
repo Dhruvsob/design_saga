@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
+import { downloadCsv } from "../lib/csv";
 import { errText } from "../lib/errors";
 import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
 import PageHero from "../components/PageHero";
 import { formatDate } from "../lib/format";
 import {
-  Plus, MagnifyingGlass, PencilSimple, Archive, ArrowCounterClockwise, CaretRight, X,
+  Plus, MagnifyingGlass, PencilSimple, Archive, ArrowCounterClockwise, CaretRight, X, DownloadSimple,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
 import { confirmNotDuplicate } from "../lib/duplicateCheck";
@@ -116,6 +117,16 @@ export default function Clients() {
     }
   };
 
+  const exportCsv = () => {
+    downloadCsv(
+      "clients.csv",
+      ["Name", "Type", "Company", "Email", "Phone", "Address", "Added"],
+      filtered.map((c) => [
+        c.name, c.client_type || "", c.company || "", c.email || "", c.phone || "", c.address || "", formatDate(c.created_at, ""),
+      ]),
+    );
+  };
+
   return (
     <div className="space-y-6" data-testid="clients-page">
       <PageHero
@@ -124,6 +135,9 @@ export default function Clients() {
         kicker="Click a client to open their profile — projects, invoices and ledger in one place."
         count={filtered.length}
       >
+        <button type="button" onClick={exportCsv} disabled={!filtered.length} className="btn-ghost text-xs">
+          <DownloadSimple size={14} /> Export CSV
+        </button>
         {canCreate && (
           <button
             onClick={() => { setShowForm(!showForm); setEditing(null); setForm(EMPTY); }}

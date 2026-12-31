@@ -574,3 +574,16 @@ test("old entry text shows the payment method in plain words", () => {
   assert.equal(plainEntryText("Fee for the via_duct project"), "Fee for the via_duct project");
   assert.equal(plainEntryText(null), null);
 });
+
+test("buildCsv escapes quotes and neutralizes spreadsheet formula injection", async () => {
+  const { buildCsv } = await import("./csv.js");
+  const out = buildCsv(["Name", "Formula", "Amount"], [
+    ['Alice "A"', "=CMD|'/c calc'!A0", 1250],
+    ["Bob", "+SUM(1,2)", "-50"],
+  ]);
+  assert.equal(out, [
+    '"Name","Formula","Amount"',
+    '"Alice ""A""","\'=CMD|\'/c calc\'!A0","1250"',
+    '"Bob","\'+SUM(1,2)","\'-50"',
+  ].join("\r\n"));
+});

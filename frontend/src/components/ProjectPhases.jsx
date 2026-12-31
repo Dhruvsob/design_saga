@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckSquare, Square, Warning } from "@phosphor-icons/react";
 import api from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 import { dateForInput, formatDate, formatINR, roundPaise } from "../lib/format";
 import { feeCalc } from "../lib/fees";
 import { gateSummary } from "../lib/phaseGate";
@@ -99,10 +100,12 @@ function StageGate({ phase, canEdit, stage, onChange }) {
  * only to users who can see project financials.
  */
 export default function ProjectPhases({ projectId, project, canEdit, canSeeFinancials, onChanged }) {
+  const { currentOrg } = useAuth();
+  const isConsultancy = (currentOrg?.business_mode || "hybrid").toLowerCase() === "consultancy";
   const [data, setData] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [stages, setStages] = useState([]);
-  const [choice, setChoice] = useState(project?.engagement_type === "turnkey" ? "turnkey" : "consultancy");
+  const [choice, setChoice] = useState(isConsultancy || project?.engagement_type !== "turnkey" ? "consultancy" : "turnkey");
   const [startDate, setStartDate] = useState(project?.start_date || dateForInput(new Date()));
   const [withMilestones, setWithMilestones] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -114,7 +117,7 @@ export default function ProjectPhases({ projectId, project, canEdit, canSeeFinan
       setData(res);
       if (!res.phases.length) {
         const { data: tpl } = await api.get("/project-phase-templates");
-        setTemplates(tpl);
+        setTemplates((tpl || []).filter((t) => !(isConsultancy && t.key === "turnkey")));
       }
       setError("");
     } catch (e) {

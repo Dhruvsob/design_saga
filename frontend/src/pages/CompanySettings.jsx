@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import api, { API } from "../lib/api";
 import SignaturePad from "../components/SignaturePad";
 import { confirmAction } from "../lib/confirm";
@@ -208,9 +209,16 @@ export default function CompanySettings() {
         eyebrow="ADMIN / COMPANY"
         title="Company settings"
         kicker={org?.business_mode
-          ? `Business mode: ${(org.business_mode || "hybrid").toUpperCase()} · Logo, colours and company info flow into the sidebar, login screen, PDFs and every export.`
+          ? `${(org.business_mode || "hybrid").toUpperCase()} mode · ${
+            org.business_mode === "consultancy"
+              ? "Design-only studio (Purchase Orders, GRNs & Vendor Billing hidden)."
+              : org.business_mode === "turnkey"
+              ? "End-to-end delivery (Procurement, POs, GRNs & Vendor Billing active)."
+              : "Hybrid workspace (choose Consultancy or Turnkey per project)."
+          }`
           : "Logo, colours and company info flow into the sidebar, login screen, PDFs and every export."}
       >
+        <Link to="/admin/rbac" className="btn-ghost text-xs">Team &amp; Roles</Link>
         {saved && (
           <span className="text-xs text-[var(--success)] font-mono flex items-center gap-1" data-testid="saved-indicator">
             <Check size={13} /> SAVED

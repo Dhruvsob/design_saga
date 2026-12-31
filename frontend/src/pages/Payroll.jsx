@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  CaretLeft, CaretRight, ClockCounterClockwise, FileText, MagnifyingGlass, Money,
+  CaretLeft, CaretRight, ClockCounterClockwise, DownloadSimple, FileText, MagnifyingGlass, Money,
   PencilSimple, UserCircle, Warning, X,
 } from "@phosphor-icons/react";
 import api from "../lib/api";
@@ -13,6 +13,7 @@ import PdfPreviewModal from "../components/PdfPreview";
 import { EmptyRow, SkeletonRows } from "../components/TableState";
 import { PaySalaryBlock, cancelSalaryRun, editSalaryRun, salarySlipPath } from "../components/SalaryPayment";
 import { useAuth } from "../context/AuthContext";
+import { downloadCsv } from "../lib/csv";
 import { dateForInput, formatDate, formatINR } from "../lib/format";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
@@ -146,6 +147,25 @@ export default function Payroll() {
   const edit = async (row) => { if (await editSalaryRun(row.run)) load(); };
   const cancel = async (row) => { if (await cancelSalaryRun(row.run)) load(); };
 
+  const exportCsv = () => {
+    downloadCsv(
+      `payroll-${ym.y}-${String(ym.m).padStart(2, "0")}.csv`,
+      ["Employee", "Code", "Department", "Monthly Salary", "Payable Days", "LOP Days", "Deductions", "Net Payable", "Status", "Paid Date"],
+      visible.map((r) => [
+        r.employee_name,
+        r.employee_code || "",
+        r.department || "",
+        r.monthly_salary ?? "",
+        r.payable_days ?? "",
+        r.lop_days ?? "",
+        r.deduction ?? "",
+        r.run ? r.run.net : r.net_payable,
+        r.run ? r.run.status : (r.salary_configured ? "to_pay" : "salary_not_set"),
+        r.run ? formatDate(r.run.payment_date || r.run.paid_at, "") : "",
+      ]),
+    );
+  };
+
   return (
     <div className="space-y-6" data-testid="payroll-page">
       <PageHero
@@ -173,6 +193,9 @@ export default function Payroll() {
             This month
           </button>
         )}
+        <button type="button" className="btn-ghost text-xs" onClick={exportCsv} disabled={!visible.length} data-testid="payroll-export-csv">
+          <DownloadSimple size={14} /> Export CSV
+        </button>
       </PageHero>
 
       {/* Month summary */}

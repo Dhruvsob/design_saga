@@ -6,9 +6,10 @@ import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import {
   Plus, MagnifyingGlass, Star, Buildings, Phone, Envelope, CurrencyInr,
-  CaretRight, X, HardHat, PencilSimple, Archive,
+  CaretRight, X, HardHat, PencilSimple, Archive, DownloadSimple,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import { downloadCsv } from "../lib/csv";
 import { errText } from "../lib/errors";
 import { confirmNotDuplicate } from "../lib/duplicateCheck";
 import { amountOrZero, typedNumber } from "../lib/numbers";
@@ -110,10 +111,25 @@ export default function Vendors() {
     }
   };
 
+  const exportCsv = () => {
+    downloadCsv(
+      "vendors.csv",
+      ["Name", "Company", "Type", "Category", ...(canSeeContacts ? ["Phone", "Email", "City"] : []), "Rating", "Outstanding"],
+      rows.map((v) => [
+        v.name, v.company || "", AGENCY_LABELS[v.agency_type] || v.agency_type || "",
+        v.category || "", ...(canSeeContacts ? [v.phone || "", v.email || "", v.city || ""] : []),
+        v.rating || "", v.outstanding || 0,
+      ]),
+    );
+  };
+
   return (
     <div className="space-y-6" data-testid="vendors-page">
       <PageHero title="Vendors" count={loaded ? rows.length : undefined}
         kicker="Contractors, agencies and suppliers, with their bills, payments, vendor incentives and ratings.">
+        <button type="button" onClick={exportCsv} disabled={!rows.length} className="btn-ghost text-xs">
+          <DownloadSimple size={14} /> Export CSV
+        </button>
         {canCreate && (
           <button
             onClick={() => setShowForm(!showForm)}
