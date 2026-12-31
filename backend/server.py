@@ -1880,7 +1880,7 @@ async def get_project(project_id: str, request: Request,
         sdb.ffe_items.count_documents({"project_id": project_id, "status": "Selection Req."}),
         sdb.drawings.count_documents({"project_id": project_id}) if has_permission(user, "files.read") else asyncio.sleep(0, result=0),
         sdb.project_selections.count_documents({"project_id": project_id}),
-        sdb.snags.count_documents({"project_id": project_id, "status": {"$in": ["open", "in_progress"]}}),
+        sdb.snags.count_documents({"project_id": project_id, "status": {"$in": ["open", "fixed"]}}),
         sdb.approvals.count_documents({"project_id": project_id, "status": "pending"}),
     )
     p["counts"] = {
