@@ -5,7 +5,7 @@ import {
   Plus, X, FileArrowUp, CheckCircle, XCircle, ChatText, PencilSimple, Archive, ArrowCounterClockwise,
   ClockCounterClockwise, FileXls, Trash, ArrowSquareOut, PaperPlaneTilt, Eye,
 } from "@phosphor-icons/react";
-import api from "../lib/api";
+import api, { API } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { formatDate } from "../lib/format";
 import { askForm, confirmAction } from "../lib/confirm";
@@ -200,7 +200,7 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
                   <td className="p-3 font-mono">{cur ? cur.rev : "—"}{d.revision_count > 1 && <span className="text-[10px] text-[var(--ink-3)]"> of {d.revision_count}</span>}
                     {/* A newer draft does not replace the construction set: say which sheet the site uses. */}
                     {d.site_copy_differs && (
-                      <a href={`/api/drawings/${d.id}/revisions/${d.site_copy.rev}/file`} target="_blank" rel="noreferrer"
+                      <a href={`${API}/drawings/${d.id}/revisions/${d.site_copy.rev}/file`} target="_blank" rel="noopener noreferrer"
                          className="block mt-1 font-sans text-[11px] font-semibold text-[var(--success)] hover:underline whitespace-nowrap"
                          data-testid={`drawing-site-copy-${d.number}`}>
                         On site: rev {d.site_copy.rev} ({purposes[d.site_copy.purpose] || d.site_copy.purpose})
@@ -223,7 +223,7 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
                       { label: "Preview", icon: Eye, hidden: !cur || !url, onSelect: () => showRev(d, cur), testid: `drawing-preview-${d.number}` },
                       { label: "Open current PDF", icon: ArrowSquareOut, hidden: !url, onSelect: () => window.open(url, "_blank", "noopener") },
                       { label: `Open site copy (rev ${d.site_copy?.rev})`, icon: ArrowSquareOut, hidden: !d.site_copy_differs,
-                        onSelect: () => window.open(`/api/drawings/${d.id}/revisions/${d.site_copy.rev}/file`, "_blank", "noopener") },
+                        onSelect: () => window.open(`${API}/drawings/${d.id}/revisions/${d.site_copy.rev}/file`, "_blank", "noopener,noreferrer") },
                       { label: "Ask client to approve", icon: PaperPlaneTilt, hidden: !(canDecide && cur?.status === "issued" && !d.archived && !waiting[`${d.id}:${cur.rev}`]), onSelect: () => askClient(d), testid: `drawing-ask-client-${d.number}` },
                       { label: "Approve", icon: CheckCircle, hidden: !(canDecide && cur?.status === "issued"), onSelect: () => decide(d, "approved"), testid: `drawing-approve-${d.number}` },
                       { label: "Ask for changes", icon: XCircle, hidden: !(canDecide && cur?.status === "issued"), onSelect: () => decide(d, "rejected") },

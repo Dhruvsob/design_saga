@@ -26,6 +26,8 @@ export default function Loans() {
   const [accounts, setAccounts] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const canCreate = hasPerm("finance.create") || hasPerm("loans.create");
@@ -75,16 +77,30 @@ export default function Loans() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2">
+        {[["all", "All"], ["active", "Active"], ["closed", "Closed"]].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setStatusFilter(id)}
+            className={`px-3 py-1.5 text-xs rounded-full border transition ${statusFilter === id ? "bg-[var(--ink)] text-white border-[var(--ink)]" : "bg-white text-[var(--ink-2)] border-[var(--line)]"}`}>
+            {label}
+          </button>
+        ))}
+        <input className="input-flat ml-auto min-w-[220px]" placeholder="Search lender, type or account…"
+          value={search} onChange={(e) => setSearch(e.target.value)} data-testid="loans-search" />
+      </div>
+
       <div className="card-flat p-0 overflow-hidden">
         <div className="p-6 pb-4"><div className="overline">LOAN LEDGER · {loans.length}</div></div>
-        <div className="overflow-x-auto">
         <div className="overflow-x-auto"><table className="w-full min-w-[900px]" data-testid="loans-table">
           <thead className="bg-[var(--surface-2)] border-y border-[var(--line)]"><tr className="text-left">
             <Th>Lender</Th><Th>Type</Th><Th>Principal</Th><Th>Rate</Th>
             <Th>Tenure</Th><Th>EMI</Th><Th>Outstanding</Th><Th>Next Due</Th><Th>Status</Th>
           </tr></thead>
           <tbody>
-            {loans.map((l) => (
+            {loans.filter((l) => {
+              if (statusFilter !== "all" && (l.status || "active") !== statusFilter) return false;
+              const q = search.trim().toLowerCase();
+              return !q || `${l.lender_name} ${l.loan_type} ${l.account_number || ""}`.toLowerCase().includes(q);
+            }).map((l) => (
               <tr key={l.id} className="row-hover border-b border-[var(--line-soft)] cursor-pointer"
                   onClick={() => setDetail(l.id)} data-testid={`loan-row-${l.id}`}>
                 <Td>
@@ -114,7 +130,6 @@ export default function Loans() {
             )}
           </tbody>
         </table></div>
-        </div>
       </div>
 
       {showCreate && <CreateLoanModal accounts={accounts}

@@ -7,6 +7,7 @@ import useMasterData from "../hooks/useMasterData";
 import { Plus, ArrowRight, Trash, DotsSixVertical, PencilSimple, Eye, X, Check, ClockCounterClockwise, NotePencil } from "@phosphor-icons/react";
 import PageHero from "../components/PageHero";
 import { formatDateTime, statusLabel } from "../lib/format";
+import { errText } from "../lib/errors";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 
@@ -64,10 +65,15 @@ export default function Leads() {
       || (email && String(l.email || "").trim().toLowerCase() === email));
     if (dupe && !await confirmAction(
       `${dupe.name} is already a lead with this ${phone && digits(dupe.phone) === phone ? "phone number" : "email"} (stage: ${dupe.stage || "New"}). Add another lead anyway?`)) return;
-    await api.post("/leads", { ...form, budget: Number(form.budget || 0) });
-    setShowForm(false);
-    setForm({ name: "", email: "", phone: "", source: "Website", project_type: "Residential", budget: "", location: "", stage: "New" });
-    load();
+    try {
+      await api.post("/leads", { ...form, budget: Number(form.budget || 0) });
+      setShowForm(false);
+      setForm({ name: "", email: "", phone: "", source: "Website", project_type: "Residential", budget: "", location: "", stage: "New" });
+      toast.success("Lead added");
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not add lead"));
+    }
   };
 
   const drop = async (stage) => {

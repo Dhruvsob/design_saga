@@ -7,7 +7,7 @@ import CommentsPanel from "../components/CommentsPanel";
 import { dateForInput, formatDate, formatDateTime } from "../lib/format";
 import {
   ArrowLeft, Trash, Bell, Clock, Plus, PaperclipHorizontal, LinkSimple,
-  ClockCounterClockwise, Users, Buildings, Warning, ChatCircleText,
+  ClockCounterClockwise, Users, Buildings, Warning, ChatCircleText, Stack, ArrowSquareOut,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
 
@@ -84,6 +84,22 @@ export default function TaskDetail() {
           <Users size={16} weight="fill" />
           <span className="font-semibold">Task assigned to me{task.assigned_by_name ? ` by ${task.assigned_by_name}` : ""}</span>
           <span className="text-[#4B5F9E]">— update the status below when you make progress.</span>
+        </div>
+      )}
+
+      {task.ffe_item_id && task.project_id && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--line-strong)] bg-[var(--surface-2)] px-4 py-2.5 rounded-lg text-sm" data-testid="linked-ffe-banner">
+          <span className="flex items-center gap-2">
+            <Stack size={16} className="text-[var(--accent-strong)]" />
+            <span>
+              Linked to FF&amp;E item <b>{task.ffe_item_code || task.ffe_item_id}</b>
+              {task.project_name ? <> in <b>{task.project_name}</b></> : null}
+            </span>
+          </span>
+          <button type="button" onClick={() => navigate(`/projects/${task.project_id}?tab=FF%26E%20Schedule`)}
+            className="btn-ghost text-xs py-1 px-2.5 inline-flex items-center gap-1">
+            Open in FF&amp;E Schedule <ArrowSquareOut size={12} />
+          </button>
         </div>
       )}
 

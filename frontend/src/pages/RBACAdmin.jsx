@@ -77,8 +77,7 @@ export default function RBACAdmin() {
   const decidePending = async (userId, decision, role) => {
     setSavingId(userId);
     try {
-      await api.post(`/rbac/users/${userId}/${decision === "approve" ? "approve" : "approve"}`,
-                     { decision, role });
+      await api.post(`/rbac/users/${userId}/approve`, { decision, role });
       await load();
     } catch (e) {
       setError(fmtErr(e?.response?.data?.detail, "Failed"));
@@ -113,6 +112,9 @@ export default function RBACAdmin() {
         kicker="Role-based access control. Admin-only zone."
         count={users.length}
       >
+        <Link to="/employees" className="btn-ghost" data-testid="employees-cross-link">
+          Employees Directory
+        </Link>
         <Link to="/settings/company" className="btn-ghost" data-testid="master-data-link">
           <Sliders size={14} /> Dropdown lists (Master Data)
         </Link>

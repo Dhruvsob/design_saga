@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import api from "../lib/api";
 import { toast } from "sonner";
 import { useAuth } from "../context/AuthContext";
@@ -21,7 +22,16 @@ const kindMeta = (id) => KINDS.find((k) => k.id === id) || KINDS[3];
 export default function Holidays() {
   const { hasPerm } = useAuth();
   const currentYear = Number(dateForInput(new Date()).slice(0, 4));
-  const [year, setYear] = useState(currentYear);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const parsedYear = Number(searchParams.get("year"));
+  const [year, setYearState] = useState(parsedYear >= 2000 && parsedYear <= 2100 ? parsedYear : currentYear);
+  const setYear = (next) => {
+    setYearState(next);
+    const p = new URLSearchParams(searchParams);
+    p.set("year", String(next));
+    setSearchParams(p, { replace: true });
+  };
+  const [search, setSearch] = useState("");
   const [rows, setRows] = useState([]);
   const [offs, setOffs] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -47,13 +57,14 @@ export default function Holidays() {
   useEffect(() => { load(); }, [load]);
 
   const grouped = useMemo(() => {
+    const q = search.trim().toLowerCase();
     const g = {};
-    rows.forEach((r) => {
+    rows.filter((r) => !q || `${r.name} ${r.kind} ${r.date}`.toLowerCase().includes(q)).forEach((r) => {
       const m = r.date.slice(0, 7);
       (g[m] = g[m] || []).push(r);
     });
     return g;
-  }, [rows]);
+  }, [rows, search]);
 
   const create = async () => {
     if (!form.date || !form.name.trim()) {
@@ -179,6 +190,19 @@ export default function Holidays() {
           </button>
         </div>
       </div>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {KINDS.map((k) => {
+          const cnt = rows.filter((r) => r.kind === k.id).length;
+          return (
+            <span key={k.id} className="text-xs px-2.5 py-1 rounded-full border border-[var(--line)] bg-white" style={{ color: k.color }}>
+              {k.label}: <b>{cnt}</b>
+            </span>
+          );
+        })}
+        <input className="input-flat ml-auto min-w-[200px]" placeholder="Search holidays…"
+          value={search} onChange={(e) => setSearch(e.target.value)} data-testid="holiday-search" />
+      </div>
 
       {loading && <div className="overline">LOADING…</div>}
 

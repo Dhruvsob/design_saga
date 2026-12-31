@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
@@ -53,6 +53,7 @@ export default function TasksBoard() {
   const { hasPerm } = useAuth();
   const canCreateTask = hasPerm("tasks.create");
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [vendors, setVendors] = useState([]);
@@ -63,7 +64,16 @@ export default function TasksBoard() {
   const [taskType, setTaskType] = useState("all");  // all | employee | vendor
   const [q, setQ] = useState("");
   const [mineOnly, setMineOnly] = useState(false);
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [overdueOnly, setOverdueOnly] = useState(() => searchParams.get("filter") === "overdue");
+  const [filters, setFilters] = useState(() => ({
+    ...EMPTY_FILTERS,
+    project_id: searchParams.get("project") || "",
+  }));
+  useEffect(() => {
+    const p = searchParams.get("project");
+    if (p !== null) setFilters((cur) => ({ ...cur, project_id: p }));
+    if (searchParams.get("filter") === "overdue") setOverdueOnly(true);
+  }, [searchParams]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_TASK);
@@ -88,8 +98,10 @@ export default function TasksBoard() {
   useEffect(() => { loadAll(); }, []);
 
   const filtered = useMemo(() => {
+    const todayIso = dateForInput(new Date());
     let rows = tasks;
     if (mineOnly) rows = rows.filter((t) => t.assigned_to_me);
+    if (overdueOnly) rows = rows.filter((t) => t.due_date && t.due_date < todayIso && t.status !== "done");
     if (taskType !== "all") rows = rows.filter((t) => (t.task_type || "employee") === taskType);
     if (filters.project_id) rows = rows.filter((t) => t.project_id === filters.project_id);
     if (filters.area) rows = rows.filter((t) => t.area === filters.area);
@@ -106,7 +118,7 @@ export default function TasksBoard() {
       );
     }
     return rows;
-  }, [tasks, taskType, filters, q, mineOnly]);
+  }, [tasks, taskType, filters, q, mineOnly, overdueOnly]);
 
   const drop = async (lane) => {
     if (!dragId) return;
@@ -260,6 +272,18 @@ export default function TasksBoard() {
             {t.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setOverdueOnly((v) => !v)}
+          data-testid="filter-overdue-chip"
+          className={`ml-2 px-3 py-1 text-xs rounded-full border transition inline-flex items-center gap-1 ${
+            overdueOnly
+              ? "bg-[var(--danger)] text-white border-[var(--danger)]"
+              : "bg-white text-[var(--danger)] border-[var(--danger)]/40 hover:border-[var(--danger)]"
+          }`}
+        >
+          <Warning size={12} weight="fill" /> Overdue {overdueCount > 0 ? `(${overdueCount})` : ""}
+        </button>
         <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2 pb-2">
           {view === "kanban" && (
             <select aria-label="Group board by" className="input-flat !w-auto !h-8 text-xs" value={groupBy}

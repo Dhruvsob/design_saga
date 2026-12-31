@@ -26,7 +26,9 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  const { hasPerm, user } = useAuth();
+  const { hasPerm, user, currentOrg } = useAuth();
+  const enabledModules = currentOrg?.features?.modules || {};
+  const modOn = (m) => enabledModules[m] !== false;
   // Staff without dashboard.read get their own "My day" only. Calling the
   // studio statistics for them was refused (403) and the page then showed
   // misleading zeros such as "Overdue tasks 0 - All clear".
@@ -126,7 +128,7 @@ export default function Dashboard() {
             Icon={Warning}
             accent={kpis.overdue_tasks ? "#B22B22" : "#5C5C5C"}
             trend={kpis.overdue_tasks > 0 ? "HOT" : "OK"}
-            onClick={() => navigate("/tasks")}
+            onClick={() => navigate("/tasks?filter=overdue")}
             testid="kpi-overdue"
           />
           {canSeeCollections && (
@@ -145,7 +147,7 @@ export default function Dashboard() {
       </div>
 
       {/* ============== STUDIO OPERATIONS & QUICK SHORTCUTS ============== */}
-      {hasPerm("projects.read") && (
+      {modOn("projects") && hasPerm("projects.read") && (
         <div className="fade-up grid grid-cols-1 lg:grid-cols-12 gap-4" data-testid="studio-operations">
           <div className="lg:col-span-7 bg-white border border-[var(--line)] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -160,14 +162,14 @@ export default function Dashboard() {
                 </div>
                 <div className="text-[11px] text-[var(--ink-3)]">{pulse.ffe_total_items ?? 0} planned</div>
               </button>
-              <button type="button" onClick={() => navigate("/projects")} className="group text-left">
+              <button type="button" onClick={() => navigate("/operations?tab=snags")} className="group text-left">
                 <div className="overline group-hover:text-[var(--ink)]">Open Snags</div>
                 <div className={`font-display font-bold text-2xl mt-0.5 ${pulse.open_snags > 0 ? "text-[var(--danger)]" : ""}`}>
                   {pulse.open_snags ?? 0}
                 </div>
                 <div className="text-[11px] text-[var(--ink-3)]">Site punch list</div>
               </button>
-              <button type="button" onClick={() => navigate("/projects")} className="group text-left">
+              <button type="button" onClick={() => navigate("/operations?tab=approvals")} className="group text-left">
                 <div className="overline group-hover:text-[var(--ink)]">Client Approvals</div>
                 <div className={`font-display font-bold text-2xl mt-0.5 ${pulse.pending_approvals > 0 ? "text-[var(--accent-strong)]" : ""}`}>
                   {pulse.pending_approvals ?? 0}
@@ -183,17 +185,20 @@ export default function Dashboard() {
               <button type="button" onClick={() => navigate("/ffe")} className="btn-ghost text-xs py-1.5 px-2.5">
                 <Stack size={13} /> FF&amp;E Schedules
               </button>
-              {hasPerm("vendors.read") && (
+              <button type="button" onClick={() => navigate("/operations")} className="btn-ghost text-xs py-1.5 px-2.5">
+                <Warning size={13} /> Operations
+              </button>
+              {modOn("vendors") && hasPerm("vendors.read") && (
                 <button type="button" onClick={() => navigate("/library")} className="btn-ghost text-xs py-1.5 px-2.5">
                   <Books size={13} /> Library
                 </button>
               )}
-              {hasPerm("quotations.read") && (
+              {modOn("quotations") && hasPerm("quotations.read") && (
                 <button type="button" onClick={() => navigate("/quotations")} className="btn-ghost text-xs py-1.5 px-2.5">
                   <Files size={13} /> Quotations
                 </button>
               )}
-              {hasPerm("invoices.read") && (
+              {modOn("invoices") && hasPerm("invoices.read") && (
                 <button type="button" onClick={() => navigate("/invoices")} className="btn-ghost text-xs py-1.5 px-2.5">
                   <Receipt size={13} /> Invoices
                 </button>

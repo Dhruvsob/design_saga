@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import api, { API } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
@@ -75,8 +76,13 @@ export default function Expenses() {
     <div className="space-y-6" data-testid="expenses-page">
       <PageHero eyebrow="FINANCE / STAFF EXPENSE CLAIMS"
         title="Expense claims"
-        kicker="For staff reimbursement claims that need approval. For direct company expenses (rent, tea, salary etc.), use Accounting → Expense."
+        kicker="For staff reimbursement claims that need approval. For direct company expenses (rent, tea, salary), open Accounting → Expense."
         count={expenses.length}>
+        {hasPerm("finance.read") && (
+          <Link to="/accounting?tab=expense" className="btn-ghost text-xs">
+            Direct expenses (Accounting) →
+          </Link>
+        )}
         {canCreate && <button onClick={() => setShowCreate(true)} className="btn-primary" data-testid="new-expense-btn">
           <Plus size={13}/> New claim
         </button>}
@@ -99,6 +105,9 @@ export default function Expenses() {
             className={`px-4 py-2 text-sm border-b-2 ${tab === k ? "border-[var(--accent)] text-[var(--accent-strong)] font-semibold" : "border-transparent text-[var(--ink-2)]"}`}
             data-testid={`tab-${k}`}>
             {l}
+            {k === "approvals" && Number(summary?.pending || 0) > 0 && (
+              <span className="ml-1.5 text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-[var(--warning-soft)] text-[var(--warning)]">{summary.pending}</span>
+            )}
           </button>
         ))}
       </div>

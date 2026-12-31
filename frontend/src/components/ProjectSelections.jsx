@@ -80,7 +80,8 @@ function SelectionForm({ initial, products, vendors, onCancel, onSave }) {
 }
 
 export default function ProjectSelections({ projectId }) {
-  const { hasPerm } = useAuth();
+  const { hasPerm, currentOrg } = useAuth();
+  const isConsultancy = (currentOrg?.business_mode || "hybrid").toLowerCase() === "consultancy";
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(null);          // null | "new" | selection
   const [products, setProducts] = useState([]);
@@ -91,7 +92,7 @@ export default function ProjectSelections({ projectId }) {
     .catch((e) => { setData({ selections: [], summary: {}, error: errText(e, "Selections could not be loaded.") }); });
   useEffect(() => { load(); }, [projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const libraryAllowed = hasPerm("quotations.read") || hasPerm("vendors.read") || hasPerm("purchase_orders.read");
+  const libraryAllowed = hasPerm("quotations.read") || hasPerm("vendors.read");
   const openForm = async (row) => {
     if (!products.length && libraryAllowed) {
       const { data: p } = await optionalList(true, "/products", { params: { page_size: 100 } });
@@ -174,7 +175,7 @@ export default function ProjectSelections({ projectId }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-sm text-[var(--ink-2)] max-w-2xl">
-          What the client chose for each room. Only <b>approved</b> selections should be ordered.
+          What the client chose for each room. {isConsultancy ? <>Only <b>approved</b> selections should move to execution or handover.</> : <>Only <b>approved</b> selections should be ordered.</>}
           {canManage && !data.client_contacts && " To send selections to the client, first add a client link under Client → Client approvals."}
         </p>
         {canManage && editing === null && (

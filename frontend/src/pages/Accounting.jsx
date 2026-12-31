@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { optionalList } from "../lib/api";
 import PageHero from "../components/PageHero";
 import { Daybook } from "../components/Daybook";
@@ -82,11 +82,16 @@ const TAB_GROUPS = [
 
 export default function Accounting() {
   const { hasPerm } = useAuth();
+  const [searchParams] = useSearchParams();
   // Deep links such as /accounting?tab=receivables (from Invoices > Collections Due).
   const [tab, setTab] = useState(() => {
-    const wanted = new URLSearchParams(window.location.search).get("tab");
+    const wanted = searchParams.get("tab");
     return TABS.some((t) => t.id === wanted) ? wanted : "dashboard";
   });
+  useEffect(() => {
+    const wanted = searchParams.get("tab");
+    if (wanted && TABS.some((t) => t.id === wanted)) setTab(wanted);
+  }, [searchParams]);
   const [dashboard, setDashboard] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [clients, setClients] = useState([]);

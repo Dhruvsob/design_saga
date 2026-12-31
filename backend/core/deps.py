@@ -156,6 +156,9 @@ _MODULE_PATH_MAP = [
     ("/api/quotations-adv",    "quotations"),
     ("/api/tasks",             "tasks"),
     ("/api/purchase-orders",   "purchase_orders"),
+    ("/api/grns",              "purchase_orders"),
+    ("/api/vendor-bills",      "vendor_billing"),
+    ("/api/vendor-payments",   "vendor_billing"),
     ("/api/projects",          "projects"),
     ("/api/documents",         "documents"),
 ]

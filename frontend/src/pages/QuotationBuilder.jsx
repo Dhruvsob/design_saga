@@ -81,8 +81,13 @@ export default function QuotationBuilder() {
   };
 
   const setStatus = async (status) => {
-    await api.post(`/quotations-adv/${id}/status`, { status });
-    load();
+    try {
+      await api.post(`/quotations-adv/${id}/status`, { status });
+      toast.success(`Quotation marked ${status}`);
+      load();
+    } catch (e) {
+      toast.error(errText(e, "Could not update status"));
+    }
   };
 
   // Puts this exact version in the project's client portal; the client accepts
@@ -108,8 +113,13 @@ export default function QuotationBuilder() {
       { name: "note", label: "What changed?", multiline: true, placeholder: "e.g. Revised fee after site visit" },
     ] });
     if (!v) return;
-    await api.post(`/quotations-adv/${id}/version`, { note: v.note });
-    load();
+    try {
+      await api.post(`/quotations-adv/${id}/version`, { note: v.note });
+      toast.success("New version created");
+      load();
+    } catch (e) {
+      toast.error(errText(e, "Could not create a new version"));
+    }
   };
 
   const convert = async () => {
@@ -215,8 +225,8 @@ export default function QuotationBuilder() {
 
       {/* Action bar */}
       <div className="flex flex-wrap items-center gap-2">
-        {canUpdate && <button onClick={save} disabled={saving || !dirty} className="btn-primary" data-testid="save-quotation-btn">
-          <FloppyDisk size={14} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
+        {canUpdate && <button onClick={save} disabled={saving || !dirty} className="btn-primary relative" data-testid="save-quotation-btn">
+          <FloppyDisk size={14} /> {saving ? "Saving…" : dirty ? "Save changes •" : "Saved"}
         </button>}
         <a href={`${API}/quotations-adv/${id}/pdf`} target="_blank" rel="noreferrer" className="btn-ghost" data-testid="pdf-btn">
           <FilePdf size={14} /> Download PDF

@@ -8,8 +8,10 @@ from typing import Optional
 from fastapi import APIRouter, Request, Cookie, Header, Query
 
 from core.deps import require_user
+from core.entitlements import for_org_id
 from core.scoped_db import sdb
 from core.rbac import has_permission
+from core.tenancy import is_super_admin, user_org_id
 from core.access_control import (
     merge_query,
     project_visibility_query,
@@ -36,9 +38,14 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
         return {"query": q, "results": []}
     rx = _rx(q)
     results = []
+    ent = None if is_super_admin(user) and not user.get("org_id") else await for_org_id(user_org_id(user))
+    enabled_modules = (ent or {}).get("modules") or {}
 
-    async def push(coll, mongo_q, type_, title_key, route_fn, subtitle_fn, perm):
-        if not has_permission(user, perm):
+    def mod_on(key: Optional[str]) -> bool:
+        return not key or enabled_modules.get(key) is not False
+
+    async def push(coll, mongo_q, type_, title_key, route_fn, subtitle_fn, perm, module=None):
+        if not mod_on(module) or not has_permission(user, perm):
             return
         mongo_q = {"$and": [mongo_q, {"archived": {"$ne": True}}]}
         rows = await coll.find(mongo_q, {"_id": 0}).sort("created_at", -1).to_list(limit)
@@ -51,17 +58,17 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                 "route": route_fn(r),
             })
 
-    project_query = merge_query(
-        {"$or": [{"name": rx}, {"client_name": rx}]},
-        await project_visibility_query(user),
-    )
-    await push(sdb.projects, project_query,
-               "project", "name",
-               lambda r: f"/projects/{r.get('id')}",
-               lambda r: " \u00b7 ".join(x for x in [r.get("client_name"), r.get("stage")] if x),
-               "projects.read")
+    if mod_on("projects") and has_permission(user, "projects.read"):
+        project_query = merge_query(
+            {"$or": [{"name": rx}, {"client_name": rx}]},
+            await project_visibility_query(user),
+        )
+        await push(sdb.projects, project_query,
+                   "project", "name",
+                   lambda r: f"/projects/{r.get('id')}",
+                   lambda r: " \u00b7 ".join(x for x in [r.get("client_name"), r.get("stage")] if x),
+                   "projects.read", "projects")
 
-    if has_permission(user, "projects.read"):
         vis_projects = await sdb.projects.find(
             project_query, {"_id": 0, "id": 1, "name": 1}
         ).to_list(200)
@@ -78,10 +85,10 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                 lambda r: " \u00b7 ".join(x for x in [
                     r.get("code"), pname_map.get(r.get("project_id")), r.get("status"),
                 ] if x),
-                "projects.read",
+                "projects.read", "projects",
             )
 
-    if has_permission(user, "vendors.read"):
+    if mod_on("vendors") and has_permission(user, "vendors.read"):
         await push(
             sdb.products,
             {"$and": [
@@ -91,20 +98,20 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
             "product", "name",
             lambda _r: "/library",
             lambda r: " \u00b7 ".join(x for x in [r.get("brand"), r.get("category")] if x),
-            "vendors.read",
+            "vendors.read", "vendors",
         )
 
     await push(sdb.clients, {"$or": [{"name": rx}, {"company": rx}, {"email": rx}, {"phone": rx}]},
                "client", "name",
                lambda r: f"/clients/{r.get('id')}",
                lambda r: r.get("company") or r.get("email") or "",
-               "clients.read")
+               "clients.read", "clients")
 
     await push(sdb.leads, {"$or": [{"name": rx}, {"email": rx}, {"phone": rx}, {"location": rx}]},
                "lead", "name",
                lambda r: "/crm",
                lambda r: " \u00b7 ".join(x for x in [r.get("stage"), r.get("source")] if x),
-               "leads.read")
+               "leads.read", "crm")
 
     task_query = merge_query(
         {"$or": [{"title": rx}, {"area": rx}, {"category": rx}]},
@@ -114,19 +121,19 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                "task", "title",
                lambda r: f"/tasks/{r.get('id')}",
                lambda r: " \u00b7 ".join(x for x in [r.get("status_detail") or r.get("status"), r.get("assignee_name")] if x),
-               "tasks.read")
+               "tasks.read", "tasks")
 
     await push(sdb.vendors_acc, {"$or": [{"name": rx}, {"company_name": rx}, {"contact_person": rx}]},
                "vendor", "name",
                lambda r: f"/vendors/{r.get('id')}",
                lambda r: r.get("agency_type") or "",
-               "vendors.read")
+               "vendors.read", "vendors")
 
     await push(sdb.invoices, {"$or": [{"number": rx}, {"client_name": rx}, {"project_name": rx}]},
                "invoice", "number",
-               lambda r: "/invoices",
+               lambda r: f"/invoices?q={r.get('number') or ''}",
                lambda r: " \u00b7 ".join(x for x in [r.get("client_name"), r.get("status")] if x),
-               "invoices.read")
+               "invoices.read", "invoices")
 
     await push(sdb.quotations_adv, {"$or": [
                    {"number": rx}, {"project_title": rx}, {"client_name": rx},
@@ -135,7 +142,7 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                "quotation", "project_title",
                lambda r: f"/quotations/{r.get('id')}",
                lambda r: " · ".join(x for x in [r.get("number"), r.get("client_name"), r.get("status")] if x),
-               "quotations.read")
+               "quotations.read", "quotations")
 
     event_query = merge_query(
         {"$or": [{"title": rx}, {"location": rx}, {"notes": rx}]},
@@ -151,9 +158,9 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                "employee", "name",
                lambda r: f"/employees/{r.get('id')}",
                lambda r: " \u00b7 ".join(x for x in [r.get("employee_id"), r.get("designation")] if x),
-               "employees.read")
+               "employees.read", "employees")
 
-    if has_permission(user, "purchase_orders.read"):
+    if mod_on("purchase_orders") and has_permission(user, "purchase_orders.read"):
         po_query = merge_query(
             {"$or": [{"po_number": rx}, {"vendor_name": rx}]},
             await purchase_order_visibility_query(user),
@@ -162,7 +169,7 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                    "purchase_order", "po_number",
                    lambda r: "/purchase-orders",
                    lambda r: " \u00b7 ".join(x for x in [r.get("vendor_name"), r.get("status")] if x),
-                   "purchase_orders.read")
+                   "purchase_orders.read", "purchase_orders")
 
     # Accounting transactions (journal entries) — by description/reference, and
     # by amount when the query is numeric (e.g. "30000" or "₹30,000").
@@ -180,6 +187,6 @@ async def global_search(request: Request, q: str = Query(default="", max_length=
                    (f"\u20b9{r.get('total'):,.0f}" if r.get("total") is not None else None),
                    (r.get("source") or "").replace("_", " ").strip() or None,
                ] if x),
-               "finance.read")
+               "finance.read", "accounting")
 
     return {"query": q, "results": results[:40]}
