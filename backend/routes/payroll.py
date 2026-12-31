@@ -1023,6 +1023,11 @@ def _generate_attendance_payslip_pdf(s: dict, org: dict) -> bytes:
         pdf.set_font("Helvetica", "I", 9)
         pdf.ln(2)
         pdf.cell(0, 6, _safe("Note: monthly salary is not configured for this employee."), ln=1)
+    from core.pdf_brand import draw_signatory
+    pdf.ln(8)
+    if pdf.get_y() > 240:
+        pdf.add_page()
+    draw_signatory(pdf, 125, 70)
     return pdf.to_bytes()
 
 

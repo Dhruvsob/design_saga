@@ -22,6 +22,7 @@ const Dashboard = lazyPage(() => import("./pages/Dashboard"));
 const Leads = lazyPage(() => import("./pages/Leads"));
 const Projects = lazyPage(() => import("./pages/Projects"));
 const ProjectDetail = lazyPage(() => import("./pages/ProjectDetail"));
+const FFESchedules = lazyPage(() => import("./pages/FFESchedules"));
 const Tasks = lazyPage(() => import("./pages/TasksBoard"));
 const TaskDetail = lazyPage(() => import("./pages/TaskDetail"));
 const Attendance = lazyPage(() => import("./pages/Attendance"));
@@ -169,6 +170,7 @@ function AppRouter() {
       <Route path="/crm" element={<ProtectedShell requirePerm="leads.read"><Leads /></ProtectedShell>} />
       <Route path="/projects" element={<ProtectedShell requirePerm="projects.read"><Projects /></ProtectedShell>} />
       <Route path="/projects/:id" element={<ProtectedShell requirePerm="projects.read"><ProjectDetail /></ProtectedShell>} />
+      <Route path="/ffe" element={<ProtectedShell requirePerm="projects.read"><FFESchedules /></ProtectedShell>} />
       <Route path="/tasks" element={<ProtectedShell requirePerm="tasks.read"><Tasks /></ProtectedShell>} />
       <Route path="/tasks/:id" element={<ProtectedShell requirePerm="tasks.read"><TaskDetail /></ProtectedShell>} />
       <Route path="/calendar" element={<ProtectedShell requirePerm="calendar.read"><CalendarPage /></ProtectedShell>} />

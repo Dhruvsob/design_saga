@@ -35,6 +35,8 @@ export default function GettingStarted() {
     return [
       { key: "logo", label: "Upload your company logo", hint: "Shown on every invoice, quotation and payslip",
         done: Boolean(org.branding?.logo_url), to: "/settings/company" },
+      { key: "stamp", label: "Set up studio stamp & signature", hint: "Prints on invoices, POs, proposals and receipts",
+        done: Boolean(org.has_stamp || org.has_signature), to: "/settings/company" },
       { key: "profile", label: "Add address, phone and GSTIN", hint: "Printed in the letterhead of every PDF",
         done: Boolean(address.line1 && (org.phone || org.email) && org.gstin), to: "/settings/company" },
       { key: "bank", label: "Add bank details for payments", hint: "Clients see these on invoices",

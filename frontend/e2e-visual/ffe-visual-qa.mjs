@@ -705,6 +705,52 @@ async function main() {
       data: { client_show_cost: true, client_show_vendor: false },
     }));
 
+    // 13. Company Stamp Studio, Dashboard Studio Operations, FF&E Portfolio & Stamped Invoice PDF
+    await apiJson(adminCtx.patch("/api/org/current", {
+      data: {
+        display_name: "Design Saga",
+        gstin: "24AABCU9603R1ZM",
+        address: { city: "Ahmedabad", state: "Gujarat", country: "India" },
+      },
+    }));
+    await page.goto(`${baseURL}/settings/company`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("stamp-card").waitFor({ state: "visible" });
+    await page.getByTestId("stamp-generate-btn").click();
+    await page.getByTestId("stamp-preview").waitFor({ state: "visible", timeout: 15_000 });
+    await page.waitForTimeout(400);
+    await page.getByTestId("stamp-card").scrollIntoViewIfNeeded();
+    await saveShot(page, "09-company-settings-stamp.png", { fullPage: true });
+    recordCheck("company_stamp_generated", true, "Official Design Saga stamp generated & previewed");
+
+    // Dashboard Studio Operations pulse
+    await page.goto(`${baseURL}/dashboard`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("studio-operations").waitFor({ state: "visible", timeout: 15_000 });
+    await page.waitForTimeout(400);
+    await saveShot(page, "10-dashboard-studio-pulse.png", { fullPage: true });
+    recordCheck("dashboard_studio_pulse_rendered", true, "Studio Operations & Quick Shortcuts rendered");
+
+    // Portfolio FF&E Schedules page (/ffe)
+    await page.goto(`${baseURL}/ffe`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("ffe-portfolio-page").waitFor({ state: "visible", timeout: 15_000 });
+    await page.getByText("D_1101, Oeuvre 2 — Visual QA").waitFor({ state: "visible" });
+    await saveShot(page, "11-ffe-portfolio-page.png", { fullPage: true });
+    recordCheck("ffe_portfolio_page_rendered", true, "Portfolio /ffe page lists active project roadmap");
+
+    // Create sample invoice & export PDF to verify stamp embedding
+    const sampleInv = await apiJson(adminCtx.post("/api/invoices", {
+      data: {
+        client_id: client.id,
+        project_id: project.id,
+        due_date: "2027-01-15",
+        tax_rate: 18,
+        status: "sent",
+        doc_type: "invoice",
+        items: [{ description: "Architectural & FF&E Design Consultancy Fee", quantity: 1, rate: 150000, amount: 150000 }],
+      },
+    }));
+    await savePdf(adminCtx, `/api/invoices/${sampleInv.id}/pdf`, "invoice-with-stamp.pdf");
+    recordCheck("stamped_invoice_pdf_exported", true, `invoice=${sampleInv.number || sampleInv.id}`);
+
     recordCheck("no_uncaught_page_errors", report.page_errors.length === 0, `page_errors=${report.page_errors.length}`);
   } finally {
     if (keepTimer) clearInterval(keepTimer);

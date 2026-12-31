@@ -7,7 +7,7 @@ import MyDay from "../components/MyDay";
 import { formatDate, formatINR, statusLabel } from "../lib/format";
 import {
   ArrowUpRight, TrendUp, Warning, Clock, Money, Briefcase, Sparkle,
-  CaretRight, ChartBar, Lightning,
+  CaretRight, ChartBar, Lightning, Stack, Books, Receipt, Files,
 } from "@phosphor-icons/react";
 
 const fmtMoney = (n) => formatINR(n);
@@ -49,6 +49,7 @@ export default function Dashboard() {
   const alerts = stats?.alerts || [];
   const util = stats?.utilization || [];
   const sources = stats?.sources || [];
+  const pulse = stats?.studio_pulse || {};
   const canSeeRevenue = hasPerm("finance.read") && stats?.financial_visibility?.revenue === true;
   const canSeeCollections = (hasPerm("finance.read") || hasPerm("invoices.read"))
     && stats?.financial_visibility?.collections === true;
@@ -142,6 +143,65 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      {/* ============== STUDIO OPERATIONS & QUICK SHORTCUTS ============== */}
+      {hasPerm("projects.read") && (
+        <div className="fade-up grid grid-cols-1 lg:grid-cols-12 gap-4" data-testid="studio-operations">
+          <div className="lg:col-span-7 bg-white border border-[var(--line)] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="overline">STUDIO OPERATIONS</div>
+              <div className="font-display font-bold text-lg mt-0.5">Live project pulse</div>
+            </div>
+            <div className="flex flex-wrap gap-6 text-left">
+              <button type="button" onClick={() => navigate("/ffe")} className="group text-left">
+                <div className="overline group-hover:text-[var(--ink)]">FF&amp;E Selections</div>
+                <div className={`font-display font-bold text-2xl mt-0.5 ${pulse.ffe_selection_req > 0 ? "text-[#8A5314]" : ""}`}>
+                  {pulse.ffe_selection_req ?? 0}
+                </div>
+                <div className="text-[11px] text-[var(--ink-3)]">{pulse.ffe_total_items ?? 0} planned</div>
+              </button>
+              <button type="button" onClick={() => navigate("/projects")} className="group text-left">
+                <div className="overline group-hover:text-[var(--ink)]">Open Snags</div>
+                <div className={`font-display font-bold text-2xl mt-0.5 ${pulse.open_snags > 0 ? "text-[var(--danger)]" : ""}`}>
+                  {pulse.open_snags ?? 0}
+                </div>
+                <div className="text-[11px] text-[var(--ink-3)]">Site punch list</div>
+              </button>
+              <button type="button" onClick={() => navigate("/projects")} className="group text-left">
+                <div className="overline group-hover:text-[var(--ink)]">Client Approvals</div>
+                <div className={`font-display font-bold text-2xl mt-0.5 ${pulse.pending_approvals > 0 ? "text-[var(--accent-strong)]" : ""}`}>
+                  {pulse.pending_approvals ?? 0}
+                </div>
+                <div className="text-[11px] text-[var(--ink-3)]">Awaiting sign-off</div>
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-white border border-[var(--line)] rounded-xl p-5 space-y-2.5">
+            <div className="overline">QUICK SHORTCUTS</div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => navigate("/ffe")} className="btn-ghost text-xs py-1.5 px-2.5">
+                <Stack size={13} /> FF&amp;E Schedules
+              </button>
+              {hasPerm("vendors.read") && (
+                <button type="button" onClick={() => navigate("/library")} className="btn-ghost text-xs py-1.5 px-2.5">
+                  <Books size={13} /> Library
+                </button>
+              )}
+              {hasPerm("quotations.read") && (
+                <button type="button" onClick={() => navigate("/quotations")} className="btn-ghost text-xs py-1.5 px-2.5">
+                  <Files size={13} /> Quotations
+                </button>
+              )}
+              {hasPerm("invoices.read") && (
+                <button type="button" onClick={() => navigate("/invoices")} className="btn-ghost text-xs py-1.5 px-2.5">
+                  <Receipt size={13} /> Invoices
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ============== ROW 2 ============== */}
       <div className={`fade-up grid grid-cols-1 ${showSales ? "lg:grid-cols-3" : ""} gap-6`}>

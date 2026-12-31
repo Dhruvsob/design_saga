@@ -88,10 +88,38 @@ def _raw_logo_bytes(logo_url: str) -> Optional[bytes]:
 
 
 _SIGNATURE_CACHE: dict = {}
+_STAMP_CACHE: dict = {}
 
 
 def clear_signature_cache() -> None:
     _SIGNATURE_CACHE.clear()
+
+
+def clear_stamp_cache() -> None:
+    _STAMP_CACHE.clear()
+
+
+def stamp_png(org: Optional[dict]) -> Optional[bytes]:
+    """The company's saved official stamp/seal (transparent PNG), or None."""
+    branding = (org or {}).get("branding") or {}
+    if branding.get("pdf_show_stamp") is False:
+        return None
+    path = (org or {}).get("stamp_path")
+    if not path:
+        return None
+    if path in _STAMP_CACHE:
+        return _STAMP_CACHE[path]
+    try:
+        from services import storage
+        if not storage.STAMP_PATH_RE.match(path):
+            return None
+        data, _ctype = storage.get_object(path)
+    except Exception:  # noqa: BLE001 - a missing stamp must never break a PDF
+        data = None
+    if len(_STAMP_CACHE) > 64:
+        _STAMP_CACHE.clear()
+    _STAMP_CACHE[path] = data
+    return data
 
 
 def signature_png(org: Optional[dict]) -> Optional[bytes]:
@@ -183,6 +211,15 @@ class Brand:
                     self.signature_ratio = max(0.5, min(8.0, img.width / max(1, img.height)))
             except Exception:  # noqa: BLE001
                 self.signature = None
+        self.stamp = stamp_png(org)
+        self.stamp_ratio = 1.0
+        if self.stamp:
+            try:
+                from PIL import Image
+                with Image.open(io.BytesIO(self.stamp)) as img:
+                    self.stamp_ratio = max(0.4, min(4.0, img.width / max(1, img.height)))
+            except Exception:  # noqa: BLE001
+                self.stamp = None
         self.logo = logo_png(org)
         self.logo_ratio = 1.0
         if self.logo:
@@ -378,32 +415,57 @@ def draw_bank_block(pdf: BrandedPDF, x: float = LEFT, width: float = 105) -> flo
     return h
 
 
-def draw_signatory(pdf: BrandedPDF, x: float = 125, width: float = 70) -> None:
-    """'For <Company> / Authorised Signatory' block at the current y."""
+def draw_signatory(
+    pdf: BrandedPDF,
+    x: float = 125,
+    width: float = 70,
+    *,
+    align: str = "R",
+    label: str = "Authorised Signatory",
+    show_for_company: bool = True,
+) -> None:
+    """'For <Company> / <Stamp + Signature> / Authorised Signatory' block at current y."""
     y = pdf.get_y()
-    pdf.set_font("Helvetica", "B", 9)
-    pdf.set_text_color(*INK)
-    lines = wrap(f"For {pdf.brand.name}", max(20, int(width / 1.95)))[:2]
-    for i, part in enumerate(lines):
-        pdf.set_xy(x, y + i * 4.6)
-        pdf.cell(width, 4.6, part, 0, 0, "R")
     line_y = y + 22
+    if show_for_company:
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.set_text_color(*INK)
+        lines = wrap(f"For {pdf.brand.name}", max(20, int(width / 1.95)))[:2]
+        for i, part in enumerate(lines):
+            pdf.set_xy(x, y + i * 4.6)
+            pdf.cell(width, 4.6, part, 0, 0, align)
     b = pdf.brand
+    # Stamp sits behind the wet signature so both read clearly like an inked studio document.
+    if getattr(b, "stamp", None):
+        sh = 23.0
+        sw = min(width * 0.62, sh * b.stamp_ratio)
+        sh = sw / b.stamp_ratio
+        sx = (x + width - sw - 22) if align == "R" else (x + 2)
+        if not getattr(b, "signature", None):
+            sx = (x + width - sw - 2) if align == "R" else (x + 4)
+        sx = max(x, min(x + width - sw, sx))
+        sy = max(y + 1.5, line_y - sh + 2.5)
+        try:
+            pdf.image(io.BytesIO(b.stamp), x=sx, y=sy, w=sw, h=sh)
+        except Exception:  # noqa: BLE001
+            pass
     if getattr(b, "signature", None):
-        # sits on the line, right-aligned, between the company name and the line
         h = 13.0
         w = min(width - 8, h * b.signature_ratio)
         h = w / b.signature_ratio
+        sig_x = (x + width - w) if align == "R" else (x + 4)
         try:
-            pdf.image(io.BytesIO(b.signature), x=x + width - w, y=line_y - h - 0.5, w=w, h=h)
+            pdf.image(io.BytesIO(b.signature), x=sig_x, y=line_y - h - 0.5, w=w, h=h)
         except Exception:  # noqa: BLE001
             pass
     pdf.set_draw_color(*INK)
-    pdf.line(x + 5, line_y, x + width, line_y)
+    line_left = x + 5 if align == "R" else x
+    line_right = x + width if align == "R" else x + width - 5
+    pdf.line(line_left, line_y, line_right, line_y)
     pdf.set_xy(x, line_y + 1)
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*GREY)
-    pdf.cell(width, 5, "Authorised Signatory", 0, 1, "R")
+    pdf.cell(width, 5, safe_text(label), 0, 1, align)
 
 
 def wrap(text: str, width: int) -> list[str]:

@@ -54,6 +54,7 @@ class OrgBranding(BaseModel):
     tagline: Optional[str] = None
     email_header: Optional[str] = None
     pdf_footer: Optional[str] = None
+    pdf_show_stamp: Optional[bool] = True
 
 
 class OrgAddress(BaseModel):

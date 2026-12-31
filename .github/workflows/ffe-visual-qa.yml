@@ -354,6 +354,10 @@ jobs:
                   "must_contain": ["King Bed", "75,000", "ZONE 01", "ZONE 02", "concealed hydraulic storage."],
                   "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%", "50,000", "50000", "Vittazio Modular", "Ramubhai", "Island Stone Work", "Kitchen", "ZONE 03"],
               },
+              "invoice-with-stamp.pdf": {
+                  "must_contain": ["Design Saga", "Authorised Signatory", "150,000"],
+                  "must_not_contain": ["SECRET_MARGIN_DO_NOT_LEAK_38%"],
+              },
           }
 
           results = {}

@@ -78,6 +78,10 @@ export default function ProjectDetail() {
     } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const requested = searchParams.get("tab");
+    if (requested && TABS.includes(requested)) setTab(requested);
+  }, [searchParams]);
   useEffect(() => { if (tab === "Snags" && !employees.length) loadEmployees(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadEmployees = async () => {
@@ -282,8 +286,19 @@ export default function ProjectDetail() {
     .map((g) => ({ ...g, tabs: g.tabs.filter((t) => visibleTabs.includes(t)) }))
     .filter((g) => g.tabs.length);
   const activeGroup = tabGroups.find((g) => g.tabs.includes(tab)) || tabGroups[0];
-  const COUNTS = { Tasks: (p.tasks || []).length, Milestones: (p.milestones || []).length, Invoices: (p.invoices || []).length,
-    Files: (p.files || []).length, Vendors: (p.purchase_orders || []).length + (p.vendor_bills || []).length };
+  const counts = p.counts || {};
+  const COUNTS = {
+    Tasks: (p.tasks || []).length,
+    "FF&E Schedule": counts.ffe_items || 0,
+    Drawings: counts.drawings || 0,
+    Selections: counts.selections || 0,
+    Snags: counts.snags_open || 0,
+    Approvals: counts.approvals_pending || 0,
+    Milestones: (p.milestones || []).length,
+    Invoices: (p.invoices || []).length,
+    Files: (p.files || []).length,
+    Vendors: (p.purchase_orders || []).length + (p.vendor_bills || []).length,
+  };
   const groupCount = (g) => g.tabs.reduce((n, t) => n + (COUNTS[t] || 0), 0);
 
   return (
@@ -394,6 +409,11 @@ export default function ProjectDetail() {
           >
             {SUBTAB_LABEL[t] || t}
             {t === "Tasks" && (p.tasks || []).length > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{p.tasks.length}</span>}
+            {t === "FF&E Schedule" && COUNTS["FF&E Schedule"] > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{COUNTS["FF&E Schedule"]}</span>}
+            {t === "Drawings" && COUNTS.Drawings > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{COUNTS.Drawings}</span>}
+            {t === "Selections" && COUNTS.Selections > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{COUNTS.Selections}</span>}
+            {t === "Snags" && COUNTS.Snags > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--warning)]">{COUNTS.Snags}</span>}
+            {t === "Approvals" && COUNTS.Approvals > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--accent-strong)]">{COUNTS.Approvals}</span>}
             {t === "Milestones" && (p.milestones || []).length > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{p.milestones.length}</span>}
             {t === "Vendors" && ((p.purchase_orders || []).length + (p.vendor_bills || []).length) > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{(p.purchase_orders || []).length + (p.vendor_bills || []).length}</span>}
             {t === "Files" && (p.files || []).length > 0 && <span className="ml-1.5 font-mono text-[10px] text-[var(--ink-3)]">{p.files.length}</span>}
@@ -476,7 +496,13 @@ export default function ProjectDetail() {
 
       {tab === "Time" && <ProjectTime projectId={id} canSeeFinancials={hasPerm("finance.read")} />}
 
-      {tab === "FF&E Schedule" && <ProjectFFE projectId={id} onTasksChanged={refreshProjectQuiet} />}
+      {tab === "FF&E Schedule" && (
+        <ProjectFFE
+          projectId={id}
+          initialMode={searchParams.get("view") === "preview" ? "preview" : "tracker"}
+          onTasksChanged={refreshProjectQuiet}
+        />
+      )}
 
       {tab === "Tasks" && (
         <div className="space-y-2">

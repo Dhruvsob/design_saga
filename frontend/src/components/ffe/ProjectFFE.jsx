@@ -48,12 +48,12 @@ const EMPTY_ITEM = {
   save_to_library: false,
 };
 
-export default function ProjectFFE({ projectId, onTasksChanged }) {
+export default function ProjectFFE({ projectId, initialMode = "tracker", onTasksChanged }) {
   const navigate = useNavigate();
   const { hasPerm } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState("tracker"); // tracker | preview
+  const [mode, setMode] = useState(initialMode); // tracker | preview
   const [showSummaryTable, setShowSummaryTable] = useState(true);
   const [search, setSearch] = useState("");
   const [filterChip, setFilterChip] = useState("all");
@@ -95,6 +95,7 @@ export default function ProjectFFE({ projectId, onTasksChanged }) {
   }, [projectId]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (initialMode === "preview" || initialMode === "tracker") setMode(initialMode); }, [initialMode]);
 
   const ensureLookups = useCallback(async () => {
     if (!vendors.length) {
