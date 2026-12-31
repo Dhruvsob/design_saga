@@ -641,6 +641,11 @@ async function main() {
     pPage.setDefaultTimeout(20_000);
     pPage.on("pageerror", (e) => report.page_errors.push(`portal: ${String(e).slice(0, 300)}`));
 
+    const hasLeak = (haystack, term) =>
+      /^\d[\d,]*$/.test(term)
+        ? new RegExp(`(?<!\\d)${term.replace(/,/g, ",")}(?!\\d)`).test(haystack)
+        : haystack.includes(term);
+
     // Variant A: client_show_cost=true, client_show_vendor=false
     const portalJsonA = await apiJson(anonReq.get(`/api/portal/${shareToken}`));
     const ffeStrA = JSON.stringify(portalJsonA.ffe || {});
@@ -649,9 +654,13 @@ async function main() {
       "SECRET_MARGIN_DO_NOT_LEAK_38%", "SECRET_INTERNAL_KITCHEN_COST_85000",
       "Vittazio Modular", "Ramubhai", "Island Stone Work", "50000", "50,000", "85000", "120000",
     ];
-    const leaksJsonA = forbiddenJsonA.filter((s) => ffeStrA.includes(s));
+    const leaksJsonA = forbiddenJsonA.filter((s) => hasLeak(ffeStrA, s));
+    const leakSnippetsA = leaksJsonA.map((s) => {
+      const m = new RegExp(`.{0,30}${s.replace(/,/g, ",")}.{0,30}`).exec(ffeStrA);
+      return `${s} (${m ? m[0] : "?"})`;
+    });
     report.privacy_audit.portal_json_cost_no_vendor = { leaks: leaksJsonA, checked_terms: forbiddenJsonA };
-    recordCheck("portal_json_no_leaks_cost_no_vendor", leaksJsonA.length === 0, leaksJsonA.length ? `LEAKS: ${leaksJsonA.join(", ")}` : "0 leaks");
+    recordCheck("portal_json_no_leaks_cost_no_vendor", leaksJsonA.length === 0, leaksJsonA.length ? `LEAKS: ${leakSnippetsA.join(" | ")}` : "0 leaks");
 
     await pPage.goto(`${baseURL}/portal/${shareToken}`, { waitUntil: "domcontentloaded" });
     await pPage.getByTestId("portal-ffe").waitFor({ state: "visible" });
@@ -665,7 +674,7 @@ async function main() {
       "SECRET_MARGIN_DO_NOT_LEAK_38%", "Vittazio Modular", "Ramubhai",
       "Island Stone Work", "50,000", "50000", "85,000", "1,20,000",
     ];
-    const leaksDomA = forbiddenDomA.filter((s) => domTextA.includes(s));
+    const leaksDomA = forbiddenDomA.filter((s) => hasLeak(domTextA, s));
     const requiredDomA = ["King Bed", "Bed Body & Storage", "Headboard Upholstery", "Mattress", "Custom Mandir Unit", "75,000"];
     const missingDomA = requiredDomA.filter((s) => !domTextA.includes(s));
     report.privacy_audit.portal_dom_cost_no_vendor = { leaks: leaksDomA, missing: missingDomA };
@@ -684,7 +693,7 @@ async function main() {
       "internal_notes", "SECRET_MARGIN_DO_NOT_LEAK_38%",
       "Island Stone Work", "50000", "75000",
     ];
-    const leaksJsonB = forbiddenJsonB.filter((s) => ffeStrB.includes(s));
+    const leaksJsonB = forbiddenJsonB.filter((s) => hasLeak(ffeStrB, s));
     report.privacy_audit.portal_json_vendor_no_cost = { leaks: leaksJsonB, checked_terms: forbiddenJsonB };
     recordCheck("portal_json_no_leaks_vendor_no_cost", leaksJsonB.length === 0, leaksJsonB.length ? `LEAKS: ${leaksJsonB.join(", ")}` : "0 leaks");
 
