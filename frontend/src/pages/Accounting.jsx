@@ -466,7 +466,7 @@ export default function Accounting() {
 
       {tab === "close" && (
         <PeriodClose isAdmin={hasPerm("*.*")} currentFy={fyOptions.find((o) => o.is_current)?.label}
-          fyChoices={fyOptions.filter((o) => o.from <= new Date().toISOString().slice(0, 10)).map((o) => o.label).reverse()} />
+          fyChoices={fyOptions.filter((o) => o.from <= dateForInput(new Date())).map((o) => o.label).reverse()} />
       )}
 
       {tab === "coa" && (
@@ -1694,7 +1694,7 @@ function CollectionsDue({ banks, incomeAccounts, clients, projects, vendors, onS
   };
   const isHistory = filter === "history";
   // Receivable aging: how long money has been overdue (India business date).
-  const todayIso = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const todayIso = dateForInput(new Date());
   const ageOf = (row) => {
     if (!row.due_date) return "none";
     const days = Math.round((Date.parse(todayIso) - Date.parse(row.due_date)) / 86400e3);

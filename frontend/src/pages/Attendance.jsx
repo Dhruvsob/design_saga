@@ -1296,7 +1296,7 @@ function EmployeeSetupCard() {
   const [savedAt, setSavedAt] = useState(null);
 
   useEffect(() => {
-    api.get("/employees").then((r) => setEmps((r.data || []).filter((e) => e.employment_status !== "terminated"))).catch(() => {});
+    api.get("/employees").then((r) => setEmps((r.data || []).filter((e) => e.employment_status !== "terminated"))).catch((e) => toast.error(e?.response?.data?.detail || "Could not load employees"));
   }, []);
   useEffect(() => {
     if (!sel) { setCfg(null); return; }
@@ -1312,7 +1312,7 @@ function EmployeeSetupCard() {
       net_monthly_structure: r.data.net_monthly_structure,
       effective_monthly_salary: r.data.effective_monthly_salary,
       name: r.data.name,
-    })).catch(() => {});
+    })).catch((e) => toast.error(e?.response?.data?.detail || "Could not load salary details"));
   }, [sel, canPayroll]);
 
   const toggleOff = (v) => setCfg((c) => {
@@ -1536,8 +1536,8 @@ function ManualAttendanceCard() {
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
   useEffect(() => {
-    api.get("/employees").then((r) => setEmps((r.data || []).filter((e) => e.employment_status !== "terminated"))).catch(() => {});
-    api.get("/attendance/meta").then((r) => setMeta(r.data)).catch(() => {});
+    api.get("/employees").then((r) => setEmps((r.data || []).filter((e) => e.employment_status !== "terminated"))).catch((e) => toast.error(e?.response?.data?.detail || "Could not load employees"));
+    api.get("/attendance/meta").then((r) => setMeta(r.data)).catch((e) => toast.error(e?.response?.data?.detail || "Could not load attendance options"));
   }, []);
   const save = async () => {
     if (!form.employee_id || !form.date) { toast.error("Employee and date are required"); return; }

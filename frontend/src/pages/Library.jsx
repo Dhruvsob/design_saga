@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
   Plus, X, Star, MagnifyingGlass, FilePdf, UploadSimple, Copy, Archive, ArrowCounterClockwise,
-  Trash, PencilSimple, Tag, ArrowSquareOut, CurrencyInr,
+  Trash, PencilSimple, Tag, ArrowSquareOut, CurrencyInr, DownloadSimple,
 } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
 import AuthImage from "../components/AuthImage";
@@ -467,6 +468,15 @@ export default function Library() {
     <div className="space-y-6" data-testid="library-page">
       <PageHero title="Product library" count={data ? data.total : undefined}
         kicker="The products and materials your studio specifies again and again, with photos, datasheets and price history. Add them to quotations in one click.">
+        {(data?.items || []).length > 0 && (
+          <button type="button" className="btn-ghost" data-testid="library-export-csv" onClick={() => downloadCsv(
+            "product-library.csv",
+            ["Name", "Brand", "Category", "Model / SKU", "Unit", "Latest Price", "Vendor", "Preferred", "Status"],
+            (data.items || []).map((it) => [it.name || "", it.brand || "", it.category || "", it.sku || it.model || "", it.unit || "", it.latest_price ?? "", it.vendor_name || "", it.preferred ? "Yes" : "No", it.status || "active"]),
+          )}>
+            <DownloadSimple size={14} /> Export CSV
+          </button>
+        )}
         {data?.can_manage && <button type="button" className="btn-primary" onClick={() => setCreating(true)} data-testid="product-new"><Plus size={14} /> Add product</button>}
       </PageHero>
 

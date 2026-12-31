@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { FilePdf, WhatsappLogo, X } from "@phosphor-icons/react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { askForm } from "../lib/confirm";
-import { formatDate, formatINR } from "../lib/format";
+import { dateForInput, formatDate, formatINR } from "../lib/format";
 import PdfPreviewModal from "./PdfPreview";
 
 export const inr = (n) => formatINR(n);
@@ -18,6 +18,7 @@ export const inr = (n) => formatINR(n);
  */
 export function MoneyInTabs() {
   const { hasPerm } = useAuth();
+  const { search } = useLocation();
   const finance = hasPerm("finance.read");
   const tabs = [
     { to: "/invoices", label: "Invoices", end: true },
@@ -30,7 +31,7 @@ export function MoneyInTabs() {
       {tabs.map((t) => (
         <NavLink key={t.to} to={t.to} end={t.end}
           className={({ isActive }) => {
-            const active = isActive && (t.to.includes("?") ? window.location.search.includes("tab=receivables") : true);
+            const active = isActive && (t.to.includes("?") ? search.includes("tab=receivables") : true);
             return `px-3 py-2 text-sm -mb-px border-b-2 transition-colors ${active
               ? "border-[var(--accent-strong)] text-[var(--ink)] font-semibold"
               : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"}`;
@@ -42,10 +43,7 @@ export function MoneyInTabs() {
   );
 }
 
-const inAWeek = () => {
-  const d = new Date(Date.now() + 5.5 * 3600e3 + 7 * 86400e3);
-  return d.toISOString().slice(0, 10);
-};
+const inAWeek = () => dateForInput(new Date(Date.now() + 7 * 86400e3));
 
 /** Ask for a pay-by date, create the reminder, then offer PDF + WhatsApp. */
 export function useReminderFlow(onCreated) {

@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import api, { API } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
-import { dateForInput, formatDate, statusLabel } from "../lib/format";
+import { dateForInput, formatDate, formatINR, statusLabel } from "../lib/format";
 import {
   Crown, Plus, Buildings, Users, Briefcase, CalendarCheck,
   Trash, ShieldCheck, PauseCircle, PlayCircle, Warning, Check,
@@ -15,7 +15,7 @@ import PlatformBilling from "../components/PlatformBilling";
 import { formatDetail as fmtErr } from "../lib/errors";
 
 function fmtMoney(n) {
-  return "₹" + (n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  return formatINR(n || 0);
 }
 
 export default function SuperAdminPanel() {
@@ -1195,7 +1195,7 @@ function ModulesModal({ org, onClose, onSaved }) {
     api.get(`/platform/orgs/${org.org_id}/entitlements`).then(({ data }) => {
       setEnt(data);
       setMods((m) => Object.fromEntries(Object.keys(m).map((k) => [k, data.modules?.[k] !== false])));
-    }).catch(() => {});
+    }).catch((e) => toast.error(fmtErr(e?.response?.data?.detail, "Could not load workspace entitlements")));
   }, [org.org_id]);
   const excluded = new Set(ent?.plan_excluded || []);
 
@@ -1284,7 +1284,7 @@ function EntitlementEditor({ org, ent, onSaved }) {
   }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  useEffect(() => { api.get("/platform/plans").then(({ data }) => setPlans(data)).catch(() => {}); }, []);
+  useEffect(() => { api.get("/platform/plans").then(({ data }) => setPlans(data)).catch((e) => toast.error(fmtErr(e?.response?.data?.detail, "Could not load plans"))); }, []);
   const plan = plans.find((p) => p.key === f.plan);
   const planAi = plan ? (plan.ai_credits_monthly == null ? "no cap" : String(plan.ai_credits_monthly)) : "";
 
