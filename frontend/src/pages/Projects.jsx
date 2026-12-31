@@ -6,6 +6,7 @@ import useMasterData from "../hooks/useMasterData";
 import { Plus, ArrowRight, CaretRight, MagnifyingGlass, SquaresFour, ListBullets, PushPin, PencilSimple, Archive, X, DownloadSimple } from "@phosphor-icons/react";
 import { downloadCsv } from "../lib/csv";
 import RowActions from "../components/RowActions";
+import { usePaged } from "../components/Pager";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "sonner";
 import { errText, errorItems } from "../lib/errors";
@@ -138,6 +139,7 @@ export default function Projects() {
       : sort === "stage" ? STAGES.indexOf(a.stage || "Requirement") - STAGES.indexOf(b.stage || "Requirement")
         : String(b.created_at || "").localeCompare(String(a.created_at || ""))))
     .sort((a, b) => Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)));
+  const { pageRows: pagedProjects, pager: projectsPager } = usePaged(shown, { size: 24, key: "projects" });
 
   const archive = async (p) => {
     if (!await confirmAction(`Archive “${p.name}”? It will be hidden from active lists but all history is preserved.`)) return;
@@ -353,7 +355,7 @@ export default function Projects() {
                 <th className="p-3 text-left">Stage</th><th className="p-3 text-right">Fee</th><th className="p-3 text-right">Budget</th><th className="p-3" /></tr>
             </thead>
             <tbody>
-              {shown.map((p) => (
+              {pagedProjects.map((p) => (
                 <tr key={p.id} className="border-t border-[var(--line-soft)] hover:bg-[var(--surface-2)] cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)}>
                   <td className="p-3"><div className="font-semibold">{p.name}</div><div className="text-xs text-[var(--ink-3)]">{p.project_type}{p.engagement_type ? ` · ${p.engagement_type}` : ""}</div></td>
                   <td className="p-3">{p.client_name || "—"}</td>
@@ -373,7 +375,7 @@ export default function Projects() {
 
       {(view === "grid" || shown.length === 0) && (
       <div className="border-t border-l border-[var(--line)] grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 stagger">
-        {shown.map((p, i) => {
+        {pagedProjects.map((p, i) => {
           const idx = STAGES.indexOf(p.stage || "Requirement");
           const pct = Math.round(((idx + 1) / STAGES.length) * 100);
           return (
@@ -453,6 +455,7 @@ export default function Projects() {
         )}
       </div>
       )}
+      {shown.length > 0 && projectsPager}
     </div>
   );
 }

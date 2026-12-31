@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
+import { usePaged } from "../components/Pager";
 import { formatDetail as fmtErr } from "../lib/errors";
 import { isMoneyAccount } from "../lib/cashbank";
 
@@ -50,6 +51,7 @@ export default function Loans() {
     const q = search.trim().toLowerCase();
     return !q || `${l.lender_name} ${l.loan_type} ${l.account_number || ""}`.toLowerCase().includes(q);
   });
+  const { pageRows: pagedLoans, pager: loansPager } = usePaged(filteredLoans, { key: "loans" });
 
   const exportCsv = () => {
     downloadCsv(
@@ -114,7 +116,7 @@ export default function Loans() {
             <Th>Tenure</Th><Th>EMI</Th><Th>Outstanding</Th><Th>Next Due</Th><Th>Status</Th>
           </tr></thead>
           <tbody>
-            {filteredLoans.map((l) => (
+            {pagedLoans.map((l) => (
               <tr key={l.id} className="row-hover border-b border-[var(--line-soft)] cursor-pointer"
                   onClick={() => setDetail(l.id)} data-testid={`loan-row-${l.id}`}>
                 <Td>
@@ -137,6 +139,9 @@ export default function Loans() {
                 </Td>
               </tr>
             ))}
+            {loans.length > 0 && filteredLoans.length === 0 && (
+              <tr><td colSpan={9} className="p-10 text-center text-[var(--ink-2)]">No loans match your search or status filter.</td></tr>
+            )}
             {loans.length === 0 && (
               <tr><td colSpan={9} className="p-12 text-center text-[var(--ink-2)]">
                 {canCreate ? <>No loans yet. Click <em>Add loan</em> to record one.</> : "No loans available."}
@@ -144,6 +149,7 @@ export default function Loans() {
             )}
           </tbody>
         </table></div>
+        {loansPager}
       </div>
 
       <PersonLoans />
