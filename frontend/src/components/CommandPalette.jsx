@@ -97,7 +97,7 @@ export default function CommandPalette({ open, setOpen }) {
   }, [q, open]);
 
   const filteredActions = q.trim().length
-    ? availableActions.filter((a) => a.label.toLowerCase().includes(q.trim().toLowerCase()))
+    ? availableActions.filter((a) => `${a.label} ${a.hint || ""}`.toLowerCase().includes(q.trim().toLowerCase()))
     : availableActions;
 
   const rows = [
@@ -133,7 +133,8 @@ export default function CommandPalette({ open, setOpen }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onInputKey}
-            placeholder="Search projects, quotations, events, amounts…"
+            aria-label="Search ERP"
+            placeholder="Search projects, FF&E, library, clients, invoices…"
             className="flex-1 outline-none text-sm placeholder-[var(--ink-3)] bg-transparent"
             data-testid="command-palette-input"
           />

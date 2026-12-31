@@ -1447,7 +1447,7 @@ function LateConfigCard({ policy, onSaved }) {
   const [savedAt, setSavedAt] = useState(null);
   useEffect(() => {
     if (policy) setP({ ...policy });
-    else api.get("/attendance/policy").then((r) => setP(r.data)).catch(() => {});
+    else api.get("/attendance/policy").then((r) => setP(r.data)).catch((e) => toast.error(e?.response?.data?.detail || "Could not load attendance policy"));
   }, [policy]);
   if (!p) return <div className="skeleton h-48 w-full" />;
   const cats = p.late_reason_categories || [];

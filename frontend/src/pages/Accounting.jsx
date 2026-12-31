@@ -2229,7 +2229,7 @@ function ChartOfAccounts({ accounts: baseAccounts, onReload, meta, onOpenAccount
     if (showInactive) params.set("include_inactive", "true");
     api.get(`/accounts?${params.toString()}`)
        .then(({ data }) => setAccounts(data))
-       .catch(() => {});
+       .catch((e) => toast.error(e?.response?.data?.detail || "Could not load account balances"));
   }, [showInactive]);
   const grouped = accounts.reduce((acc, a) => {
     (acc[a.type] = acc[a.type] || []).push(a); return acc;

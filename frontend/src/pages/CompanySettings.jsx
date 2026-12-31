@@ -388,12 +388,12 @@ export default function CompanySettings() {
                 <label className="text-xs text-[var(--ink-2)]">Studio Name (top arc)
                   <input className="input-flat w-full mt-1" value={stampForm.name}
                     onChange={(e) => setStampForm((s) => ({ ...s, name: e.target.value }))}
-                    placeholder="DESIGN SAGA" data-testid="stamp-name-input" />
+                    placeholder={(org?.name || currentOrg?.name || "YOUR STUDIO NAME").toUpperCase()} data-testid="stamp-name-input" />
                 </label>
                 <label className="text-xs text-[var(--ink-2)]">Location (bottom arc)
                   <input className="input-flat w-full mt-1" value={stampForm.location}
                     onChange={(e) => setStampForm((s) => ({ ...s, location: e.target.value }))}
-                    placeholder="AHMEDABAD · GUJARAT" data-testid="stamp-location-input" />
+                    placeholder="CITY · STATE" data-testid="stamp-location-input" />
                 </label>
                 <label className="text-xs text-[var(--ink-2)]">Center Label
                   <input className="input-flat w-full mt-1" value={stampForm.label}
