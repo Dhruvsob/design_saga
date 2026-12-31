@@ -12,6 +12,8 @@ import {
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
 import PlatformBilling from "../components/PlatformBilling";
+import { usePaged } from "../components/Pager";
+import { downloadCsv } from "../lib/csv";
 import { formatDetail as fmtErr } from "../lib/errors";
 
 function fmtMoney(n) {
@@ -36,6 +38,7 @@ export default function SuperAdminPanel() {
   const [supportOrg, setSupportOrg] = useState(null);
   const [isoResult, setIsoResult] = useState(null);
   const [isoBusy, setIsoBusy] = useState(false);
+  const { pageRows: pagedOrgs, pager: orgsPager } = usePaged(orgs, { key: "orgs" });
 
   const runIsolationCheck = async () => {
     setIsoBusy(true);
@@ -284,7 +287,7 @@ export default function SuperAdminPanel() {
             </tr>
           </thead>
           <tbody>
-            {orgs.map((o) => (
+            {pagedOrgs.map((o) => (
               <tr key={o.org_id} className="row-hover border-b border-[var(--line-soft)]" data-testid={`org-row-${o.org_id}`}>
                 <Td>
                   <div className="flex items-center gap-3">
@@ -388,6 +391,7 @@ export default function SuperAdminPanel() {
           </tbody>
         </table>
         </div>
+        {orgsPager}
       </div>
 
       {showCreate && <CreateOrgModal onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); }} />}
@@ -462,13 +466,6 @@ function fmtBytes(n) {
   return `${(v / 1024 ** 3).toFixed(2)} GB`;
 }
 
-/** Cell text for a CSV opened in Excel: quoted, and never read as a formula. */
-function csvCell(value) {
-  let s = value == null ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
-}
-
 function UsageBar({ used, limit }) {
   if (!limit) return <span className="text-[10px] font-mono text-[var(--ink-3)]">no limit</span>;
   const pct = Math.min(100, Math.round((used / limit) * 100));
@@ -500,22 +497,13 @@ function UsageCard() {
     const head = ["Workspace", "Short name", "Plan", "Status", "Active users", "User limit",
       "Projects", "Project limit", "Files", "Storage MB", "Storage quota MB", "AI requests this month",
       "AI allowance", "Last sign-in"];
-    const lines = [head.map(csvCell).join(",")];
-    for (const w of data.workspaces) {
-      lines.push([
-        w.name, w.slug, w.plan, w.status, w.seats.used, w.seats.limit ?? "", w.projects.used,
-        w.projects.limit ?? "", w.storage.files, (w.storage.bytes / 1048576).toFixed(1),
-        (w.storage.quota_bytes / 1048576).toFixed(0), w.ai?.calls ?? 0, w.ai?.allowance ?? "",
-        (w.last_login || "").slice(0, 10),
-      ].map(csvCell).join(","));
-    }
-    const blob = new Blob([`﻿${lines.join("\r\n")}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `workspace-usage-${(data.generated_at || "").slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const rows = data.workspaces.map((w) => [
+      w.name, w.slug, w.plan, w.status, w.seats.used, w.seats.limit ?? "", w.projects.used,
+      w.projects.limit ?? "", w.storage.files, (w.storage.bytes / 1048576).toFixed(1),
+      (w.storage.quota_bytes / 1048576).toFixed(0), w.ai?.calls ?? 0, w.ai?.allowance ?? "",
+      (w.last_login || "").slice(0, 10),
+    ]);
+    downloadCsv(`workspace-usage-${(data.generated_at || "").slice(0, 10)}.csv`, head, rows);
   };
   return (
     <div className="card-flat" data-testid="usage-card">

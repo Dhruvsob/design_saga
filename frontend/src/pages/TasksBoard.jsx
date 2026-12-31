@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
@@ -16,6 +16,9 @@ import VoiceInput from "../components/VoiceInput";
 import { parseDictatedTask } from "../lib/dictation";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
+import ErrorSummary from "../components/ErrorSummary";
+import { usePaged } from "../components/Pager";
+import { errorItems, formatDetail as fmtErr } from "../lib/errors";
 import { useAuth } from "../context/AuthContext";
 
 const LANES = [
@@ -80,23 +83,29 @@ export default function TasksBoard() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_TASK);
+  const [formErrors, setFormErrors] = useState([]);
+  const taskFormRef = useRef(null);
   const [selected, setSelected] = useState(new Set());
   const [dragId, setDragId] = useState(null);
   const [dragOver, setDragOver] = useState(null);
 
   const loadAll = async () => {
-    const [t, p, m, v, e] = await Promise.all([
-      api.get("/tasks"),
-      api.get("/projects"),
-      api.get("/tasks/meta"),
-      api.get("/vendors").catch(() => ({ data: [] })),
-      api.get("/employees").catch(() => ({ data: [] })),
-    ]);
-    setTasks(t.data);
-    setProjects(p.data);
-    setMeta(m.data);
-    setVendors(v.data);
-    setEmployees((Array.isArray(e.data) ? e.data : e.data?.employees || []).filter((x) => x.employment_status !== "terminated"));
+    try {
+      const [t, p, m, v, e] = await Promise.all([
+        api.get("/tasks"),
+        api.get("/projects"),
+        api.get("/tasks/meta"),
+        api.get("/vendors").catch(() => ({ data: [] })),
+        api.get("/employees").catch(() => ({ data: [] })),
+      ]);
+      setTasks(t.data);
+      setProjects(p.data);
+      setMeta(m.data);
+      setVendors(v.data);
+      setEmployees((Array.isArray(e.data) ? e.data : e.data?.employees || []).filter((x) => x.employment_status !== "terminated"));
+    } catch (ex) {
+      toast.error(fmtErr(ex?.response?.data?.detail, "Could not load tasks"));
+    }
   };
   useEffect(() => { loadAll(); }, []);
 
@@ -171,18 +180,27 @@ export default function TasksBoard() {
 
   const submit = async (e) => {
     e.preventDefault();
+    setFormErrors([]);
     const payload = { ...form, quantity: form.quantity === "" ? null : Number(form.quantity),
       estimate_hours: form.estimate_hours === "" || form.estimate_hours == null ? null : Number(form.estimate_hours) };
     if (payload.task_type !== "vendor") delete payload.vendor_contact;
-    await api.post("/tasks", payload);
-    setForm(EMPTY_TASK); setShowForm(false);
-    loadAll();
+    try {
+      await api.post("/tasks", payload);
+      setForm(EMPTY_TASK); setShowForm(false);
+      loadAll();
+    } catch (ex) {
+      setFormErrors(errorItems(ex, "Could not create task"));
+    }
   };
 
   const del = async (id) => {
     if (!await confirmAction("Delete this task?")) return;
-    await api.delete(`/tasks/${id}`);
-    loadAll();
+    try {
+      await api.delete(`/tasks/${id}`);
+      loadAll();
+    } catch (ex) {
+      toast.error(fmtErr(ex?.response?.data?.detail, "Could not delete task"));
+    }
   };
 
   const bulkApply = async (patch) => {
@@ -211,8 +229,12 @@ export default function TasksBoard() {
   };
 
   const inlineUpdate = async (id, field, value) => {
-    await api.put(`/tasks/${id}`, { [field]: value });
-    loadAll();
+    try {
+      await api.put(`/tasks/${id}`, { [field]: value });
+      loadAll();
+    } catch (ex) {
+      toast.error(fmtErr(ex?.response?.data?.detail, "Could not update task"));
+    }
   };
 
   const exportCSV = () => {
@@ -378,7 +400,7 @@ export default function TasksBoard() {
       {/* Inline create form */}
       {showForm && (
         <TaskForm
-          form={form} setForm={setForm} onSubmit={submit}
+          form={form} setForm={setForm} onSubmit={submit} formErrors={formErrors} formRef={taskFormRef}
           projects={projects} vendors={vendors} employees={employees} meta={meta} areas={areas} categories={categories}
         />
       )}
@@ -594,6 +616,7 @@ function KanbanView({ tasks, lanes = LANES, laneOf = (t) => t.status, onQuickAdd
 // Excel-style Table view (inline edit)
 // ================================================================
 function TableView({ tasks, meta, areas, categories, selected, setSelected, onInline, onOpen, onDelete, filtersActive = false }) {
+  const { pageRows: pagedTasks, pager: tasksPager, page, pageSize } = usePaged(tasks, { key: "tasks" });
   const toggleAll = (checked) => setSelected(checked ? new Set(tasks.map((t) => t.id)) : new Set());
   const toggleOne = (id, checked) => {
     const n = new Set(selected);
@@ -603,7 +626,8 @@ function TableView({ tasks, meta, areas, categories, selected, setSelected, onIn
   const today = dateForInput(new Date());
 
   return (
-    <div className="border border-[var(--line)] overflow-x-auto" data-testid="task-table">
+    <div className="border border-[var(--line)] overflow-hidden" data-testid="task-table">
+    <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-[var(--surface-2)] border-b border-[var(--line)]">
           <tr className="text-left text-[10px] font-mono uppercase tracking-wider text-[var(--ink-2)]">
@@ -624,7 +648,7 @@ function TableView({ tasks, meta, areas, categories, selected, setSelected, onIn
           </tr>
         </thead>
         <tbody>
-          {tasks.map((t, i) => {
+          {pagedTasks.map((t, i) => {
             const overdue = t.due_date && t.due_date < today && t.status !== "done";
             return (
               <tr key={t.id} className={`border-b border-[var(--line-soft)] hover:bg-[var(--surface-2)] ${overdue ? "bg-[var(--danger-soft)]" : ""}`}
@@ -632,7 +656,7 @@ function TableView({ tasks, meta, areas, categories, selected, setSelected, onIn
                 <td className="p-2">
                   <input type="checkbox" checked={selected.has(t.id)} onChange={(e) => toggleOne(t.id, e.target.checked)} />
                 </td>
-                <td className="p-2 font-mono text-xs text-[var(--ink-3)]">{i + 1}</td>
+                <td className="p-2 font-mono text-xs text-[var(--ink-3)]">{(page - 1) * pageSize + i + 1}</td>
                 <td className="p-2">
                   <InlineSelect label="Area" value={t.area || ""} options={areas} onChange={(v) => onInline(t.id, "area", v)} />
                 </td>
@@ -685,6 +709,8 @@ function TableView({ tasks, meta, areas, categories, selected, setSelected, onIn
         </tbody>
       </table>
     </div>
+    {tasksPager}
+    </div>
   );
 }
 
@@ -718,7 +744,7 @@ function InlineNumber({ value, onChange }) {
 // ================================================================
 // New task form (with employee/vendor variants)
 // ================================================================
-function TaskForm({ form, setForm, onSubmit, projects, vendors, employees = [], meta, areas, categories }) {
+function TaskForm({ form, setForm, onSubmit, formErrors = [], formRef, projects, vendors, employees = [], meta, areas, categories }) {
   const set = (k, v) => setForm({ ...form, [k]: v });
   const setVendor = (k, v) => setForm({ ...form, vendor_contact: { ...(form.vendor_contact || {}), [k]: v } });
   const isVendor = form.task_type === "vendor";
@@ -776,7 +802,11 @@ function TaskForm({ form, setForm, onSubmit, projects, vendors, employees = [], 
   };
 
   return (
-    <form onSubmit={onSubmit} className="card-flat space-y-4 scale-in" data-testid="task-form">
+    <form ref={formRef} onSubmit={onSubmit} className="card-flat space-y-4 scale-in" data-testid="task-form">
+      <ErrorSummary items={formErrors} formRef={formRef} labels={{
+        title: "Task title", project_id: "Project", area: "Area", category: "Category",
+        due_date: "Due date", estimate_hours: "Estimate hours", quantity: "Quantity",
+      }} />
       <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
         {["employee", "vendor"].map((tt) => (
           <button
@@ -793,7 +823,7 @@ function TaskForm({ form, setForm, onSubmit, projects, vendors, employees = [], 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="md:col-span-2 space-y-1">
           <div className="relative">
-            <input required className="input-flat w-full !pr-11" placeholder="Task title" aria-label="Task title"
+            <input name="title" required className="input-flat w-full !pr-11" placeholder="Task title" aria-label="Task title"
               value={form.title} onChange={(e) => set("title", e.target.value)} data-testid="task-title" />
             <div className="absolute right-1 top-1/2 -translate-y-1/2">
               <VoiceInput label="Dictate the task" onText={applyDictation}
@@ -807,11 +837,11 @@ function TaskForm({ form, setForm, onSubmit, projects, vendors, employees = [], 
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </SearchSelect>
 
-        <select aria-label="Area" className="input-flat" value={form.area} onChange={(e) => set("area", e.target.value)}>
+        <select name="area" aria-label="Area" className="input-flat" value={form.area} onChange={(e) => set("area", e.target.value)}>
           <option value="">Area</option>
           {areas.map((a) => <option key={a}>{a}</option>)}
         </select>
-        <select aria-label="Category" className="input-flat" value={form.category} onChange={(e) => set("category", e.target.value)}>
+        <select name="category" aria-label="Category" className="input-flat" value={form.category} onChange={(e) => set("category", e.target.value)}>
           <option value="">Category</option>
           {categories.map((c) => <option key={c}>{c}</option>)}
         </select>

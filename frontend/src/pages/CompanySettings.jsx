@@ -4,6 +4,7 @@ import api, { API } from "../lib/api";
 import { formatDetail as fmtErr } from "../lib/errors";
 import SignaturePad from "../components/SignaturePad";
 import { confirmAction } from "../lib/confirm";
+import useUnsavedWarning from "../lib/useUnsavedWarning";
 import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
 import MasterDataManager from "../components/MasterDataManager";
@@ -30,6 +31,8 @@ export default function CompanySettings() {
   const [org, setOrg] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedWarning(dirty);
   const [logoBroken, setLogoBroken] = useState(false);   // show initials if the image cannot load
   const [err, setErr] = useState("");
   const fileRef = useRef(null);
@@ -140,11 +143,13 @@ export default function CompanySettings() {
     if ("logo_url" in patch) setLogoBroken(false);
     return setBrandingRaw(patch);
   };
-  const setBrandingRaw = (patch) =>
+  const setBrandingRaw = (patch) => {
+    setDirty(true);
     setOrg((o) => ({ ...o, branding: { ...(o?.branding || {}), ...patch } }));
-  const setField = (k, v) => setOrg((o) => ({ ...o, [k]: v }));
-  const setAddress = (patch) => setOrg((o) => ({ ...o, address: { ...(o?.address || {}), ...patch } }));
-  const setBank = (patch) => setOrg((o) => ({ ...o, bank_details: { ...(o?.bank_details || {}), ...patch } }));
+  };
+  const setField = (k, v) => { setDirty(true); setOrg((o) => ({ ...o, [k]: v })); };
+  const setAddress = (patch) => { setDirty(true); setOrg((o) => ({ ...o, address: { ...(o?.address || {}), ...patch } })); };
+  const setBank = (patch) => { setDirty(true); setOrg((o) => ({ ...o, bank_details: { ...(o?.bank_details || {}), ...patch } })); };
 
   const save = async () => {
     setSaving(true); setErr(""); setSaved(false);
@@ -158,6 +163,7 @@ export default function CompanySettings() {
       };
       await api.patch("/org/current", payload);
       await refreshOrg();
+      setDirty(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (e) {

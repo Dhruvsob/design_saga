@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
 import { downloadCsv } from "../lib/csv";
@@ -12,7 +12,8 @@ import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
 import { usePaged } from "../components/Pager";
 import { isMoneyAccount } from "../lib/cashbank";
-import { formatDetail as fmtErr } from "../lib/errors";
+import ErrorSummary from "../components/ErrorSummary";
+import { errorItems, formatDetail as fmtErr } from "../lib/errors";
 
 const fmtMoney = (n) => formatINR(n);
 const fmtDate = formatDate;
@@ -229,7 +230,8 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
   useEffect(() => {   // accounts loaded after the form opened
     if (!f.disbursement_account_id && accounts[0]?.id) setF((x) => ({ ...x, disbursement_account_id: accounts[0].id }));
   }, [accounts, f.disbursement_account_id]);
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [formErrors, setFormErrors] = useState([]); const [busy, setBusy] = useState(false);
+  const formRef = useRef(null);
 
   // Live EMI preview
   const emiPreview = (() => {
@@ -240,19 +242,25 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
   })();
 
   const submit = async (e) => {
-    e.preventDefault(); setErr(""); setBusy(true);
+    e.preventDefault(); setFormErrors([]); setBusy(true);
     try {
       await api.post("/loans", f, { headers: { "Idempotency-Key": requestKey } });
       onCreated();
     } catch (ex) {
-      setErr(fmtErr(ex?.response?.data?.detail, "Create failed"));
+      setFormErrors(errorItems(ex, "Create failed"));
     } finally { setBusy(false); }
   };
   return (
     <Modal onClose={onClose} title="Record New Loan" eyebrow="LOAN INTAKE">
-      <form onSubmit={submit} className="space-y-3" data-testid="loan-create-form">
+      <form ref={formRef} onSubmit={submit} className="space-y-3" data-testid="loan-create-form">
+        <ErrorSummary items={formErrors} formRef={formRef} labels={{
+          lender_name: "Lender name", loan_type: "Loan type", principal: "Principal",
+          interest_rate_pa: "Interest rate", tenure_months: "Tenure (months)",
+          start_date: "Start date", emi_day: "EMI day", disbursement_account_id: "Bank account",
+          account_number: "Loan account #",
+        }} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <F label="Lender name *"><input placeholder="Lender name" required data-testid="l-lender" className="input-flat w-full" value={f.lender_name} onChange={(e) => setF({...f, lender_name: e.target.value})} /></F>
+          <F label="Lender name *"><input name="lender_name" placeholder="Lender name" required data-testid="l-lender" className="input-flat w-full" value={f.lender_name} onChange={(e) => setF({...f, lender_name: e.target.value})} /></F>
           <F label="Loan type">
             <select aria-label="Loan type" className="input-flat w-full" value={f.loan_type} onChange={(e) => setF({...f, loan_type: e.target.value})}>
               <option value="business">Business</option>
@@ -262,18 +270,18 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
               <option value="other">Other</option>
             </select>
           </F>
-          <F label="Principal amount *"><input placeholder="0" required type="number" min="1" data-testid="l-principal" className="input-flat w-full font-mono" value={f.principal} onChange={(e) => setF({...f, principal: Number(e.target.value)})} /></F>
-          <F label="Interest rate (% p.a.) *"><input placeholder="0.00" required type="number" min="0" step="0.01" data-testid="l-rate" className="input-flat w-full font-mono" value={f.interest_rate_pa} onChange={(e) => setF({...f, interest_rate_pa: Number(e.target.value)})} /></F>
-          <F label="Tenure (months) *"><input placeholder="0" required type="number" min="1" data-testid="l-tenure" className="input-flat w-full font-mono" value={f.tenure_months} onChange={(e) => setF({...f, tenure_months: Number(e.target.value)})} /></F>
-          <F label="Start date *"><input aria-label="Start date" required type="date" className="input-flat w-full" value={f.start_date} onChange={(e) => setF({...f, start_date: e.target.value})} /></F>
-          <F label="EMI day of month"><input type="number" min="1" max="31" required className="input-flat w-full" placeholder="e.g. 5" value={f.emi_day} onChange={(e) => setF({...f, emi_day: e.target.value === "" ? "" : Number(e.target.value)})} /></F>
+          <F label="Principal amount *"><input name="principal" placeholder="0" required type="number" min="1" data-testid="l-principal" className="input-flat w-full font-mono" value={f.principal} onChange={(e) => setF({...f, principal: Number(e.target.value)})} /></F>
+          <F label="Interest rate (% p.a.) *"><input name="interest_rate_pa" placeholder="0.00" required type="number" min="0" step="0.01" data-testid="l-rate" className="input-flat w-full font-mono" value={f.interest_rate_pa} onChange={(e) => setF({...f, interest_rate_pa: Number(e.target.value)})} /></F>
+          <F label="Tenure (months) *"><input name="tenure_months" placeholder="0" required type="number" min="1" data-testid="l-tenure" className="input-flat w-full font-mono" value={f.tenure_months} onChange={(e) => setF({...f, tenure_months: Number(e.target.value)})} /></F>
+          <F label="Start date *"><input name="start_date" aria-label="Start date" required type="date" className="input-flat w-full" value={f.start_date} onChange={(e) => setF({...f, start_date: e.target.value})} /></F>
+          <F label="EMI day of month"><input name="emi_day" type="number" min="1" max="31" required className="input-flat w-full" placeholder="e.g. 5" value={f.emi_day} onChange={(e) => setF({...f, emi_day: e.target.value === "" ? "" : Number(e.target.value)})} /></F>
           <F label="Disburse into (Bank) *">
             <SearchSelect required data-testid="l-bank" className="input-flat w-full" value={f.disbursement_account_id} onChange={(e) => setF({...f, disbursement_account_id: e.target.value})}>
               <option value="">— Select —</option>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </SearchSelect>
           </F>
-          <F label="Loan account #"><input placeholder="Account number" className="input-flat w-full font-mono" value={f.account_number} onChange={(e) => setF({...f, account_number: e.target.value})} /></F>
+          <F label="Loan account #"><input name="account_number" placeholder="Account number" className="input-flat w-full font-mono" value={f.account_number} onChange={(e) => setF({...f, account_number: e.target.value})} /></F>
         </div>
         <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[var(--line)]">
           <div className="p-3 bg-[var(--hover)]">
@@ -285,7 +293,6 @@ function CreateLoanModal({ accounts, onClose, onCreated }) {
             <div className="font-mono font-bold text-2xl">{fmtMoney((emiPreview * f.tenure_months).toFixed(2))}</div>
           </div>
         </div>
-        {err && <div className="border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-2">{err}</div>}
         <div className="flex gap-2 justify-end pt-2">
           <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
           <button disabled={busy || !f.lender_name || !f.disbursement_account_id} className="btn-primary" data-testid="l-submit">

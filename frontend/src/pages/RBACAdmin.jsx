@@ -11,6 +11,7 @@ import {
   LockKeyOpen, FloppyDisk, ArrowCounterClockwise, Sliders, Copy, LinkSimple, Trash, DeviceMobile,
 } from "@phosphor-icons/react";
 import { confirmAction } from "../lib/confirm";
+import useUnsavedWarning from "../lib/useUnsavedWarning";
 
 const ROLE_DESCRIPTIONS = {
   Admin:          "Full system access. Can manage users and settings.",
@@ -353,8 +354,10 @@ const ACTION_COLS = [
 
 function RolePermissionEditor({ role, catalog, onSaved }) {
   const [sel, setSel] = useState(() => new Set(role.permissions || []));
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const modules = catalog?.modules || [];
+  useUnsavedWarning(dirty);
 
   const has = (mod, action) => sel.has(`${mod.key}.*`) || sel.has(`${mod.key}.${action}`);
   const allOn = (mod) => sel.has(`${mod.key}.*`) || mod.actions.every((a) => sel.has(`${mod.key}.${a}`));
@@ -368,6 +371,7 @@ function RolePermissionEditor({ role, catalog, onSaved }) {
     const key = `${mod.key}.${action}`;
     if (next.has(key)) next.delete(key); else next.add(key);
     setSel(next);
+    setDirty(true);
   };
 
   const toggleAll = (mod) => {
@@ -377,6 +381,7 @@ function RolePermissionEditor({ role, catalog, onSaved }) {
     mod.actions.forEach((a) => next.delete(`${mod.key}.${a}`));
     if (!on) mod.actions.forEach((a) => next.add(`${mod.key}.${a}`));
     setSel(next);
+    setDirty(true);
   };
 
   const buildPayload = () => {
@@ -393,6 +398,7 @@ function RolePermissionEditor({ role, catalog, onSaved }) {
     setBusy(true);
     try {
       await api.put(`/rbac/roles/${role.name}/permissions`, { permissions: buildPayload() });
+      setDirty(false);
       toast.success(`${role.name} permissions updated`);
       onSaved && onSaved();
     } catch (e) {
@@ -404,6 +410,7 @@ function RolePermissionEditor({ role, catalog, onSaved }) {
     setBusy(true);
     try {
       await api.post(`/rbac/roles/${role.name}/reset-permissions`);
+      setDirty(false);
       toast.success(`${role.name} reset to default`);
       onSaved && onSaved();
     } catch (e) {
@@ -463,6 +470,7 @@ function RolePermissionEditor({ role, catalog, onSaved }) {
         </table>
       </div>
       <div className="flex items-center justify-end gap-2">
+        {dirty && <span className="mr-auto text-xs font-mono text-[var(--warning)]" data-testid={`perm-dirty-${role.name}`}>Unsaved changes</span>}
         <button onClick={reset} disabled={busy} className="btn-ghost text-sm" data-testid={`perm-reset-${role.name}`}>
           <ArrowCounterClockwise size={14} /> Reset to default
         </button>
