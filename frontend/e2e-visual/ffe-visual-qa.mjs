@@ -405,8 +405,8 @@ async function main() {
     const subModal = page.getByTestId("ffe-item-modal");
     await subModal.waitFor({ state: "visible" });
     await subModal.getByPlaceholder(/King Bed/i).fill("Bed Body & Storage");
-    await subModal.locator('label:has-text("Type") select').selectOption("site_work");
-    await subModal.locator('label:has-text("Status") select').selectOption("In Progress");
+    await subModal.locator('select:has(option[value="site_work"])').selectOption("site_work");
+    await subModal.locator('select:has(option[value="Selection Req."])').selectOption("In Progress");
     await subModal.locator('label:has-text("Material / Finish") input').fill("Marine Ply + Teak Veneer");
     await subModal.getByPlaceholder("Agency or vendor name").fill("Ramubhai");
     const [createSubRes] = await Promise.all([
@@ -512,7 +512,9 @@ async function main() {
     await page.getByTestId(`ffe-row-${kingBed.code}`).waitFor({ state: "visible" });
     await page.waitForTimeout(800); // wait for AuthImage blob fetch
 
-    const thumbOk = await page.getByTestId(`ffe-row-${kingBed.code}`).locator("img").evaluate((img) => img.complete && img.naturalWidth > 0);
+    const trackerImg = page.getByTestId(`ffe-row-${kingBed.code}`).locator("img").first();
+    await trackerImg.waitFor({ state: "visible", timeout: 10_000 });
+    const thumbOk = await trackerImg.evaluate((img) => img.complete && img.naturalWidth > 0);
     recordCheck("tracker_thumbnail_renders", thumbOk, "King Bed AuthImage loaded with naturalWidth > 0");
 
     await saveShot(page, "01-projects-work-ffe-tab.png");
@@ -543,10 +545,16 @@ async function main() {
     recordCheck("duplicate_create_task_409", dupRes.status() === 409, `HTTP ${dupRes.status()}`);
 
     // Change King Bed status to "In Progress" inside drawer with sync checked, screenshot, and save
-    await drawer.locator('label:has-text("Status") select').selectOption("In Progress");
+    await drawer.locator('select:has(option[value="Selection Req."])').selectOption("In Progress");
     await linkedSection.scrollIntoViewIfNeeded();
     await saveShot(page, "06-task-integration.png");
-    await drawer.getByRole("button", { name: "Save Changes" }).click();
+    const [patchKingBedRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/ffe/items/${kingBed.id}`) && r.request().method() === "PATCH"),
+      drawer.getByRole("button", { name: "Save Changes" }).click(),
+    ]);
+    if (!patchKingBedRes.ok()) {
+      throw new Error(`Drawer save failed: HTTP ${patchKingBedRes.status()} ${await patchKingBedRes.text()}`);
+    }
     await drawer.waitFor({ state: "hidden" });
 
     // Link pre-existing task "Find Agency for Mandir" to Custom Mandir Unit
@@ -564,7 +572,9 @@ async function main() {
     const hasSyncEvent = (taskDetail.timeline || []).some((e) => String(e.details || "").includes("FF&E"));
     recordCheck("task_timeline_sync_event", hasSyncEvent, `events=${(taskDetail.timeline || []).length}`);
 
-    // Capture Projects → Work → Tasks showing synced tasks
+    // Capture Projects → Work → Tasks showing synced tasks (reload so ProjectDetail picks up new task)
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("tab-group-work").click();
     await page.getByTestId("tab-Tasks").click();
     await page.getByText("Find Agency for Mandir").waitFor({ state: "visible" });
     await page.getByText("King Bed").first().waitFor({ state: "visible" });
@@ -641,7 +651,9 @@ async function main() {
     await pPage.goto(`${baseURL}/portal/${shareToken}`, { waitUntil: "domcontentloaded" });
     await pPage.getByTestId("portal-ffe").waitFor({ state: "visible" });
     await pPage.waitForTimeout(800);
-    const portalThumbOk = await pPage.getByTestId("portal-ffe").locator("img").first().evaluate((img) => img.complete && img.naturalWidth > 0);
+    const portalImg = pPage.getByTestId("portal-ffe").locator("img").first();
+    await portalImg.waitFor({ state: "visible", timeout: 10_000 });
+    const portalThumbOk = await portalImg.evaluate((img) => img.complete && img.naturalWidth > 0);
     recordCheck("portal_thumbnail_renders", portalThumbOk, "Client Portal public image loaded with naturalWidth > 0");
     const domTextA = await pPage.getByTestId("portal-ffe").innerText();
     const forbiddenDomA = [
