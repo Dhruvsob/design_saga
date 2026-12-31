@@ -280,6 +280,7 @@ def test_every_api_route_has_authentication_or_reviewed_public_delegation():
         # (core.portal.resolve, tenant-bound, rate-limited).
         "portal_approval_file", "portal_decide",
         "portal_transmittal_file", "portal_transmittal_pdf", "portal_acknowledge",
+        "portal_ffe_media", "portal_ffe_pdf",
         # Second step of sign-in: a 256-bit challenge (hash stored, 5 min,
         # 5 tries, given only after the password or Google was right) plus a
         # code from the person's authenticator app is the credential.

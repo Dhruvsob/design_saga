@@ -54,6 +54,9 @@ def _active_db(**children):
     } if query.get("org_id") == "org_a" else None)
     children.setdefault("approvals", _Collection([]))
     children.setdefault("transmittals", _Collection([]))
+    children.setdefault("ffe_settings", _Collection([]))
+    children.setdefault("ffe_areas", _Collection([]))
+    children.setdefault("ffe_items", _Collection([]))
     return SimpleNamespace(projects=project, organizations=organizations, **children)
 
 

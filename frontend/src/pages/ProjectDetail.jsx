@@ -92,7 +92,7 @@ export default function ProjectDetail() {
   };
   const refreshProjectQuiet = async () => {
     try {
-      const { data } = await api.get(\`/projects/\${id}\`);
+      const { data } = await api.get(`/projects/${id}`);
       setP(data);
     } catch { /* keep current project state */ }
   };
