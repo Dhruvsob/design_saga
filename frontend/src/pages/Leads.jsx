@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
-import { Plus, ArrowRight, Trash, DotsSixVertical, PencilSimple, Eye, X, Check, ClockCounterClockwise, NotePencil } from "@phosphor-icons/react";
+import { Plus, ArrowRight, Trash, DotsSixVertical, PencilSimple, Eye, X, Check, ClockCounterClockwise, NotePencil, DownloadSimple } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
 import PageHero from "../components/PageHero";
 import { formatDateTime, statusLabel } from "../lib/format";
 import { askForm, confirmAction } from "../lib/confirm";
@@ -220,6 +221,15 @@ export default function Leads() {
         kicker="Drag cards between columns to update stages. Convert qualified leads into projects with one click."
         count={leads.length}
       >
+        {leads.length > 0 && (
+          <button type="button" className="btn-ghost" data-testid="leads-export-csv" onClick={() => downloadCsv(
+            "leads.csv",
+            ["Name", "Stage", "Source", "Project Type", "Budget", "Location", "Phone", "Email"],
+            leads.map((l) => [l.name || "", l.stage || "", l.source || "", l.project_type || "", l.budget ?? 0, l.location || "", l.phone || "", l.email || ""]),
+          )}>
+            <DownloadSimple size={14} /> Export CSV
+          </button>
+        )}
         {canCreate && <button onClick={() => setShowForm(!showForm)} className="btn-primary" data-testid="new-lead-btn">
           {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> {"New lead"}</>}
         </button>}

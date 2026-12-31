@@ -5,8 +5,9 @@ import { formatDate, roundPaise, formatINR, statusLabel } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
 import {
   Package, Plus, Warning, CheckSquare, PaperPlaneTilt, X, ArrowsClockwise, Truck, ClipboardText,
-  PencilSimple, Trash, FilePdf,
+  PencilSimple, Trash, FilePdf, DownloadSimple,
 } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
 import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
@@ -81,6 +82,15 @@ export default function PurchaseOrders() {
         title="Purchase orders"
         kicker="Auto 3-way match against Goods Receipts and vendor bills."
         count={pos.length}>
+        {filteredPos.length > 0 && (
+          <button type="button" className="btn-ghost" data-testid="po-export-csv" onClick={() => downloadCsv(
+            "purchase-orders.csv",
+            ["PO #", "Vendor", "Project", "Order Date", "Expected Delivery", "Grand Total", "Status"],
+            filteredPos.map((po) => [po.po_number, po.vendor_name || "", po.project_name || "", po.order_date || "", po.expected_delivery || "", po.grand_total ?? 0, po.status || ""]),
+          )}>
+            <DownloadSimple size={14} /> Export CSV
+          </button>
+        )}
         {hasPerm("purchase_orders.create") && <button onClick={() => setShowCreate(true)} className="btn-primary" data-testid="create-po-btn">
           <Plus size={13}/> New PO
         </button>}

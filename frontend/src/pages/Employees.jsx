@@ -5,7 +5,8 @@ import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import PageHero from "../components/PageHero";
 import { dateForInput, formatDate, statusLabel } from "../lib/format";
-import { Plus, ArrowRight, MagnifyingGlass, UserMinus, X, FileArrowUp } from "@phosphor-icons/react";
+import { Plus, ArrowRight, MagnifyingGlass, UserMinus, X, FileArrowUp, DownloadSimple } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
 import EmployeeImport from "../components/EmployeeImport";
 import ErrorSummary from "../components/ErrorSummary";
 import { errText, errorItems } from "../lib/errors";
@@ -129,6 +130,15 @@ export default function Employees() {
           <Link to="/admin/rbac" className="btn-ghost" data-testid="rbac-cross-link">
             Team &amp; Roles
           </Link>
+        )}
+        {rows.length > 0 && (
+          <button type="button" className="btn-ghost" data-testid="employees-export-csv" onClick={() => downloadCsv(
+            "employees.csv",
+            ["Employee ID", "Name", "Designation", "Department", "Status", "Employment Type", "Joining Date", "Phone", "Work Email"],
+            rows.map((r) => [r.employee_id || "", `${r.first_name || ""} ${r.last_name || ""}`.trim(), r.designation || "", r.department || "", r.employment_status || "", r.employment_type || "", r.joining_date || "", r.phone || "", r.email || ""]),
+          )}>
+            <DownloadSimple size={14} /> Export CSV
+          </button>
         )}
         {canCreate && (
           <button onClick={() => setShowForm(!showForm)} className="btn-primary" data-testid="new-employee-btn">

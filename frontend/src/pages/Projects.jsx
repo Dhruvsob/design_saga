@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import api, { optionalList } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
-import { Plus, ArrowRight, CaretRight, MagnifyingGlass, SquaresFour, ListBullets, PushPin, PencilSimple, Archive, X } from "@phosphor-icons/react";
+import { Plus, ArrowRight, CaretRight, MagnifyingGlass, SquaresFour, ListBullets, PushPin, PencilSimple, Archive, X, DownloadSimple } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
 import RowActions from "../components/RowActions";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "sonner";
@@ -168,6 +169,15 @@ export default function Projects() {
         kicker="Track every brief from concept to handover. Click any tile to dive in."
         count={projects.length}
       >
+        {projects.length > 0 && (
+          <button type="button" className="btn-ghost" data-testid="projects-export-csv" onClick={() => downloadCsv(
+            "projects.csv",
+            ["Project", "Client", "Stage", "Type", "Engagement", "Project Manager", "Site Area (sqft)", "Budget", "End Date"],
+            projects.map((p) => [p.name, p.client_name || "", p.stage || "", p.project_type || "", p.engagement_type || "", p.project_manager_name || "", p.site_area_sqft ?? "", p.budget ?? 0, p.end_date || ""]),
+          )}>
+            <DownloadSimple size={14} /> Export CSV
+          </button>
+        )}
         {canCreate && <button onClick={() => setShowForm(!showForm)} className="btn-primary" data-testid="new-project-btn">
           {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> {"New project"}</>}
         </button>}
