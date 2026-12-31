@@ -45,13 +45,13 @@ const NAV_GROUPS = [
   { id: "finance", label: "Finance", items: [
     { to: "/invoices",    label: "Invoices",     perm: "invoices.read",  Icon: Receipt, module: "invoices" },
     { to: "/accounting",  label: "Accounting",   perm: "finance.read",   Icon: Bank, module: "accounting" },
-    { to: "/expenses",    label: "Expense claims", perm: "expenses.read",  Icon: Wallet, module: "expenses" },
+    { to: "/expenses",    label: "Expense Claims", perm: "expenses.read",  Icon: Wallet, module: "expenses" },
     { to: "/loans",       label: "Loans & EMI",  perm: "loans.read",     Icon: CreditCard, module: "loans" },
   ] },
   { id: "people", label: "People", items: [
     { to: "/employees",   label: "Employees",    perm: "employees.read", Icon: IdentificationCard, module: "employees" },
     { to: "/attendance",  label: "Attendance",   perm: "attendance.read", Icon: Clock, module: "attendance" },
-    { to: "/live-map",    label: "Live map",     perm: "attendance.approve", Icon: MapTrifold, module: "attendance" },
+    { to: "/live-map",    label: "Live Map",     perm: "attendance.approve", Icon: MapTrifold, module: "attendance" },
     { to: "/payroll",     label: "Payroll",      perm: "payroll.read",   Icon: Money, module: "payroll" },
     { to: "/holidays",    label: "Holidays",     perm: "holidays.read",  Icon: CalendarCheck, module: "attendance" },
   ] },
@@ -70,7 +70,7 @@ function NavItem({ to, label, Icon, rail }) {
       aria-label={rail ? label : undefined}
       data-testid={`nav-${to.replace("/", "")}`}
       className={({ isActive }) =>
-        `group relative flex items-center gap-3 h-9 rounded-lg text-[13.5px] transition-colors duration-150 ${
+        `group relative flex items-center gap-2.5 h-8 rounded-lg text-[13px] transition-colors duration-150 ${
           rail ? "justify-center px-0" : "px-3"
         } ${
           isActive
@@ -245,7 +245,7 @@ export default function Layout({ children }) {
             <div className="font-display font-bold text-[17px] leading-tight text-[var(--ink)] truncate" data-testid="sidebar-brand-name">
               {brandName}
             </div>
-            <div className="text-[10.5px] uppercase tracking-[0.14em] text-[var(--ink-3)] truncate mt-0.5" title={brandTagline}>{brandTagline}</div>
+            <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)] leading-tight line-clamp-2 mt-0.5" title={brandTagline}>{brandTagline}</div>
           </div>
         </button>
 
@@ -260,7 +260,7 @@ export default function Layout({ children }) {
         </button>
 
         {/* menu: the only part that scrolls */}
-        <nav className={`flex-1 overflow-y-auto overscroll-contain py-3 ${rail ? "lg:px-2 px-3" : "px-3"}`} aria-label="Main">
+        <nav className={`flex-1 overflow-y-auto overscroll-contain py-2 ${rail ? "lg:px-2 px-3" : "px-3"}`} aria-label="Main">
           {isSuperAdmin && (
             <div className="mb-2">
               <NavItem to="/super-admin" label="Super Admin" Icon={Crown} rail={rail} />
@@ -268,13 +268,13 @@ export default function Layout({ children }) {
           )}
           {groups.map((g) => {
             return (
-              <div key={g.id} className={g.label ? "mt-3" : ""} role="group" aria-labelledby={g.label ? `nav-group-${g.id}` : undefined}>
+              <div key={g.id} className={g.label ? "mt-2" : ""} role="group" aria-labelledby={g.label ? `nav-group-${g.id}` : undefined}>
                 {g.label && (rail ? (
-                  <div className="hidden lg:block mx-3 my-2 border-t border-[var(--line)]" aria-hidden="true" />
+                  <div className="hidden lg:block mx-3 my-1.5 border-t border-[var(--line)]" aria-hidden="true" />
                 ) : null)}
                 {g.label && (
                   <div id={`nav-group-${g.id}`}
-                       className={`px-3 pt-2 pb-1.5 font-display text-[15px] font-semibold tracking-tight text-[var(--ink)] ${rail ? "lg:hidden" : ""}`}
+                       className={`px-3 pt-1.5 pb-1 font-display text-[13px] font-semibold tracking-tight text-[var(--ink)] ${rail ? "lg:hidden" : ""}`}
                        data-testid={`nav-group-${g.id}`}>
                     {g.label}
                   </div>
