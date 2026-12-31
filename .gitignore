@@ -102,4 +102,4 @@ frontend/playwright-report/
 
 # Isolated staging runtime files and template exception
 /staging-data/
-!deploy/staging/.env.staging.example
+!deploy/staging/.env.example

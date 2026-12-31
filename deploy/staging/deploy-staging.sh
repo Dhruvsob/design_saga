@@ -13,7 +13,7 @@ case "$repo_root" in
 esac
 
 if [ ! -f "$env_file" ]; then
-  echo "Missing $env_file (copy from .env.staging.example and set fresh secrets)" >&2
+  echo "Missing $env_file (copy from .env.example and set fresh secrets)" >&2
   exit 1
 fi
 

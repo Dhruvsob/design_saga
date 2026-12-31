@@ -32,7 +32,7 @@ git clone --branch feat/ffe-schedule --single-branch \
 cd /opt/design-saga-staging
 
 # 2. Configure isolated staging environment
-cp deploy/staging/.env.staging.example deploy/staging/.env.staging
+cp deploy/staging/.env.example deploy/staging/.env.staging
 chmod 600 deploy/staging/.env.staging
 # Edit STAGING_DOMAIN, STAGING_TLS_EMAIL, STAGING_SUPER_ADMIN_EMAILS, and generate:
 #   STAGING_POSTGRES_PASSWORD: openssl rand -hex 20
