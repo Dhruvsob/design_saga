@@ -4,11 +4,13 @@ import api from "../lib/api";
 import { dateForInput, formatDate, formatDateTime, formatINR, plainEntryText } from "../lib/format";
 import {
   Plus, X, PencilSimple, Trash, Play, ClockCounterClockwise, Warning, Pause,
-  DownloadSimple, ClockClockwise, CaretDown, CaretRight,
+  DownloadSimple, ClockClockwise, CaretDown, CaretRight, ArrowsClockwise, CheckCircle, ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import SearchSelect from "./SearchSelect";
 import { confirmAction } from "../lib/confirm";
 import RowActions from "./RowActions";
+import { usePaged } from "./Pager";
+import { downloadCsv } from "../lib/csv";
 import { isCashAccount, isMoneyAccount } from "../lib/cashbank";
 
 const CURRENCY = (n) => formatINR(n);
@@ -281,7 +283,7 @@ const RuleForm = ({ initial, expenseAccs, banks, vendors, projects, clients, onC
 };
 
 // Bank Reconciliation tab
-export const BankReconciliation = ({ accounts = [] }) => {
+export const BankReconciliation = ({ accounts = [], vendors = [], projects = [], clients = [] }) => {
   // Statements come from banks, so real bank accounts come first (and are picked
   // by default); cash in hand stays at the end of the list.
   const banks = useMemo(() => {
@@ -293,11 +295,28 @@ export const BankReconciliation = ({ accounts = [] }) => {
   const [counts, setCounts] = useState({});
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [busyBulk, setBusyBulk] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [linkRow, setLinkRow] = useState(null);
   const [createFor, setCreateFor] = useState(null);
   const [batches, setBatches] = useState([]);
   const [showLog, setShowLog] = useState(false);
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => `${r.description || ""} ${r.reference || ""} ${r.date || ""} ${r.amount ?? ""}`.toLowerCase().includes(q));
+  }, [rows, search]);
+  const { pageRows: pagedRows, pager: rowsPager } = usePaged(filteredRows, { key: `bank-rec-${selectedBank}-${statusFilter}` });
+  const unmatchedTotals = useMemo(() => rows.reduce((acc, r) => {
+    if ((r.status || "unmatched") !== "unmatched") return acc;
+    const amt = Number(r.amount || 0);
+    if (amt > 0) acc.inAmt += amt;
+    else acc.outAmt += Math.abs(amt);
+    acc.count += 1;
+    return acc;
+  }, { inAmt: 0, outAmt: 0, count: 0 }), [rows]);
 
   useEffect(() => {
     if (!selectedBank && banks[0]) setSelectedBank(banks[0].id);
@@ -377,12 +396,48 @@ export const BankReconciliation = ({ accounts = [] }) => {
   const act = async (rowId, endpoint, method = "post", body) => {
     try {
       await api[method](`/bank-reconciliation/rows/${rowId}/${endpoint}`, body);
-      toast.success("Done");
+      toast.success(endpoint === "unignore" ? "Row restored" : "Done");
       load();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Action failed");
     }
   };
+
+  const rematchAll = async () => {
+    if (!selectedBank) return;
+    setBusyBulk(true);
+    try {
+      const { data } = await api.post(`/bank-reconciliation/${selectedBank}/rematch`);
+      toast.success(`Checked ${data.checked || 0} unmatched row(s) · ${data.matched || 0} newly matched`);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not re-run auto-match");
+    } finally { setBusyBulk(false); }
+  };
+
+  const reconcileAllAuto = async () => {
+    if (!selectedBank) return;
+    const autoCount = counts.auto_matched || 0;
+    if (!autoCount) return;
+    if (!await confirmAction(`Mark all ${autoCount} auto-matched bank row(s) as reconciled?`)) return;
+    setBusyBulk(true);
+    try {
+      const { data } = await api.post(`/bank-reconciliation/${selectedBank}/reconcile-auto`);
+      toast.success(`${data.reconciled || 0} row(s) reconciled${data.skipped ? ` · ${data.skipped} skipped` : ""}`);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not reconcile auto-matched rows");
+    } finally { setBusyBulk(false); }
+  };
+
+  const downloadSample = () => downloadCsv(
+    "bank-statement-sample.csv",
+    ["Date", "Description", "Reference", "Debit", "Credit"],
+    [
+      [dateForInput(new Date()), "Client advance NEFT", "UTR123456", "", "50000"],
+      [dateForInput(new Date()), "Office electricity bill", "EB-001", "4250", ""],
+    ],
+  );
 
   return (
     <div className="space-y-4" data-testid="bank-rec-tab">
@@ -404,11 +459,31 @@ export const BankReconciliation = ({ accounts = [] }) => {
             <option value="reconciled">Reconciled</option>
             <option value="ignored">Ignored</option>
           </select>
-          <label className="btn-ghost text-xs cursor-pointer" data-testid="bank-rec-upload-btn">
+          <label className="btn-primary text-xs cursor-pointer" data-testid="bank-rec-upload-btn">
             {uploading ? "Uploading…" : "Upload CSV"}
             <input type="file" accept=".csv,text/csv" className="hidden" disabled={uploading}
-              onChange={(e) => upload(e.target.files?.[0])} />
+              onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
           </label>
+          <button type="button" onClick={rematchAll} disabled={busyBulk || !selectedBank} className="btn-ghost text-xs" data-testid="bank-rec-rematch-btn">
+            <ArrowsClockwise size={12} className={busyBulk ? "animate-spin" : ""} /> Re-run match
+          </button>
+          {(counts.auto_matched || 0) > 0 && (
+            <button type="button" onClick={reconcileAllAuto} disabled={busyBulk} className="btn-ghost text-xs text-[var(--success)]" data-testid="bank-rec-reconcile-auto-btn">
+              <CheckCircle size={12} /> Reconcile {counts.auto_matched} auto-matched
+            </button>
+          )}
+          <button type="button" onClick={downloadSample} className="btn-ghost text-xs ml-auto" data-testid="bank-rec-sample-csv">
+            <DownloadSimple size={12} /> Sample CSV
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input-flat flex-1 min-w-[220px]" placeholder="Search description, reference, date or amount…"
+            value={search} onChange={(e) => setSearch(e.target.value)} data-testid="bank-rec-search" />
+          {unmatchedTotals.count > 0 && (
+            <div className="text-xs font-mono px-3 py-1.5 rounded border border-[var(--danger)]/30 bg-[var(--danger-soft)] text-[var(--danger)]" data-testid="bank-rec-unmatched-totals">
+              Missing from books: +{CURRENCY(unmatchedTotals.inAmt)} in · -{CURRENCY(unmatchedTotals.outAmt)} out
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
           {[
@@ -510,10 +585,10 @@ export const BankReconciliation = ({ accounts = [] }) => {
             </tr>
           </thead>
           <tbody data-testid="bank-rec-rows">
-            {rows.map((r) => (
+            {pagedRows.map((r) => (
               <tr key={r.id} className="border-t border-[var(--line-soft)]" data-testid={`bank-row-${r.id}`}>
                 <td className="p-3 font-mono text-xs">{formatDate(r.date)}</td>
-                <td className="p-3 max-w-[280px] truncate">{r.description || "—"}</td>
+                <td className="p-3 max-w-[280px] truncate" title={r.description || ""}>{r.description || "—"}</td>
                 <td className="p-3 font-mono text-xs text-[var(--ink-2)]">{r.reference || "—"}</td>
                 <td className={`p-3 text-right font-mono font-semibold ${r.amount > 0 ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
                   {r.amount > 0 ? "+" : ""}{CURRENCY(r.amount)}
@@ -521,16 +596,21 @@ export const BankReconciliation = ({ accounts = [] }) => {
                 <td className="p-3"><StatusChip status={r.status} /></td>
                 <td className="p-3 text-right">
                   <div className="inline-flex items-center gap-1">
-                    {r.status !== "reconciled" && r.matched_journal_id && (
+                    {r.status !== "reconciled" && r.status !== "ignored" && r.matched_journal_id && (
                       <button onClick={() => act(r.id, "reconcile")} className="btn-ghost text-[11px]">Reconcile</button>
                     )}
-                    {!r.matched_journal_id && (
+                    {!r.matched_journal_id && r.status !== "ignored" && (
                       <>
                         <button onClick={() => setLinkRow(r)} className="btn-ghost text-[11px]" data-testid={`bank-link-${r.id}`}>Link JE</button>
                         <button onClick={() => setCreateFor(r)} className="btn-ghost text-[11px]" data-testid={`bank-create-${r.id}`}>Create JE</button>
                       </>
                     )}
-                    {r.status !== "ignored" && (
+                    {r.status === "ignored" && (
+                      <button onClick={() => act(r.id, "unignore")} className="btn-ghost text-[11px]" data-testid={`bank-restore-${r.id}`}>
+                        <ArrowCounterClockwise size={11} /> Restore
+                      </button>
+                    )}
+                    {r.status !== "ignored" && r.status !== "reconciled" && (
                       <button onClick={() => act(r.id, "ignore")} className="btn-ghost text-[11px] text-[var(--ink-2)]" title="Ignore" aria-label="Ignore">
                         <X size={11} />
                       </button>
@@ -539,15 +619,16 @@ export const BankReconciliation = ({ accounts = [] }) => {
                 </td>
               </tr>
             ))}
-            {!loading && rows.length === 0 && (
+            {!loading && filteredRows.length === 0 && (
               <tr><td colSpan={6} className="p-10 text-center text-[var(--ink-3)]">
-                No rows. Upload your bank statement CSV to get started.
+                {rows.length ? "No statement rows match your search." : "No rows. Upload your bank statement CSV (including HDFC exports) to get started."}
               </td></tr>
             )}
             {loading && <tr><td colSpan={6} className="p-10 text-center overline">LOADING…</td></tr>}
           </tbody>
         </table>
       </div>
+      {rowsPager}
 
       {linkRow && (
         <LinkJEDialog row={linkRow} accountId={selectedBank}
@@ -555,7 +636,8 @@ export const BankReconciliation = ({ accounts = [] }) => {
           onLinked={() => { setLinkRow(null); load(); }} />
       )}
       {createFor && (
-        <CreateJEDialog row={createFor} accounts={accounts}
+        <CreateJEDialog row={createFor} accounts={accounts} bankAccountId={selectedBank}
+          vendors={vendors} projects={projects} clients={clients}
           onClose={() => setCreateFor(null)}
           onCreated={() => { setCreateFor(null); load(); }} />
       )}
@@ -580,17 +662,27 @@ const StatusChip = ({ status }) => {
   );
 };
 
+const shiftDateStr = (ymdStr, deltaDays) => {
+  const [y, m, d] = String(ymdStr || "").slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return dateForInput(new Date());
+  const dt = new Date(y, m - 1, d + deltaDays);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+};
+
 const LinkJEDialog = ({ row, accountId, onClose, onLinked }) => {
   const [candidates, setCandidates] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     const load = async () => {
-      const from = new Date(new Date(row.date).getTime() - 5 * 86400000).toISOString().slice(0, 10);
-      const to = new Date(new Date(row.date).getTime() + 5 * 86400000).toISOString().slice(0, 10);
-      const { data } = await api.get(`/journal-entries?from_date=${from}&to_date=${to}&account_id=${accountId}&limit=50&offset=0`);
-      const items = Array.isArray(data) ? data : (data.items || []);
-      setCandidates(items);
-      setLoading(false);
+      try {
+        const from = shiftDateStr(row.date, -5);
+        const to = shiftDateStr(row.date, 5);
+        const { data } = await api.get(`/journal-entries?from_date=${from}&to_date=${to}&account_id=${accountId}&limit=50&offset=0`);
+        const items = Array.isArray(data) ? data : (data.items || []);
+        setCandidates(items);
+      } catch (e) {
+        toast.error(e?.response?.data?.detail || "Could not load matching journal entries");
+      } finally { setLoading(false); }
     };
     load();
   }, [row, accountId]);
@@ -600,7 +692,7 @@ const LinkJEDialog = ({ row, accountId, onClose, onLinked }) => {
       await api.post(`/bank-reconciliation/rows/${row.id}/match`, { journal_id: je.id });
       toast.success("Linked");
       onLinked();
-    } catch (e) { toast.error("Failed to link"); }
+    } catch (e) { toast.error(e?.response?.data?.detail || "Failed to link"); }
   };
 
   return (
@@ -636,23 +728,50 @@ const LinkJEDialog = ({ row, accountId, onClose, onLinked }) => {
   );
 };
 
-const CreateJEDialog = ({ row, accounts, onClose, onCreated }) => {
+const ACCOUNT_GROUP_ORDER = [
+  ["income", "Income"],
+  ["expense", "Expenses"],
+  ["asset", "Assets (Clients, Cash, Bank, Deposits)"],
+  ["liability", "Liabilities (Vendors, Loans, Tax)"],
+  ["equity", "Equity (Capital, Drawings)"],
+];
+
+const CreateJEDialog = ({ row, accounts, bankAccountId, vendors = [], projects = [], clients = [], onClose, onCreated }) => {
   const wantType = row.amount > 0 ? "income" : "expense";
   const [counterId, setCounterId] = useState("");
   const [narration, setNarration] = useState(row.description || "");
-  const options = useMemo(() => accounts.filter((a) => a.type === wantType && a.active !== false), [accounts, wantType]);
-  useEffect(() => { if (options[0]) setCounterId(options[0].id); }, [options]);
+  const [projectId, setProjectId] = useState("");
+  const [vendorId, setVendorId] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const grouped = useMemo(() => {
+    const active = accounts.filter((a) => a.active !== false && a.id !== bankAccountId);
+    const orderedTypes = [wantType, ...ACCOUNT_GROUP_ORDER.map(([t]) => t).filter((t) => t !== wantType)];
+    return orderedTypes
+      .map((t) => ({ type: t, label: ACCOUNT_GROUP_ORDER.find(([k]) => k === t)?.[1] || t, items: active.filter((a) => a.type === t) }))
+      .filter((g) => g.items.length > 0);
+  }, [accounts, bankAccountId, wantType]);
+
+  useEffect(() => {
+    if (!counterId && grouped[0]?.items[0]) setCounterId(grouped[0].items[0].id);
+  }, [grouped, counterId]);
 
   const submit = async () => {
     if (!counterId) { toast.error("Pick a counterpart account"); return; }
+    setBusy(true);
     try {
       await api.post(`/bank-reconciliation/rows/${row.id}/create-je`, {
         counterpart_account_id: counterId,
         narration,
+        project_id: projectId || undefined,
+        vendor_id: vendorId || undefined,
+        client_id: clientId || undefined,
       });
       toast.success("Journal entry created + linked");
       onCreated();
     } catch (e) { toast.error(e?.response?.data?.detail || "Failed"); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -663,25 +782,46 @@ const CreateJEDialog = ({ row, accounts, onClose, onCreated }) => {
           <div>
             <div className="overline text-[var(--accent-strong)]">CREATE JOURNAL ENTRY</div>
             <div className="font-semibold mt-1">{row.description}</div>
-            <div className="text-xs text-[var(--ink-2)] mt-0.5">{formatDate(row.date)} · {CURRENCY(row.amount)} · {wantType.toUpperCase()}</div>
+            <div className="text-xs text-[var(--ink-2)] mt-0.5">{formatDate(row.date)} · {CURRENCY(row.amount)} · {row.amount > 0 ? "MONEY IN" : "MONEY OUT"}</div>
           </div>
           <button onClick={onClose} aria-label="Close" className="btn-ghost"><X size={14} /></button>
         </div>
         <div className="p-4 space-y-3">
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Counterpart {wantType} account</label>
-            <select aria-label="Counterpart account" className="input-flat w-full" value={counterId} onChange={(e) => setCounterId(e.target.value)}>
-              {options.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Counterpart account (any type)</label>
+            <select aria-label="Counterpart account" className="input-flat w-full" value={counterId} onChange={(e) => setCounterId(e.target.value)} data-testid="create-je-account">
+              {grouped.map((g) => (
+                <optgroup key={g.type} label={g.label}>
+                  {g.items.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </optgroup>
+              ))}
             </select>
+            <p className="text-[11px] text-[var(--ink-3)] mt-1">
+              Use Asset/Liability/Equity accounts for client receipts, vendor payments, loans, capital, drawings or transfers so your P&amp;L stays accurate.
+            </p>
           </div>
           <div>
             <label className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">Narration</label>
             <input placeholder="Narration" className="input-flat w-full" value={narration} onChange={(e) => setNarration(e.target.value)} />
           </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <SearchSelect className="input-flat" value={projectId} onChange={(e) => setProjectId(e?.target ? e.target.value : e)}>
+              <option value="">Project (optional)</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </SearchSelect>
+            <SearchSelect className="input-flat" value={vendorId} onChange={(e) => setVendorId(e?.target ? e.target.value : e)}>
+              <option value="">Vendor (optional)</option>
+              {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </SearchSelect>
+            <SearchSelect className="input-flat" value={clientId} onChange={(e) => setClientId(e?.target ? e.target.value : e)}>
+              <option value="">Client (optional)</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </SearchSelect>
+          </div>
         </div>
         <div className="p-4 border-t border-[var(--line)] flex justify-end gap-2">
           <button onClick={onClose} className="btn-ghost text-xs">Cancel</button>
-          <button onClick={submit} className="btn-primary text-xs" data-testid="create-je-submit">Post & link</button>
+          <button onClick={submit} disabled={busy} className="btn-primary text-xs" data-testid="create-je-submit">{busy ? "Posting…" : "Post & link"}</button>
         </div>
       </div>
     </div>

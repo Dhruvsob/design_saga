@@ -8,7 +8,7 @@ import { dateForInput, empName, formatDate } from "../lib/format";
 import {
   CaretLeft, CaretRight, Plus, X, Trash, MapPin, Clock as ClockIcon,
   Bell, Users, Lock, Globe, HardHat, UserCircle, SpeakerHigh, SpeakerSlash,
-  GoogleLogo, ArrowsClockwise, CheckCircle,
+  GoogleLogo, ArrowsClockwise, CheckCircle, Copy,
 } from "@phosphor-icons/react";
 import SearchSelect from "../components/SearchSelect";
 import { confirmAction } from "../lib/confirm";
@@ -65,6 +65,9 @@ export default function CalendarPage() {
   const [modal, setModal] = useState(null);             // null | {mode:"create"|"edit", data}
   const [google, setGoogle] = useState(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [ics, setIcs] = useState(null);
+  const [icsBusy, setIcsBusy] = useState(false);
+  const [icsUrl, setIcsUrl] = useState(null);
   const [soundOn, setSoundOn] = useState(() => {
     try { return (localStorage.getItem("cal_reminder_sound") ?? "on") !== "off"; } catch { return true; }
   });
@@ -110,6 +113,44 @@ export default function CalendarPage() {
     } catch { setGoogle(null); }
   }, []);
   useEffect(() => { loadGoogle(); }, [loadGoogle]);
+  const loadIcs = useCallback(async () => {
+    try {
+      const { data } = await api.get("/calendar/ics/token");
+      setIcs(data);
+    } catch { setIcs(null); }
+  }, []);
+  useEffect(() => { loadIcs(); }, [loadIcs]);
+  const createIcs = async () => {
+    if (ics?.enabled && !await confirmAction("Create a new calendar link? Your previous phone/watch link will stop updating until you re-subscribe.")) return;
+    setIcsBusy(true);
+    try {
+      const { data } = await api.post("/calendar/ics/token");
+      setIcs({ enabled: true, created_at: data.created_at, email: ics?.email });
+      setIcsUrl({ url: data.url, webcal: data.webcal_url });
+      toast.success("Personal calendar subscription link ready — copy it or open in Calendar.");
+    } catch (ex) {
+      toast.error(ex?.response?.data?.detail || "Could not create calendar link");
+    } finally { setIcsBusy(false); }
+  };
+  const revokeIcs = async () => {
+    if (!await confirmAction("Revoke your personal phone/watch calendar link? Subscribed devices will stop receiving updates.")) return;
+    setIcsBusy(true);
+    try {
+      await api.delete("/calendar/ics/token");
+      setIcs({ enabled: false, created_at: null, email: ics?.email });
+      setIcsUrl(null);
+      toast.success("Calendar link revoked");
+    } catch (ex) {
+      toast.error(ex?.response?.data?.detail || "Could not revoke calendar link");
+    } finally { setIcsBusy(false); }
+  };
+  const copyIcs = async () => {
+    if (!icsUrl?.url) return;
+    try {
+      await navigator.clipboard.writeText(icsUrl.url);
+      toast.success("Subscription link copied");
+    } catch { toast.error("Could not copy automatically — select and copy the link manually."); }
+  };
   useEffect(() => {
     const outcome = searchParams.get("google");
     if (!outcome) return;
@@ -298,6 +339,44 @@ export default function CalendarPage() {
                       disabled={googleBusy || !google.configured} data-testid="google-calendar-connect">
                 <GoogleLogo size={14} weight="bold" />
                 {googleNeedsReconnect ? "Reconnect Google" : "Connect Google"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {ics && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3 text-xs" data-testid="ics-calendar-status">
+          <div className="flex items-start gap-3 min-w-0">
+            <Bell size={18} className="shrink-0 text-[var(--accent-strong)] mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="font-medium text-sm text-[var(--ink)]">
+                Personal Phone &amp; Watch Reminders (.ics)
+              </div>
+              <div className="text-[var(--ink-2)]">
+                Works on iPhone, Apple Watch, Android, Outlook &amp; Google Calendar for <b>{ics.email || user?.email || "your login"}</b> — even without Google OAuth. Each team member gets their own private link.
+              </div>
+              {icsUrl?.url && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input readOnly aria-label="Personal calendar subscription link" value={icsUrl.url}
+                    className="input-flat font-mono text-[11px] w-full sm:w-[380px]" data-testid="ics-feed-url" />
+                  <button type="button" onClick={copyIcs} className="btn-ghost text-xs" data-testid="ics-copy-btn">
+                    <Copy size={12} /> Copy
+                  </button>
+                  <a href={icsUrl.webcal} className="btn-ghost text-xs" data-testid="ics-open-btn">
+                    Open in Calendar
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={createIcs} disabled={icsBusy} className="btn-ghost text-xs" data-testid="ics-generate-btn">
+              {ics.enabled ? "Rotate link" : "Get phone/watch link"}
+            </button>
+            {ics.enabled && (
+              <button type="button" onClick={revokeIcs} disabled={icsBusy} className="btn-ghost text-xs text-[var(--danger)]" data-testid="ics-revoke-btn">
+                Revoke
               </button>
             )}
           </div>
