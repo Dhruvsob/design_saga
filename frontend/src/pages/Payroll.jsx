@@ -11,6 +11,7 @@ import PageHero from "../components/PageHero";
 import RowActions from "../components/RowActions";
 import PdfPreviewModal from "../components/PdfPreview";
 import { EmptyRow, SkeletonRows } from "../components/TableState";
+import { usePaged } from "../components/Pager";
 import { PaySalaryBlock, cancelSalaryRun, editSalaryRun, salarySlipPath } from "../components/SalaryPayment";
 import { useAuth } from "../context/AuthContext";
 import { downloadCsv } from "../lib/csv";
@@ -132,6 +133,7 @@ export default function Payroll() {
         .some((v) => String(v).toLowerCase().includes(s));
     });
   }, [rows, q, show]);
+  const { pageRows: pagedVisible, pager: payrollPager } = usePaged(visible, { key: "payroll" });
 
   const monthLabel = `${MONTH_NAMES[ym.m - 1]} ${ym.y}`;
   const openSlip = (row) => setSlip({
@@ -269,7 +271,7 @@ export default function Payroll() {
                 <EmptyRow cols={7} icon={MagnifyingGlass} title="No one matches"
                           hint="Clear the search or show everyone." testid="payroll-no-match" />
               )}
-              {!loading && visible.map((r) => {
+              {!loading && pagedVisible.map((r) => {
                 const run = r.run;
                 const notSet = !run && !r.salary_configured;
                 const deduction = Number(r.deduction || 0);
@@ -342,6 +344,7 @@ export default function Payroll() {
               })}
             </tbody>
           </table>
+          {payrollPager}
         </div>
       )}
 
