@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import api, { API, optionalList } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { dateForInput, formatDate, roundPaise, statusLabel } from "../lib/format";
-import { Plus, FilePdf, Trash, Eye, PencilSimple, Money, X, ArrowCounterClockwise } from "@phosphor-icons/react";
+import { Plus, FilePdf, Trash, Eye, PencilSimple, Money, X, ArrowCounterClockwise, DownloadSimple } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
 import { compatibleAccount, methodForAccount, isMoneyAccount } from "../lib/cashbank";
 import SearchSelect from "../components/SearchSelect";
 import { askForm, confirmAction } from "../lib/confirm";
@@ -325,6 +326,15 @@ It was booked as ₹${Number(row.total || 0).toLocaleString("en-IN")} of income 
     <div className="space-y-6" data-testid={`${docType}s-page`}>
       <PageHero title={docType === "quotation" ? "Quotations" : "Invoices"} count={loaded ? rows.length : undefined}
         kicker={docType === "quotation" ? undefined : "Invoices are documents for your client; the status is just for you. To follow up on money, use ⋮ › Add to Collections Due — reminders and payments live there."}>
+        {rows.length > 0 && (
+          <button type="button" className="btn-ghost" data-testid={`${docType}s-export-csv`} onClick={() => downloadCsv(
+            `${docType}s.csv`,
+            ["Number", "Client", "Project", "Issue Date", "Due Date", "Total", "Paid", "Status"],
+            rows.map((r) => [r.number || "", r.client_name || "", r.project_name || "", r.issue_date || "", r.due_date || "", r.total ?? 0, r.paid_amount ?? 0, r.status || ""]),
+          )}>
+            <DownloadSimple size={14} /> Export CSV
+          </button>
+        )}
         {canCreate && <button onClick={() => { setShowForm(!showForm); setEditingId(null); setForm(initialForm(docType)); }} className="btn-primary" data-testid={`new-${docType}-btn`}>
           {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> {`New ${docType}`}</>}
         </button>}

@@ -13,6 +13,7 @@ import RowActions from "../components/RowActions";
 import { API } from "../lib/api";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
 import PageHero from "../components/PageHero";
+import { usePaged } from "../components/Pager";
 
 const TYPE_LABELS = {
   turnkey: "Turnkey",
@@ -111,6 +112,7 @@ export default function QuotationsAdv() {
     const q = search.trim().toLowerCase();
     return !q || `${r.number} ${r.project_title || ""} ${r.client_name || ""} ${r.project_location || ""}`.toLowerCase().includes(q);
   }), [rows, search, statusFilter, typeFilter]);
+  const { pageRows: pagedQuotations, pager: qPager } = usePaged(filtered, { key: "quotations" });
 
   const totalValue = useMemo(() => rows.reduce((s, r) => s + Number(r.grand_total || 0), 0), [rows]);
   const approvedCount = useMemo(() => rows.filter((r) => ["approved", "converted"].includes(r.status)).length, [rows]);
@@ -219,7 +221,7 @@ export default function QuotationsAdv() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r) => (
+            {pagedQuotations.map((r) => (
               <tr key={r.id} className="border-b border-[var(--line-soft)] hover:bg-[var(--surface-2)] cursor-pointer" data-testid={`q-row-${r.id}`}>
                 <Td className="font-mono font-semibold" onClick={() => navigate(`/quotations/${r.id}`)}>{r.number}</Td>
                 <Td onClick={() => navigate(`/quotations/${r.id}`)}>
@@ -258,6 +260,7 @@ export default function QuotationsAdv() {
             )}
           </tbody>
         </table></div>
+        {qPager}
       </div>
     </div>
   );

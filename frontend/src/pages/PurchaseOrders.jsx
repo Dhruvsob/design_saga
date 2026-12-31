@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { ArrowSquareOut, XCircle, Receipt } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import PdfPreviewModal from "../components/PdfPreview";
+import { usePaged } from "../components/Pager";
 import { formatDetail as fmtErr } from "../lib/errors";
 
 const fmtMoney = (n) => formatINR(n);
@@ -73,6 +74,7 @@ export default function PurchaseOrders() {
     const q = search.trim().toLowerCase();
     return !q || `${po.po_number} ${po.vendor_name || ""} ${po.project_name || ""}`.toLowerCase().includes(q);
   }), [pos, search, statusFilter]);
+  const { pageRows: pagedPos, pager: poPager } = usePaged(filteredPos, { key: "pos" });
 
   if (loading) return <div className="skeleton h-96"></div>;
 
@@ -118,7 +120,7 @@ export default function PurchaseOrders() {
               <Th>Grand Total</Th><Th>Status</Th><Th />
             </tr></thead>
             <tbody>
-              {filteredPos.map((po) => (
+              {pagedPos.map((po) => (
                 <tr key={po.id} className="row-hover border-b border-[var(--line-soft)] cursor-pointer"
                     onClick={() => setDetail(po.id)} data-testid={`po-row-${po.id}`}>
                   <Td className="font-mono text-sm accent-blue font-semibold">{po.po_number}</Td>
@@ -146,6 +148,7 @@ export default function PurchaseOrders() {
             </tbody>
           </table>
         </div>
+        {poPager}
       </div>
 
       {showCreate && <CreatePO vendors={vendors} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); }} />}

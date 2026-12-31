@@ -8,8 +8,10 @@ import { formatDate, formatINR, statusLabel } from "../lib/format";
 import { formatDetail as fmtErr } from "../lib/errors";
 import {
   Receipt, Plus, Warning, Check, X, ThumbsUp, ThumbsDown, Wallet,
-  PencilSimple, Trash, Camera, Paperclip, LinkSimple, FilePdf,
+  PencilSimple, Trash, Camera, Paperclip, LinkSimple, FilePdf, DownloadSimple,
 } from "@phosphor-icons/react";
+import { downloadCsv } from "../lib/csv";
+import { usePaged } from "../components/Pager";
 import { confirmAction } from "../lib/confirm";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
 import { isMoneyAccount } from "../lib/cashbank";
@@ -44,6 +46,7 @@ export default function Expenses() {
   const canCreate = hasPerm("expenses.create");
   const canManage = hasPerm("expenses.update");
   const canDeletePosted = hasPerm("finance.delete");
+  const { pageRows: pagedExpenses, pager: expensesPager } = usePaged(expenses, { key: "expenses" });
 
   const load = async () => {
     setLoading(true);
@@ -79,6 +82,15 @@ export default function Expenses() {
           <Link to="/accounting?tab=expense" className="btn-ghost text-xs">
             Direct expenses (Accounting) →
           </Link>
+        )}
+        {expenses.length > 0 && (
+          <button type="button" className="btn-ghost" data-testid="expenses-export-csv" onClick={() => downloadCsv(
+            "expense-claims.csv",
+            ["Title", "Claimant", "Total", "Status", "Next Approver", "Date"],
+            expenses.map((e) => [e.title || "", e.claimant_name || "", e.total ?? 0, e.status || "", e.pending_approver_role || "", e.created_at ? e.created_at.slice(0, 10) : ""]),
+          )}>
+            <DownloadSimple size={14} /> Export CSV
+          </button>
         )}
         {canCreate && <button onClick={() => setShowCreate(true)} className="btn-primary" data-testid="new-expense-btn">
           <Plus size={13}/> New claim
@@ -116,7 +128,7 @@ export default function Expenses() {
               <Th>Title</Th><Th>Claimant</Th><Th>Total</Th><Th>Status</Th><Th>Next Approver</Th><Th>Date</Th>
             </tr></thead>
             <tbody>
-              {expenses.map((e) => (
+              {pagedExpenses.map((e) => (
                 <tr key={e.id} onClick={() => setDetail(e.id)} className="row-hover border-b border-[var(--line-soft)] cursor-pointer" data-testid={`exp-row-${e.id}`}>
                   <Td className="font-semibold text-sm">{e.title}</Td>
                   <Td className="text-xs">{e.claimant_name}</Td>
@@ -135,6 +147,7 @@ export default function Expenses() {
             </tbody>
           </table>
         </div>
+        {expensesPager}
       </div>
 
       {showCreate && <CreateExpense onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); }} />}
