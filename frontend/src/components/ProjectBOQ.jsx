@@ -24,6 +24,9 @@ export default function ProjectBOQ({ projectId, projectName }) {
   const [form, setForm] = useState(EMPTY_ITEM);
   const [busy, setBusy] = useState(false);
   const [groupView, setGroupView] = useState("items");
+  const [itemSearch, setItemSearch] = useState("");
+  const [roomFilter, setRoomFilter] = useState("");
+  const [catFilter, setCatFilter] = useState("");
 
   const load = async (boqId = selectedId) => {
     try {
@@ -131,6 +134,16 @@ export default function ProjectBOQ({ projectId, projectName }) {
   const isDraft = active?.status === "draft";
   const showInternal = !!data.can_see_costing;
   const sum = data.summary || {};
+
+  const allItems = data.items || [];
+  const usedRooms = [...new Set(allItems.map((i) => i.room).filter(Boolean))].sort();
+  const usedCats = [...new Set(allItems.map((i) => i.category).filter(Boolean))].sort();
+  const qBoq = itemSearch.trim().toLowerCase();
+  const visibleItems = allItems.filter((i) =>
+    (!roomFilter || i.room === roomFilter)
+    && (!catFilter || i.category === catFilter)
+    && (!qBoq || `${i.item_code || ""} ${i.description || ""} ${i.specification || ""} ${i.room || ""} ${i.category || ""}`.toLowerCase().includes(qBoq))
+  );
 
   return (
     <div className="space-y-4" data-testid="project-boq">
@@ -259,11 +272,29 @@ export default function ProjectBOQ({ projectId, projectName }) {
 
       {active && (
         <>
-          <div className="inline-flex border border-[var(--line)] p-0.5" role="tablist">
-            {[["items", "Line items"], ["category", "By category"], ["room", "By room"]].map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={groupView === k} onClick={() => setGroupView(k)}
-                className={`px-3 py-1 text-xs font-semibold ${groupView === k ? "bg-[var(--ink)] text-white" : "text-[var(--ink-2)]"}`}>{label}</button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex border border-[var(--line)] p-0.5" role="tablist">
+              {[["items", "Line items"], ["category", "By category"], ["room", "By room"]].map(([k, label]) => (
+                <button key={k} type="button" role="tab" aria-selected={groupView === k} onClick={() => setGroupView(k)}
+                  className={`px-3 py-1 text-xs font-semibold ${groupView === k ? "bg-[var(--ink)] text-white" : "text-[var(--ink-2)]"}`}>{label}</button>
+              ))}
+            </div>
+            {groupView === "items" && allItems.length > 0 && (
+              <>
+                <input className="input-flat text-xs bg-white min-w-[180px]" placeholder="Search item, spec, code…" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} />
+                <select aria-label="Filter BOQ by room" className="input-flat text-xs bg-white" value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)}>
+                  <option value="">All rooms</option>
+                  {usedRooms.map((rm) => <option key={rm} value={rm}>{rm}</option>)}
+                </select>
+                <select aria-label="Filter BOQ by category" className="input-flat text-xs bg-white" value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+                  <option value="">All categories</option>
+                  {usedCats.map((ct) => <option key={ct} value={ct}>{ct}</option>)}
+                </select>
+                {(itemSearch || roomFilter || catFilter) && (
+                  <button type="button" className="btn-ghost text-xs" onClick={() => { setItemSearch(""); setRoomFilter(""); setCatFilter(""); }}><X size={12} /> Clear</button>
+                )}
+              </>
+            )}
           </div>
           {groupView === "items" ? (
             <div className="border border-[var(--line)] overflow-x-auto">
@@ -280,10 +311,10 @@ export default function ProjectBOQ({ projectId, projectName }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {(data.items || []).length === 0 && (
-                    <tr><td colSpan={showInternal ? 8 : 6} className="p-8 text-center text-[var(--ink-3)]">No line items in this BOQ yet.</td></tr>
+                  {visibleItems.length === 0 && (
+                    <tr><td colSpan={showInternal ? 8 : 6} className="p-8 text-center text-[var(--ink-3)]">{allItems.length === 0 ? "No line items in this BOQ yet." : "No BOQ items match these filters."}</td></tr>
                   )}
-                  {(data.items || []).map((item) => (
+                  {visibleItems.map((item) => (
                     <tr key={item.id} className="border-t border-[var(--line-soft)]">
                       <td className="p-3"><div className="font-semibold text-xs">{item.room}</div><div className="text-[11px] text-[var(--ink-3)]">{item.category}</div></td>
                       <td className="p-3"><div className="font-semibold">{item.item_code ? `${item.item_code} · ` : ""}{item.description}</div>{item.specification && <div className="text-xs text-[var(--ink-3)]">{item.specification}</div>}</td>

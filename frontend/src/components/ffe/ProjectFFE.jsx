@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import {
   Plus, MagnifyingGlass, CaretDown, CaretRight, ArrowSquareOut,
   CheckSquare, Sparkle, X, Trash, BookmarkSimple, Stack,
-  ListBullets, FilePdf, PencilSimple, WarningCircle,
+  ListBullets, FilePdf, PencilSimple, WarningCircle, Copy, DownloadSimple,
 } from "@phosphor-icons/react";
+import { downloadCsv } from "../../lib/csv";
 import api, { optionalList } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { confirmAction } from "../../lib/confirm";
@@ -13,6 +14,7 @@ import { safeExternalUrl } from "../../lib/url";
 import {
   FFE_STATUSES, FFE_UNITS, FFE_DIM_UNITS, ITEM_TYPE_LABEL,
   statusMeta, buildTree, fmtQty, partiesText,
+  isItemDone, partyKey, buildAgencyOptions, buildAssigneeOptions, remainingByRoom,
 } from "./ffeConstants";
 import FFEThumb from "./FFEThumb";
 import FFEItemDrawer from "./FFEItemDrawer";
@@ -59,6 +61,8 @@ export default function ProjectFFE({ projectId, initialMode = "tracker", onTasks
   const [filterChip, setFilterChip] = useState("all");
   const [areaFilter, setAreaFilter] = useState("all");
   const [catFilter, setCatFilter] = useState("all");
+  const [agencyFilter, setAgencyFilter] = useState("all");
+  const [assigneeFilter, setAssigneeFilter] = useState("all");
   const [collapsedAreas, setCollapsedAreas] = useState({});
   const [collapsedItems, setCollapsedItems] = useState({});
 
@@ -355,7 +359,21 @@ export default function ProjectFFE({ projectId, initialMode = "tracker", onTasks
     setSelectedItemId(item.id);
   };
 
-  // Filtered items
+  // Filtered items — agency & assignee match exact linked vendor/name keys (not fuzzy text)
+  const matchesParty = useCallback((it) => {
+    if (agencyFilter === "all") return true;
+    const list = it.parties || [];
+    if (agencyFilter === "__none__") return list.length === 0;
+    return list.some((p) => partyKey(p) === agencyFilter);
+  }, [agencyFilter]);
+
+  const matchesAssignee = useCallback((it) => {
+    if (assigneeFilter === "all") return true;
+    if (assigneeFilter === "__none__") return !it.assignee_id && !it.assignee_name;
+    const k = it.assignee_id ? `uid:${it.assignee_id}` : `name:${String(it.assignee_name || "").trim().toLowerCase()}`;
+    return k === assigneeFilter;
+  }, [assigneeFilter]);
+
   const filteredItems = useMemo(() => {
     const items = data?.items || [];
     const q = search.trim().toLowerCase();
@@ -365,11 +383,14 @@ export default function ProjectFFE({ projectId, initialMode = "tracker", onTasks
         if (!sub || sub.parent_area_id !== areaFilter) return false;
       }
       if (catFilter !== "all" && (it.category_name || "") !== catFilter) return false;
+      if (!matchesParty(it)) return false;
+      if (!matchesAssignee(it)) return false;
+      if (filterChip === "remaining" && isItemDone(it)) return false;
       if (filterChip === "selection" && it.status !== "Selection Req.") return false;
       if (filterChip === "pending" && it.status !== "Pending") return false;
       if (filterChip === "order" && !["To Order", "Ordered"].includes(it.status)) return false;
       if (filterChip === "progress" && !["In Progress", "In Production"].includes(it.status)) return false;
-      if (filterChip === "done" && !["Completed", "Delivered"].includes(it.status)) return false;
+      if (filterChip === "done" && !isItemDone(it)) return false;
       if (filterChip === "no_agency" && (it.parties || []).length > 0) return false;
       if (filterChip === "linked" && !it.linked_task_id) return false;
       if (q) {
@@ -381,7 +402,71 @@ export default function ProjectFFE({ projectId, initialMode = "tracker", onTasks
       }
       return true;
     });
-  }, [data, search, filterChip, areaFilter, catFilter]);
+  }, [data, search, filterChip, areaFilter, catFilter, matchesParty, matchesAssignee]);
+
+  // All-room breakdown for the selected agency / assignee (ignores areaFilter so every room shows!)
+  const partyScopedItems = useMemo(() => (data?.items || []).filter((it) => matchesParty(it) && matchesAssignee(it)), [data, matchesParty, matchesAssignee]);
+  const agencyOptions = useMemo(() => buildAgencyOptions(data?.items || []), [data]);
+  const assigneeOptions = useMemo(() => buildAssigneeOptions(data?.items || []), [data]);
+  const roomBreakdown = useMemo(
+    () => (agencyFilter !== "all" || assigneeFilter !== "all") ? remainingByRoom(partyScopedItems, data?.areas || []) : [],
+    [agencyFilter, assigneeFilter, partyScopedItems, data],
+  );
+  const partyLabel = useMemo(() => {
+    const parts = [];
+    if (agencyFilter !== "all") {
+      parts.push(agencyFilter === "__none__" ? "No Agency" : (agencyOptions.find((o) => o.key === agencyFilter)?.name || "Agency"));
+    }
+    if (assigneeFilter !== "all") {
+      parts.push(assigneeFilter === "__none__" ? "Unassigned" : (assigneeOptions.find((o) => o.key === assigneeFilter)?.name || "Member"));
+    }
+    return parts.join(" · ");
+  }, [agencyFilter, assigneeFilter, agencyOptions, assigneeOptions]);
+
+  const copyPendingForWhatsapp = async () => {
+    const areaMap = new Map((data?.areas || []).map((a) => [a.id, a]));
+    const pending = partyScopedItems.filter((it) => !isItemDone(it));
+    if (!pending.length) { toast.info("No remaining items to share!"); return; }
+    const groups = new Map();
+    for (const it of pending) {
+      const area = areaMap.get(it.area_id);
+      const top = areaMap.get(area?.parent_area_id || area?.id);
+      const roomName = top?.name || area?.name || "General";
+      if (!groups.has(roomName)) groups.set(roomName, []);
+      groups.get(roomName).push(it);
+    }
+    const lines = [`*${data?.project?.name || "Project"} — Pending FF&E (${partyLabel || "Filtered"})*`, `Total remaining: ${pending.length} item(s)`, ""];
+    for (const [room, list] of groups.entries()) {
+      lines.push(`*${room} (${list.length} remaining):*`);
+      for (const it of list) {
+        lines.push(`- ${it.code || ""} ${it.title} [${it.status}] · Qty: ${fmtQty(it)}${it.remarks ? ` — ${it.remarks}` : ""}`.trim());
+      }
+      lines.push("");
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      toast.success("Pending room-by-room list copied for WhatsApp");
+    } catch {
+      toast.error("Could not copy to clipboard");
+    }
+  };
+
+  const exportFilteredCsv = () => {
+    const areaMap = new Map((data?.areas || []).map((a) => [a.id, a]));
+    downloadCsv(
+      `ffe-${(data?.project?.name || projectId).replace(/[^A-Za-z0-9_-]+/g, "_")}-filtered.csv`,
+      ["Room", "Code", "Item", "Category", "Qty", "Status", "Remaining", "Agencies / Vendors", "Assignee", "Lead Time", "Remarks"],
+      filteredItems.map((it) => {
+        const area = areaMap.get(it.area_id);
+        const top = areaMap.get(area?.parent_area_id || area?.id);
+        return [
+          top?.name || area?.name || "", it.code || "", it.title || "", it.category_name || "",
+          fmtQty(it), it.status || "", isItemDone(it) ? "No" : "Yes",
+          partiesText(it), it.assignee_name || "", it.lead_time || "", it.remarks || "",
+        ];
+      }),
+    );
+  };
 
   if (loading || !data) {
     return <div className="overline py-8">LOADING FF&amp;E SCHEDULE…</div>;
@@ -624,10 +709,68 @@ export default function ProjectFFE({ projectId, initialMode = "tracker", onTasks
                 <option value="all">All Categories</option>
                 {usedCats.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
+              <select aria-label="Filter by agency or vendor" className="input-flat text-xs bg-white" value={agencyFilter}
+                onChange={(e) => setAgencyFilter(e.target.value)} data-testid="ffe-agency-filter">
+                <option value="all">All Agencies / Vendors</option>
+                {agencyOptions.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+                <option value="__none__">No agency assigned</option>
+              </select>
+              <select aria-label="Filter by team member" className="input-flat text-xs bg-white" value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)} data-testid="ffe-assignee-filter">
+                <option value="all">All Assignees</option>
+                {assigneeOptions.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+                <option value="__none__">Unassigned</option>
+              </select>
+              {(search || areaFilter !== "all" || catFilter !== "all" || agencyFilter !== "all" || assigneeFilter !== "all" || filterChip !== "all") && (
+                <button type="button" className="btn-ghost text-xs" data-testid="ffe-clear-filters"
+                  onClick={() => { setSearch(""); setAreaFilter("all"); setCatFilter("all"); setAgencyFilter("all"); setAssigneeFilter("all"); setFilterChip("all"); }}>
+                  <X size={12} /> Clear
+                </button>
+              )}
+              <button type="button" className="btn-ghost text-xs" onClick={exportFilteredCsv} title="Export current filtered list to CSV" data-testid="ffe-export-csv">
+                <DownloadSimple size={13} /> CSV
+              </button>
             </div>
+
+            {/* Live Room-by-Room Remaining Breakdown when an Agency / Vendor or Assignee is selected */}
+            {roomBreakdown.length > 0 && (
+              <div className="bg-[#FAF8F4] border border-[var(--accent)]/40 rounded-lg p-3 space-y-2" data-testid="ffe-agency-room-summary">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs">
+                    <span className="overline mr-2">REMAINING BY ROOM · {partyLabel}</span>
+                    <strong className="font-mono text-[var(--ink)]">
+                      {partyScopedItems.filter((it) => !isItemDone(it)).length} remaining
+                    </strong>
+                    <span className="text-[var(--ink-2)]">
+                      {" "}of {partyScopedItems.length} item(s) · {partyScopedItems.filter(isItemDone).length} done · {roomBreakdown.length} room(s)
+                    </span>
+                  </div>
+                  <button type="button" className="btn-ghost text-xs" onClick={copyPendingForWhatsapp} data-testid="ffe-copy-whatsapp">
+                    <Copy size={13} /> Copy pending list
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {roomBreakdown.map((rb) => (
+                    <button key={rb.area_id} type="button"
+                      onClick={() => { setAreaFilter(areaFilter === rb.area_id ? "all" : rb.area_id); setCollapsedAreas((p) => ({ ...p, [rb.area_id]: false })); }}
+                      className={`px-2.5 py-1 rounded-md border text-[11px] transition ${
+                        areaFilter === rb.area_id
+                          ? "bg-[var(--ink)] text-white border-[var(--ink)]"
+                          : rb.remaining > 0
+                            ? "bg-white border-[#F1D5AE] text-[#8A5314] hover:border-[var(--ink)]"
+                            : "bg-[#E6F4EC] border-[#B5DEC5] text-[#14532D]"
+                      }`}>
+                      <strong>{rb.name}:</strong> {rb.remaining > 0 ? `${rb.remaining} left / ${rb.total}` : `All ${rb.total} done`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5">
               {[
                 ["all", `All (${summary.total_items})`],
+                ["remaining", `Remaining (${items.filter((it) => !isItemDone(it)).length})`],
                 ["selection", `Selection Req. (${summary.selection_req})`],
                 ["pending", `Pending (${summary.pending})`],
                 ["order", `To Order / Ordered (${summary.to_order + summary.ordered})`],
@@ -660,7 +803,7 @@ export default function ProjectFFE({ projectId, initialMode = "tracker", onTasks
                 const subAreas = areas.filter((sa) => sa.parent_area_id === area.id);
                 const areaItems = filteredItems.filter((i) => i.area_id === area.id);
                 const subHasItems = subAreas.some((sa) => filteredItems.some((i) => i.area_id === sa.id));
-                const isFiltering = Boolean(search.trim() || filterChip !== "all" || catFilter !== "all");
+                const isFiltering = Boolean(search.trim() || filterChip !== "all" || catFilter !== "all" || agencyFilter !== "all" || assigneeFilter !== "all");
                 if (isFiltering && !areaItems.length && !subHasItems) return null;
 
                 const collapsed = Boolean(collapsedAreas[area.id]);

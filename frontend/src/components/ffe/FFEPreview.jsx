@@ -6,7 +6,7 @@ import {
 import api from "../../lib/api";
 import { formatDate, formatINR } from "../../lib/format";
 import { safeExternalUrl } from "../../lib/url";
-import { FFE_STATUSES, statusMeta, fmtQty, partiesText, buildTree } from "./ffeConstants";
+import { FFE_STATUSES, statusMeta, fmtQty, partiesText, buildTree, isItemDone, partyKey, buildAgencyOptions } from "./ffeConstants";
 import FFEThumb from "./FFEThumb";
 
 /**
@@ -35,7 +35,10 @@ export default function FFEPreview({
   const [issueDate, setIssueDate] = useState(settings?.issue_date || "");
   const [generalNotes, setGeneralNotes] = useState(settings?.general_notes || "");
   const [portalEnabled, setPortalEnabled] = useState(settings?.client_portal_enabled !== false);
+  const [agencyFilter, setAgencyFilter] = useState("all");
+  const [remainingOnly, setRemainingOnly] = useState(false);
   const [saving, setSaving] = useState(false);
+  const agencyOptions = buildAgencyOptions(items);
 
   const topAreas = areas.filter((a) => !a.parent_area_id);
   const itemsByArea = new Map();
@@ -45,11 +48,16 @@ export default function FFEPreview({
       if (settings?.client_show_site_work === false && it.item_type === "site_work") continue;
       if (settings?.client_show_sub_items === false && it.parent_item_id) continue;
     }
+    if (agencyFilter !== "all") {
+      const list = it.parties || [];
+      if (agencyFilter === "__none__" ? list.length > 0 : !list.some((p) => partyKey(p) === agencyFilter)) continue;
+    }
+    if (remainingOnly && isItemDone(it)) continue;
     if (!itemsByArea.has(it.area_id)) itemsByArea.set(it.area_id, []);
     itemsByArea.get(it.area_id).push(it);
   }
   const visibleTopAreas = topAreas.filter((area) => {
-    if (pdfMode !== "client") return true;
+    if (pdfMode !== "client" && agencyFilter === "all" && !remainingOnly) return true;
     const subAreas = areas.filter((sa) => sa.parent_area_id === area.id);
     return (itemsByArea.get(area.id) || []).length > 0 || subAreas.some((sa) => (itemsByArea.get(sa.id) || []).length > 0);
   });
@@ -151,10 +159,27 @@ export default function FFEPreview({
                 <Copy size={13} /> Copy Client Link
               </button>
             )}
-            <button type="button" onClick={() => downloadPdf(pdfMode)} className="btn-primary text-xs" data-testid="ffe-export-pdf">
+            <button type="button" onClick={() => downloadPdf(pdfMode)} className="btn-primary text-xs" data-testid="ffe-export-pdf" title="Exports the full schedule preset PDF">
               <FilePdf size={14} /> Export PDF
             </button>
           </div>
+        </div>
+        {/* Preview Scope Filter (does not change full PDF preset) */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--line-soft)] text-xs text-[var(--ink-2)]">
+          <span className="overline mr-1">PREVIEW FILTER</span>
+          <select aria-label="Filter preview by agency or vendor" className="input-flat text-xs bg-white" value={agencyFilter}
+            onChange={(e) => setAgencyFilter(e.target.value)} data-testid="ffe-preview-agency-filter">
+            <option value="all">All Agencies / Vendors</option>
+            {agencyOptions.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+            <option value="__none__">No agency assigned</option>
+          </select>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" checked={remainingOnly} onChange={(e) => setRemainingOnly(e.target.checked)} data-testid="ffe-preview-remaining-only" />
+            Remaining work only
+          </label>
+          {(agencyFilter !== "all" || remainingOnly) && (
+            <span className="text-[11px] text-[var(--ink-3)]">Showing {visibleItemCount} item(s) across {scheduledTopAreas.length} room(s) · PDF exports full preset</span>
+          )}
         </div>
 
         {/* Column Visibility Toggles + Portal Publish */}

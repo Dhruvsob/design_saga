@@ -42,6 +42,8 @@ export default function PurchaseOrders() {
   const [preview, setPreview] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [vendorFilter, setVendorFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [view, setView] = useState("orders");
   const canUpdate = hasPerm("purchase_orders.update");
   const canBill = hasPerm("finance.create");
@@ -72,11 +74,21 @@ export default function PurchaseOrders() {
   };
   useEffect(() => { load(); }, []);
 
+  const poProjects = useMemo(() => {
+    const m = new Map();
+    for (const po of pos) {
+      if (po.project_id && !m.has(po.project_id)) m.set(po.project_id, po.project_name || po.project_id);
+    }
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [pos]);
+
   const filteredPos = useMemo(() => pos.filter((po) => {
     if (statusFilter !== "all" && po.status !== statusFilter) return false;
+    if (vendorFilter && po.vendor_id !== vendorFilter) return false;
+    if (projectFilter && po.project_id !== projectFilter) return false;
     const q = search.trim().toLowerCase();
     return !q || `${po.po_number} ${po.vendor_name || ""} ${po.project_name || ""}`.toLowerCase().includes(q);
-  }), [pos, search, statusFilter]);
+  }), [pos, search, statusFilter, vendorFilter, projectFilter]);
   const { pageRows: pagedPos, pager: poPager } = usePaged(filteredPos, { key: "pos" });
 
   if (loading) return <div className="skeleton h-96"></div>;
@@ -122,6 +134,18 @@ export default function PurchaseOrders() {
             {label}
           </button>
         ))}
+        {vendors.length > 0 && (
+          <select aria-label="Filter POs by vendor" className="input-flat text-xs bg-white" value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} data-testid="po-vendor-filter">
+            <option value="">All vendors</option>
+            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        )}
+        {poProjects.length > 0 && (
+          <select aria-label="Filter POs by project" className="input-flat text-xs bg-white" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} data-testid="po-project-filter">
+            <option value="">All projects</option>
+            {poProjects.map(([pid, name]) => <option key={pid} value={pid}>{name}</option>)}
+          </select>
+        )}
         <input className="input-flat ml-auto min-w-[220px]" placeholder="Search PO #, vendor or project…"
           value={search} onChange={(e) => setSearch(e.target.value)} data-testid="po-search" />
       </div>
