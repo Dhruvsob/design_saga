@@ -17,6 +17,8 @@ import ProjectTimeline from "../components/ProjectTimeline";
 import ProjectApprovals from "../components/ProjectApprovals";
 import ProjectSelections from "../components/ProjectSelections";
 import ProjectFFE from "../components/ffe/ProjectFFE";
+import ProjectBOQ from "../components/ProjectBOQ";
+import ProjectHandover from "../components/ProjectHandover";
 import ProjectAttention, { ProjectFacts } from "../components/ProjectHub";
 import ProjectSiteReports from "../components/SiteReports";
 import ProjectLessons from "../components/ProjectLessons";
@@ -32,15 +34,15 @@ import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 
 const FALLBACK_STAGES = ["Requirement", "Concept", "Design Dev", "Tech Drawings", "Review", "Signoff", "Procurement", "Execution", "Handover"];
-const TABS = ["Overview", "Phases", "Timeline", "Tasks", "FF&E Schedule", "Time", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Daily reports", "Snags", "RFIs", "Meetings", "Invoices", "Approvals", "Activity", "Lessons"];
+const TABS = ["Overview", "Phases", "Timeline", "Tasks", "FF&E Schedule", "Time", "BOQ", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Daily reports", "Snags", "RFIs", "Meetings", "Invoices", "Approvals", "Handover", "Activity", "Lessons"];
 // One project workspace, grouped the way a studio works on a job.
 export const PROJECT_TAB_GROUPS = [
   { id: "overview", label: "Overview", tabs: ["Overview", "Activity", "Lessons"] },
   { id: "work", label: "Work", tabs: ["Phases", "Timeline", "Tasks", "FF&E Schedule", "Meetings", "Time"] },
   { id: "design", label: "Design", tabs: ["Drawings", "RFIs", "Selections", "Files"] },
   { id: "site", label: "Site", tabs: ["Site visits", "Daily reports", "Snags"] },
-  { id: "commercial", label: "Commercial", tabs: ["Milestones", "Invoices", "Vendors"] },
-  { id: "client", label: "Client", tabs: ["Approvals"] },
+  { id: "commercial", label: "Commercial", tabs: ["BOQ", "Milestones", "Invoices", "Vendors"] },
+  { id: "client", label: "Client", tabs: ["Approvals", "Handover"] },
 ];
 const SUBTAB_LABEL = { Approvals: "Client approvals", Milestones: "Fee milestones", Vendors: "Vendors & purchases", Activity: "Activity log", Lessons: "Lessons learned" };
 const inr = (n) => formatINR(n);
@@ -785,7 +787,9 @@ export default function ProjectDetail() {
       )}
 
       {tab === "Drawings" && <ProjectDrawings projectId={id} projectName={p.name} files={p.files || []} onFilesChanged={load} />}
+      {tab === "BOQ" && <ProjectBOQ projectId={id} projectName={p.name} />}
       {tab === "Approvals" && <ProjectApprovals projectId={id} files={p.files || []} />}
+      {tab === "Handover" && <ProjectHandover projectId={id} />}
       {tab === "Selections" && <ProjectSelections projectId={id} />}
       {tab === "Snags" && <ProjectSnags projectId={id} employees={employees} />}
       {tab === "RFIs" && <ProjectRFIs projectId={id} employees={employees} />}

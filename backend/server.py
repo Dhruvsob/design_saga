@@ -6390,6 +6390,10 @@ from routes.ffe import router as ffe_router, for_portal as portal_ffe  # noqa: E
 api.include_router(ffe_router)
 from routes.operations import router as operations_router  # noqa: E402
 api.include_router(operations_router)
+from routes.boq import router as boq_router  # noqa: E402
+api.include_router(boq_router)
+from routes.handover import router as handover_router  # noqa: E402
+api.include_router(handover_router)
 
 app.include_router(api)
 

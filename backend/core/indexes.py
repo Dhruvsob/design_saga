@@ -217,6 +217,15 @@ _INDEXES = [
     ("ffe_items",          [("org_id", 1), ("project_id", 1), ("area_id", 1), ("sort_order", 1)], {}),
     ("ffe_items",          [("org_id", 1), ("linked_task_id", 1)], {"sparse": True}),
     ("ffe_settings",       [("org_id", 1), ("project_id", 1)], {"unique": True, "name": "ffe_settings_org_project_unique"}),
+    # BOQ, Estimation & Costing Engine
+    ("boq_versions",       [("org_id", 1), ("project_id", 1), ("version", 1)],
+                            {"unique": True, "name": "boq_version_unique"}),
+    ("boq_items",          [("org_id", 1), ("boq_id", 1), ("sort_order", 1)], {}),
+    ("boq_items",          [("org_id", 1), ("project_id", 1)], {}),
+    # Handover, Warranties, DLP & After-Sales
+    ("handover_packages",  [("org_id", 1), ("project_id", 1)],
+                            {"unique": True, "name": "handover_org_project_unique"}),
+    ("after_sales_requests", [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
 ]
 
 

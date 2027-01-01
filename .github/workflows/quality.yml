@@ -136,6 +136,8 @@ jobs:
           tests/test_transmittals.py
           tests/test_timesheets.py
           tests/test_payroll_statutory.py
+          tests/test_boq.py
+          tests/test_handover.py
 
   frontend:
     runs-on: ubuntu-latest
