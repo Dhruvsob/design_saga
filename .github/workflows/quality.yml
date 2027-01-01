@@ -120,6 +120,22 @@ jobs:
           tests/test_holidays_update.py
           tests/test_entitlements.py
           tests/test_wave5_calendar_and_bank.py
+          tests/test_bank_statement_parser.py
+          tests/test_bank_flag.py
+          tests/test_cash_ownership.py
+          tests/test_coa_groups.py
+          tests/test_product_import.py
+          tests/test_products.py
+          tests/test_connections.py
+          tests/test_devices.py
+          tests/test_two_factor.py
+          tests/test_rfis.py
+          tests/test_meetings.py
+          tests/test_site_reports.py
+          tests/test_lessons.py
+          tests/test_transmittals.py
+          tests/test_timesheets.py
+          tests/test_payroll_statutory.py
 
   frontend:
     runs-on: ubuntu-latest

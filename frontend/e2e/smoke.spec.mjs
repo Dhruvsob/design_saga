@@ -5,9 +5,11 @@ import { test, expect } from "@playwright/test";
 import { api, json, authFile, uid } from "./helpers.mjs";
 
 const ROUTES = [
-  "/dashboard", "/crm", "/clients", "/quotations", "/projects", "/tasks", "/calendar",
-  "/vendors", "/purchase-orders", "/invoices", "/accounting", "/expenses", "/loans",
-  "/employees", "/attendance", "/holidays", "/settings/company", "/admin/rbac", "/settings/audit",
+  "/dashboard", "/crm", "/clients", "/quotations", "/projects", "/ffe", "/operations",
+  "/tasks", "/timesheets", "/calendar", "/vendors", "/library", "/purchase-orders",
+  "/invoices", "/invoices/reminders", "/invoices/received", "/accounting", "/expenses",
+  "/loans", "/employees", "/attendance", "/live-map", "/payroll", "/holidays",
+  "/settings/company", "/admin/rbac", "/settings/audit",
 ];
 
 test.use({ storageState: authFile("admin") });
