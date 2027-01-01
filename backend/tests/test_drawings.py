@@ -31,7 +31,8 @@ def test_register_lifecycle(monkeypatch):
     user = {"org_id": org, "role": "Admin", "user_id": f"u_{org}", "name": "Architect", "permissions": ["*.*"]}
 
     async def visible(_user, project_id, permission="projects.read", projection=None):
-        return {"id": project_id, "name": "Villa"}
+        found = await sdb.projects.find_one({"id": project_id}, projection or {"_id": 0})
+        return found or {"id": project_id, "name": "Villa"}
 
     async def require(*_a, **_k):
         return user
