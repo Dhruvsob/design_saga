@@ -31,7 +31,7 @@ test("personal .ics calendar feed serves VALARM reminders and revokes cleanly", 
   const path = new URL(feedUrl).pathname;
 
   // Fetch with a completely unauthenticated client — mimics Apple Watch / iPhone / Google Calendar.
-  const anon = await request.newContext({ baseURL });
+  const anon = await request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
   const icsRes = await anon.get(path);
   expect(icsRes.status()).toBe(200);
   expect(icsRes.headers()["content-type"] || "").toContain("text/calendar");
@@ -131,7 +131,7 @@ test("TaskDetail shows 404 state for missing task IDs and Employee RBAC blocks a
   }
   await emp.dispose();
 
-  const anon = await request.newContext({ baseURL });
+  const anon = await request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
   for (const path of ["/api/calendar/ics/token", "/api/dashboard/stats"]) {
     const res = await anon.get(path);
     expect(res.status(), `unauthenticated blocked from ${path}`).toBe(401);

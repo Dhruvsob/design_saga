@@ -79,3 +79,12 @@ def test_bank_create_je_refuses_ignored_row(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(fe.create_je_from_bank_row("brow_1", payload, None))
     assert exc.value.status_code == 409
+
+
+def test_serve_ics_feed_imports_real_resolve_permissions():
+    """Guard against ImportError inside serve_ics_feed (caught by Wave 8 E2E)."""
+    import inspect
+    from core.deps import resolve_permissions
+    src = inspect.getsource(cal.serve_ics_feed)
+    assert "resolve_permissions" in src
+    assert callable(resolve_permissions)

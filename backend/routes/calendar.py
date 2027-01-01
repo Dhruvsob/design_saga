@@ -782,11 +782,13 @@ async def serve_ics_feed(token: str):
         "is_active": {"$ne": False},
         "approval_status": {"$nin": ["pending", "rejected"]},
     }, {"_id": 0})
-    if not user:
+    if not user or not user.get("org_id"):
         raise HTTPException(404, "Calendar feed not found")
     from core.scoped_db import set_scope_from_user, clear_scope
-    from core.rbac import get_effective_permissions
-    user["effective_permissions"] = await get_effective_permissions(user)
+    from core.deps import resolve_permissions
+    user["effective_permissions"] = await resolve_permissions(user.get("role"), user.get("org_id"))
+    if not has_permission(user, "calendar.read"):
+        raise HTTPException(404, "Calendar feed not found")
     set_scope_from_user(user)
     try:
         today_d = datetime.now(IST).date()
