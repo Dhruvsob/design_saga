@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import api from "../lib/api";
+import { errText } from "../lib/errors";
 import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
 import CommentsPanel from "../components/CommentsPanel";
@@ -65,19 +67,24 @@ export default function ClientDetail() {
       setEditOpen(false);
       load();
     } catch (ex) {
-      const d = ex?.response?.data?.detail;
-      setErr(typeof d === "string" ? d : "Save failed");
+      setErr(errText(ex, "Save failed"));
     }
   };
 
   const toggleArchive = async () => {
-    if (c.archived) {
-      await api.post(`/clients/${id}/restore`);
-    } else {
-      if (!await confirmAction(`Archive “${c.name}”?`)) return;
-      await api.post(`/clients/${id}/archive`);
+    try {
+      if (c.archived) {
+        await api.post(`/clients/${id}/restore`);
+        toast.success("Client restored");
+      } else {
+        if (!await confirmAction(`Archive “${c.name}”?`)) return;
+        await api.post(`/clients/${id}/archive`);
+        toast.success("Client archived");
+      }
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not update client status"));
     }
-    load();
   };
 
   if (loading) return <div className="overline">LOADING…</div>;

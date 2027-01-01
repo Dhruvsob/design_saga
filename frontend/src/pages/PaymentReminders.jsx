@@ -11,6 +11,7 @@ import PageHero from "../components/PageHero";
 import RowActions from "../components/RowActions";
 import PdfPreviewModal from "../components/PdfPreview";
 import { SkeletonRows, EmptyRow } from "../components/TableState";
+import { usePaged } from "../components/Pager";
 import { MoneyInTabs, inr, whatsappClick } from "../components/MoneyIn";
 
 const STATE = {
@@ -36,6 +37,7 @@ export default function PaymentReminders() {
     const t = query.trim().toLowerCase();
     return !t || `${r.number} ${r.party_name || ""} ${r.project_name || ""} ${r.title || ""}`.toLowerCase().includes(t);
   }), [rows, filter, query]);
+  const { pageRows: pagedShown, pager: remindersPager } = usePaged(shown, { key: "payment-reminders" });
 
   const cancel = async (r) => {
     if (!await confirmAction(`Cancel reminder ${r.number}? The amount stays in Collections Due.`)) return;
@@ -102,7 +104,7 @@ export default function PaymentReminders() {
               <EmptyRow cols={8} icon={BellRinging} title={rows.length ? "No reminders in this view" : "No payment reminders yet"}
                 hint="Send one from an invoice's ⋮ menu or from Collections Due." />
             )}
-            {shown.map((r) => {
+            {pagedShown.map((r) => {
               const [label, chip] = STATE[r.state] || [r.state, "chip-draft"];
               return (
                 <tr key={r.id} className="border-t border-[var(--line-soft)]">
@@ -133,6 +135,7 @@ export default function PaymentReminders() {
             })}
           </tbody>
         </table>
+        {remindersPager}
       </div>
       {preview && <PdfPreviewModal path={`/accounting/reminders/${preview.id}/pdf`} title={`Payment reminder ${preview.number}`}
                                    filename={`${preview.number}.pdf`} onClose={() => setPreview(null)} />}
