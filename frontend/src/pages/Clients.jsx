@@ -210,9 +210,15 @@ export default function Clients() {
                   className={`border-b border-[var(--line-soft)] hover:bg-[var(--surface-2)] cursor-pointer transition ${c.archived ? "opacity-50" : ""}`}
                   data-testid={`client-${c.id}`}>
                 <Td className="font-semibold">
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-2 flex-wrap">
                     {c.name}
                     {c.archived && <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--hover)] text-[var(--ink-3)]">Archived</span>}
+                    {!c.archived && !c.phone && !c.email && (
+                      <span title="Missing phone and email — reminders cannot be sent" className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning)]">No contact</span>
+                    )}
+                    {!c.archived && !c.phone && c.email && (
+                      <span title="Missing phone — WhatsApp reminders cannot be sent" className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning)]">No phone</span>
+                    )}
                     <CaretRight size={10} className="text-[var(--ink-3)]" />
                   </span>
                 </Td>

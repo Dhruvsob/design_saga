@@ -3,7 +3,7 @@ Gamaa ERP - SaaS platform for architecture/interior design firms (Design Saga is
 FastAPI backend with Google Auth, CRM, Projects, Tasks, Invoices, AI Assistant, Client Portal
 """
 from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Cookie, Header, File, Form, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -5025,6 +5025,16 @@ async def root():
     return {"service": "Gamaa ERP API", "status": "ok"}
 
 
+@api.get("/readyz")
+async def readyz():
+    """Load-balancer readiness probe: confirms DB connectivity without leaking internals."""
+    try:
+        await asyncio.wait_for(db.command("ping"), timeout=3.0)
+        return {"ok": True}
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"ok": False}, status_code=503)
+
+
 @api.get("/health/jobs")
 async def scheduled_job_health(request: Request,
                                session_token: Optional[str] = Cookie(default=None),
@@ -6380,6 +6390,14 @@ from routes.ffe import router as ffe_router, for_portal as portal_ffe  # noqa: E
 api.include_router(ffe_router)
 from routes.operations import router as operations_router  # noqa: E402
 api.include_router(operations_router)
+from routes.boq import router as boq_router  # noqa: E402
+api.include_router(boq_router)
+from routes.handover import router as handover_router  # noqa: E402
+api.include_router(handover_router)
+from routes.rfq import router as rfq_router  # noqa: E402
+api.include_router(rfq_router)
+from routes.site_controls import router as site_controls_router  # noqa: E402
+api.include_router(site_controls_router)
 
 app.include_router(api)
 
@@ -6678,15 +6696,22 @@ async def _bootstrap_default_org():
         await asyncio.sleep(45)
         while True:
             try:
+                from core.jobs import run_job
                 from core.google_calendar import (
                     is_configured, notify_paused_connections, process_sync_queue)
-                if is_configured():
+
+                async def _sync_once():
+                    if not is_configured():
+                        return {"processed": 0, "skipped": "not_configured"}
                     result = await process_sync_queue(100)
                     if result["processed"]:
                         logger.info("[Scheduler] Google Calendar sync: %s", result)
                     notified = await notify_paused_connections()
                     if notified:
                         logger.info("[Scheduler] Google Calendar reconnect notices: %s", notified)
+                    return result
+
+                await run_job("google_calendar_sync", _sync_once, lease_seconds=600, retries=1)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[Scheduler] Google Calendar sync failed: %s", type(exc).__name__)
             await asyncio.sleep(5 * 60)
@@ -6699,10 +6724,16 @@ async def _bootstrap_default_org():
         await asyncio.sleep(20)
         while True:
             try:
+                from core.jobs import run_job
                 from core.collection_reminders import process_due_alerts
-                fired = await process_due_alerts(100)
-                if fired:
-                    logger.info("[Scheduler] Collection reminders sent: %s", fired)
+
+                async def _fire_once():
+                    fired = await process_due_alerts(100)
+                    if fired:
+                        logger.info("[Scheduler] Collection reminders sent: %s", fired)
+                    return fired
+
+                await run_job("collection_reminders", _fire_once, lease_seconds=300, retries=1)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[Scheduler] Collection reminders failed: %s", type(exc).__name__)
             await asyncio.sleep(60)

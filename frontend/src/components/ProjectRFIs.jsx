@@ -43,6 +43,8 @@ function Modal({ title, children, onClose }) {
 export default function ProjectRFIs({ projectId, employees = [] }) {
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState("active");
+  const [discFilter, setDiscFilter] = useState("");
+  const [assigneeFilter, setAssigneeFilter] = useState("");
   const [editing, setEditing] = useState(null);      // null | {} new | rfi (edit)
   const [answering, setAnswering] = useState(null);
   const [viewing, setViewing] = useState(null);
@@ -54,13 +56,24 @@ export default function ProjectRFIs({ projectId, employees = [] }) {
 
   const c = data?.counts || {};
   const mine = useMemo(() => new Set(data?.my_ids || []), [data]);
-  const rows = useMemo(() => (data?.rfis || []).filter((r) => {
-    if (filter === "active") return r.status !== "closed";
-    if (filter === "mine") return mine.has(r.assignee_user_id) && r.status !== "closed";
-    if (filter === "overdue") return r.overdue;
-    if (filter === "closed") return r.status === "closed";
+  const allRfis = data?.rfis || [];
+  const usedDisciplines = useMemo(() => [...new Set(allRfis.map((r) => r.discipline).filter(Boolean))].sort(), [allRfis]);
+  const usedAssignees = useMemo(() => {
+    const m = new Map();
+    for (const r of allRfis) {
+      if (r.assignee_user_id && !m.has(r.assignee_user_id)) m.set(r.assignee_user_id, { key: r.assignee_user_id, name: r.assignee_name || "Assigned" });
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [allRfis]);
+  const rows = useMemo(() => allRfis.filter((r) => {
+    if (filter === "active" && r.status === "closed") return false;
+    if (filter === "mine" && !(mine.has(r.assignee_user_id) && r.status !== "closed")) return false;
+    if (filter === "overdue" && !r.overdue) return false;
+    if (filter === "closed" && r.status !== "closed") return false;
+    if (discFilter && r.discipline !== discFilter) return false;
+    if (assigneeFilter && r.assignee_user_id !== assigneeFilter) return false;
     return true;
-  }), [data, filter, mine]);
+  }), [allRfis, filter, mine, discFilter, assigneeFilter]);
   const people = employees.filter((e) => e.user_id)
     .map((e) => ({ value: e.user_id, label: `${e.first_name || ""} ${e.last_name || ""}`.trim() || e.email }));
 
@@ -108,6 +121,25 @@ export default function ProjectRFIs({ projectId, employees = [] }) {
         ))}
         {data?.can_raise && <button type="button" className="btn-primary ml-auto" onClick={() => setEditing({})} data-testid="rfi-add"><Plus size={14} /> Raise RFI</button>}
       </div>
+      {(usedDisciplines.length > 0 || usedAssignees.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {usedDisciplines.length > 0 && (
+            <select aria-label="Filter RFIs by discipline" className="input-flat text-xs bg-white" value={discFilter} onChange={(e) => setDiscFilter(e.target.value)}>
+              <option value="">All disciplines</option>
+              {usedDisciplines.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          )}
+          {usedAssignees.length > 0 && (
+            <select aria-label="Filter RFIs by assignee" className="input-flat text-xs bg-white" value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)}>
+              <option value="">All assignees / consultants</option>
+              {usedAssignees.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+            </select>
+          )}
+          {(discFilter || assigneeFilter) && (
+            <button type="button" className="btn-ghost text-xs" onClick={() => { setDiscFilter(""); setAssigneeFilter(""); }}><X size={12} /> Clear</button>
+          )}
+        </div>
+      )}
 
       <div className="space-y-2">
         {data === null && <div className="overline">LOADING…</div>}

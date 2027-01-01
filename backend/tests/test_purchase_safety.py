@@ -246,3 +246,42 @@ def test_purchase_order_pdf_renders_vendor_project_lines_and_totals():
         project={"name": "Residence"},
     )
     assert pdf.startswith(b"%PDF") and len(pdf) > 1800
+
+
+def test_unapproved_selection_blocks_po_without_manager_override(monkeypatch):
+    selections = _Collection([
+        {"id": "sel_draft", "project_id": "prj_1", "status": "proposed", "item": "Italian Marble"},
+        {"id": "sel_ok", "project_id": "prj_1", "status": "approved", "item": "Brass Faucet"},
+    ])
+    monkeypatch.setattr(purchase, "sdb", SimpleNamespace(project_selections=selections))
+
+    async def fake_visible(_user, project_id):
+        return {"id": project_id}
+
+    monkeypatch.setattr(purchase, "get_visible_project", fake_visible)
+    buyer = {"user_id": "u_buy", "org_id": "org_1", "permissions": ["purchase_orders.create"]}
+    manager = {"user_id": "u_mgr", "org_id": "org_1", "permissions": ["purchase_orders.create", "projects.update"]}
+
+    assert asyncio.run(purchase._validate_selection_lines(
+        buyer, "prj_1", [{"selection_id": "sel_ok"}])) == []
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(purchase._validate_selection_lines(
+            buyer, "prj_1", [{"selection_id": "sel_draft"}]))
+    assert exc.value.status_code == 409
+
+    with pytest.raises(HTTPException) as exc2:
+        asyncio.run(purchase._validate_selection_lines(
+            buyer, "prj_1", [{"selection_id": "sel_draft"}],
+            allow_override=True, override_reason="Client approved verbally"))
+    assert exc2.value.status_code == 409
+
+    with pytest.raises(HTTPException) as exc3:
+        asyncio.run(purchase._validate_selection_lines(
+            manager, "prj_other", [{"selection_id": "sel_ok"}]))
+    assert exc3.value.status_code == 400
+
+    overrides = asyncio.run(purchase._validate_selection_lines(
+        manager, "prj_1", [{"selection_id": "sel_draft"}],
+        allow_override=True, override_reason="Urgent long-lead verbal signoff"))
+    assert len(overrides) == 1 and overrides[0]["selection_id"] == "sel_draft"

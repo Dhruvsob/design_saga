@@ -80,3 +80,62 @@ export function partiesText(item) {
   const list = (item.parties || []).map((p) => p?.name).filter(Boolean);
   return list.join(" / ");
 }
+
+export const FFE_DONE_STATUSES = new Set(["Completed", "Delivered"]);
+export const isItemDone = (item) => FFE_DONE_STATUSES.has(item?.status);
+
+export function partyKey(party) {
+  if (!party) return "";
+  if (party.vendor_id) return `vid:${party.vendor_id}`;
+  const nm = String(party.name || "").trim().toLowerCase();
+  return nm ? `name:${nm}` : "";
+}
+
+export function buildAgencyOptions(items = []) {
+  const map = new Map();
+  for (const it of items) {
+    for (const p of it.parties || []) {
+      const k = partyKey(p);
+      if (!k || map.has(k)) continue;
+      map.set(k, {
+        key: k,
+        name: String(p.name || "").trim(),
+        role: p.role || "agency",
+      });
+    }
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function buildAssigneeOptions(items = []) {
+  const map = new Map();
+  for (const it of items) {
+    const k = it.assignee_id ? `uid:${it.assignee_id}` : (it.assignee_name ? `name:${it.assignee_name.trim().toLowerCase()}` : "");
+    if (!k || map.has(k)) continue;
+    map.set(k, { key: k, name: it.assignee_name || it.assignee_id });
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function remainingByRoom(items = [], areas = []) {
+  const areaMap = new Map(areas.map((a) => [a.id, a]));
+  const buckets = new Map();
+  for (const it of items) {
+    const area = areaMap.get(it.area_id);
+    const topId = area?.parent_area_id || area?.id || "__none__";
+    const top = areaMap.get(topId) || area;
+    const b = buckets.get(topId) || {
+      area_id: topId,
+      code: top?.code || "—",
+      name: top?.name || "Unassigned Area",
+      total: 0,
+      done: 0,
+      remaining: 0,
+    };
+    b.total += 1;
+    if (isItemDone(it)) b.done += 1;
+    else b.remaining += 1;
+    buckets.set(topId, b);
+  }
+  return [...buckets.values()].sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name));
+}

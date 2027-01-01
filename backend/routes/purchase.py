@@ -92,6 +92,54 @@ def _po_totals(lines: List[dict]) -> dict:
     }
 
 
+async def _validate_selection_lines(
+    user: dict,
+    project_id: Optional[str],
+    lines: List[dict],
+    allow_override: bool = False,
+    override_reason: Optional[str] = None,
+) -> List[dict]:
+    """Enforce that PO lines tied to a room selection require client approval.
+
+    Managers (projects.update or purchase_orders.approve) may record an explicit
+    exception with a reason; the exception is returned so the caller audits it.
+    """
+    overrides: List[dict] = []
+    reason = (override_reason or "").strip()
+    can_override = allow_override and has_any_permission(user, "purchase_orders.approve", "projects.update")
+    seen_ids: set[str] = set()
+    for line in lines:
+        sel_id = (line.get("selection_id") or "").strip() if isinstance(line, dict) else ""
+        if not sel_id or sel_id in seen_ids:
+            continue
+        seen_ids.add(sel_id)
+        sel = await sdb.project_selections.find_one(
+            {"id": sel_id},
+            {"_id": 0, "id": 1, "project_id": 1, "status": 1, "item": 1, "room": 1},
+        )
+        if not sel:
+            raise HTTPException(404, f"Selection not found: {sel_id}")
+        await get_visible_project(user, sel["project_id"])
+        if project_id and sel.get("project_id") != project_id:
+            raise HTTPException(400, "Selected finish belongs to a different project")
+        if sel.get("status") != "approved":
+            label = sel.get("item") or sel.get("room") or sel_id
+            if not (can_override and len(reason) >= 5):
+                raise HTTPException(
+                    409,
+                    f"Selection '{label}' is not approved ({sel.get('status')}). "
+                    "Get client approval first, or have a manager override with a reason (min 5 characters).",
+                )
+            overrides.append({
+                "selection_id": sel_id,
+                "status": sel.get("status"),
+                "reason": reason,
+                "overridden_by": user["user_id"],
+                "overridden_at": iso_now(),
+            })
+    return overrides
+
+
 # ------------------------------------------------------------
 # CRUD
 # ------------------------------------------------------------
@@ -162,6 +210,11 @@ async def create_po(payload: POCreateIn, request: Request,
         d["received_qty_total"] = 0.0  # updated by GRN posts
         d["billed_qty_total"] = 0.0    # updated by bill matching
         lines.append(d)
+    overrides = await _validate_selection_lines(
+        user, payload.project_id, lines,
+        allow_override=payload.override_unapproved_selection,
+        override_reason=payload.override_reason,
+    )
     totals = _po_totals(lines)
     po_id = new_id("po_")
     doc = {
@@ -180,6 +233,7 @@ async def create_po(payload: POCreateIn, request: Request,
         "notes": payload.notes,
         "reference": payload.reference,
         "status": "draft",
+        **({"selection_overrides": overrides} if overrides else {}),
         "created_at": iso_now(),
         "created_by": user["user_id"],
     }
@@ -187,6 +241,9 @@ async def create_po(payload: POCreateIn, request: Request,
     await audit(user, "po.create", target=po_id, target_type="po",
                 meta={"po_number": doc["po_number"], "vendor_id": payload.vendor_id,
                       "grand_total": totals["grand_total"]})
+    if overrides:
+        await audit(user, "po.selection_override", target=po_id, target_type="po",
+                    meta={"overrides": overrides})
     return doc
 
 
@@ -233,14 +290,26 @@ async def update_po(po_id: str, payload: POUpdateIn, request: Request,
             d.setdefault("received_qty_total", 0.0)
             d.setdefault("billed_qty_total", 0.0)
             new_lines.append(d)
+        overrides = await _validate_selection_lines(
+            user, up.get("project_id", po.get("project_id")), new_lines,
+            allow_override=bool(payload.override_unapproved_selection),
+            override_reason=payload.override_reason,
+        )
+        if overrides:
+            up["selection_overrides"] = [*(po.get("selection_overrides") or []), *overrides]
         up["lines"] = new_lines
         up.update(_po_totals(new_lines))
+    up.pop("override_unapproved_selection", None)
+    up.pop("override_reason", None)
     up["updated_at"] = iso_now()
     res = await sdb.purchase_orders.update_one({"id": po_id, "status": po["status"]}, {"$set": up})
     if res.matched_count != 1:
         raise HTTPException(409, "PO changed while you were editing. Refresh and retry.")
     await audit(user, "po.update", target=po_id, target_type="po",
                 meta={"fields": sorted(k for k in up if k != "updated_at")})
+    if "selection_overrides" in up and up.get("selection_overrides") != po.get("selection_overrides"):
+        await audit(user, "po.selection_override", target=po_id, target_type="po",
+                    meta={"overrides": up["selection_overrides"][-1:]})
     return await sdb.purchase_orders.find_one({"id": po_id}, {"_id": 0})
 
 

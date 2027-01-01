@@ -19,6 +19,8 @@ TENANT_COLLECTIONS = (
     "approvals", "portal_access", "transmittals", "products", "product_prices",
     "project_selections", "site_reports", "project_lessons",
     "ffe_areas", "ffe_categories", "ffe_items", "ffe_settings",
+    "boq_versions", "boq_items", "handover_packages", "after_sales_requests",
+    "vendor_rfqs", "site_inspections", "site_instructions",
     "chat_messages", "ai_messages", "calendar_events",
     # Vendors and procurement
     "vendors", "vendors_acc", "vendor_bills", "vendor_payments", "vendor_commissions",

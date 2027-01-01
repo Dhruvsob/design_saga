@@ -18,7 +18,17 @@ from .helpers import iso, now_utc
 
 _log = logging.getLogger("jobs")
 _OWNER = f"{socket.gethostname()}:{os.getpid()}"
-EXPECTED_JOBS = ("notification_scan", "recurring_expense_scan")
+EXPECTED_JOBS = (
+    "notification_scan",
+    "recurring_expense_scan",
+    "billing_reminders",
+    "checkout_reminders",
+    "google_calendar_sync",
+    "collection_reminders",
+    "event_reminders",
+    "email_outbox",
+    "daily_person_reminders",
+)
 
 
 def _safe_job_error(exc: Exception | None) -> str:

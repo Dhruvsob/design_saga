@@ -30,8 +30,8 @@ const LANES = [
 
 // Each lane's default detailed status: on a status board it only repeats the column.
 const LANE_DEFAULT_STATUS = { todo: "Pending", in_progress: "In Progress", review: "Inspection Pending", done: "Completed" };
-const EMPTY_FILTERS = { project_id: "", area: "", category: "", priority: "", status_detail: "", assignee_id: "" };
-const MORE_FILTER_KEYS = ["area", "category", "priority", "status_detail"];
+const EMPTY_FILTERS = { project_id: "", area: "", category: "", priority: "", status_detail: "", assignee_id: "", vendor_id: "" };
+const MORE_FILTER_KEYS = ["area", "category", "priority", "status_detail", "vendor_id"];
 
 const PRIORITY_COLORS = {
   low: "#5C5C5C", medium: "#0A0A0A", high: "#B87500",
@@ -123,6 +123,12 @@ export default function TasksBoard() {
     if (filters.status_detail) rows = rows.filter((t) => t.status_detail === filters.status_detail);
     if (filters.assignee_id) rows = rows.filter((t) => t.assignee_id === filters.assignee_id
       || (t.assignees || []).some((a) => (a?.id || a?.employee_id || a) === filters.assignee_id));
+    if (filters.vendor_id) {
+      const targetV = (vendors || []).find((v) => v.id === filters.vendor_id);
+      const targetName = String(targetV?.name || "").trim().toLowerCase();
+      rows = rows.filter((t) => t.vendor_id === filters.vendor_id
+        || (targetName && String(t.vendor_contact?.vendor_name || "").trim().toLowerCase() === targetName));
+    }
     if (q) {
       const s = q.toLowerCase();
       rows = rows.filter((t) =>
@@ -131,7 +137,7 @@ export default function TasksBoard() {
       );
     }
     return rows;
-  }, [tasks, taskType, filters, q, mineOnly, overdueOnly]);
+  }, [tasks, taskType, filters, q, mineOnly, overdueOnly, vendors]);
 
   const drop = async (lane) => {
     if (!dragId) return;
@@ -340,6 +346,13 @@ export default function TasksBoard() {
             <option value="">All members</option>
             {employees.map((e) => <option key={e.id} value={e.id}>{empName(e)}</option>)}
           </select>
+          {taskType === "vendor" && vendors.length > 0 && (
+            <select aria-label="Agency or vendor" className="input-flat !w-auto min-w-[155px]" value={filters.vendor_id}
+                    onChange={(e) => setFilters({ ...filters, vendor_id: e.target.value })} data-testid="filter-vendor">
+              <option value="">All agencies / vendors</option>
+              {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          )}
           <button type="button" onClick={() => setMineOnly((v) => !v)} aria-pressed={mineOnly}
             className={`text-xs px-3 h-9 rounded-md border transition ${mineOnly
               ? "border-[var(--info)] bg-[var(--info-soft)] text-[var(--info)] font-semibold"
@@ -382,8 +395,43 @@ export default function TasksBoard() {
               <option value="">All statuses</option>
               {(meta?.status_detail || []).map((s) => <option key={s}>{s}</option>)}
             </select>
+            {taskType !== "vendor" && vendors.length > 0 && (
+              <select aria-label="Agency or vendor" className="input-flat !w-auto min-w-[145px]" value={filters.vendor_id}
+                      onChange={(e) => setFilters({ ...filters, vendor_id: e.target.value })} data-testid="filter-vendor-more">
+                <option value="">All agencies / vendors</option>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+            )}
           </div>
         )}
+        {filters.vendor_id && (() => {
+          const vObj = vendors.find((v) => v.id === filters.vendor_id);
+          const vName = String(vObj?.name || "").trim().toLowerCase();
+          const scoped = tasks.filter((t) =>
+            (!filters.project_id || t.project_id === filters.project_id)
+            && (t.vendor_id === filters.vendor_id || (vName && String(t.vendor_contact?.vendor_name || "").trim().toLowerCase() === vName)));
+          const byArea = new Map();
+          for (const t of scoped) {
+            const area = t.area || "General";
+            const b = byArea.get(area) || { area, total: 0, rem: 0 };
+            b.total += 1;
+            if (t.status !== "done") b.rem += 1;
+            byArea.set(area, b);
+          }
+          const list = [...byArea.values()].sort((a, b) => b.rem - a.rem || a.area.localeCompare(b.area));
+          if (!list.length) return null;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--accent)]/40 bg-[#FAF8F4] px-3 py-2 text-xs" data-testid="tasks-vendor-room-summary">
+              <span className="overline mr-1">{vObj?.name || "AGENCY"} · {scoped.filter((t) => t.status !== "done").length} REMAINING / {scoped.length}:</span>
+              {list.map((b) => (
+                <button key={b.area} type="button" onClick={() => setFilters({ ...filters, area: filters.area === b.area ? "" : b.area })}
+                  className={`px-2 py-0.5 rounded border text-[11px] ${filters.area === b.area ? "bg-[var(--ink)] text-white border-[var(--ink)]" : b.rem > 0 ? "bg-white border-[#F1D5AE] text-[#8A5314]" : "bg-[#E6F4EC] border-[#B5DEC5] text-[#14532D]"}`}>
+                  {b.area}: {b.rem} left / {b.total}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Bulk actions bar */}

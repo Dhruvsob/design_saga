@@ -33,6 +33,9 @@ function Modal({ title, children, onClose }) {
 export default function ProjectSnags({ projectId, employees = [] }) {
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState("active");
+  const [vendorFilter, setVendorFilter] = useState("");
+  const [areaFilter, setAreaFilter] = useState("");
+  const [assigneeFilter, setAssigneeFilter] = useState("");
   const [form, setForm] = useState(null);      // null | {} new | snag (edit)
   const [fixing, setFixing] = useState(null);
   const [viewing, setViewing] = useState(null);
@@ -44,10 +47,50 @@ export default function ProjectSnags({ projectId, employees = [] }) {
   useEffect(() => { api.get("/vendors").then(({ data: d }) => setVendors(Array.isArray(d) ? d : d.items || [])).catch(() => setVendors([])); }, []);
 
   const mine = new Set(data?.my_ids || []);
-  const rows = useMemo(() => (data?.snags || []).filter((s) =>
-    filter === "all" ? true : filter === "active" ? ["open", "fixed"].includes(s.status)
-      : filter === "mine" ? mine.has(s.assignee_user_id) && s.status === "open" : s.status === filter),
-  [data, filter]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const allSnags = data?.snags || [];
+  const usedAreas = useMemo(() => [...new Set(allSnags.map((s) => s.area).filter(Boolean))].sort(), [allSnags]);
+  const usedVendors = useMemo(() => {
+    const m = new Map();
+    for (const s of allSnags) {
+      const k = s.vendor_id ? `vid:${s.vendor_id}` : (s.vendor_name ? `name:${s.vendor_name.toLowerCase()}` : "");
+      if (k && !m.has(k)) m.set(k, { key: k, name: s.vendor_name || s.vendor_id });
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [allSnags]);
+  const usedAssignees = useMemo(() => {
+    const m = new Map();
+    for (const s of allSnags) {
+      if (s.assignee_user_id && !m.has(s.assignee_user_id)) m.set(s.assignee_user_id, { key: s.assignee_user_id, name: s.assignee_name || "Assigned" });
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [allSnags]);
+  const matchSnagVendor = (s) => {
+    if (!vendorFilter) return true;
+    const k = s.vendor_id ? `vid:${s.vendor_id}` : (s.vendor_name ? `name:${s.vendor_name.toLowerCase()}` : "");
+    return k === vendorFilter;
+  };
+  const rows = useMemo(() => allSnags.filter((s) => {
+    if (filter === "active" && !["open", "fixed"].includes(s.status)) return false;
+    else if (filter === "mine" && !(mine.has(s.assignee_user_id) && s.status === "open")) return false;
+    else if (filter !== "all" && filter !== "active" && filter !== "mine" && s.status !== filter) return false;
+    if (areaFilter && s.area !== areaFilter) return false;
+    if (assigneeFilter && s.assignee_user_id !== assigneeFilter) return false;
+    if (!matchSnagVendor(s)) return false;
+    return true;
+  }), [data, filter, areaFilter, assigneeFilter, vendorFilter]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const partySnagRooms = useMemo(() => {
+    if (!vendorFilter && !assigneeFilter) return [];
+    const scoped = allSnags.filter((s) => matchSnagVendor(s) && (!assigneeFilter || s.assignee_user_id === assigneeFilter));
+    const m = new Map();
+    for (const s of scoped) {
+      const a = s.area || "No area";
+      const b = m.get(a) || { area: a, total: 0, rem: 0 };
+      b.total += 1;
+      if (["open", "fixed"].includes(s.status)) b.rem += 1;
+      m.set(a, b);
+    }
+    return [...m.values()].sort((a, b) => b.rem - a.rem || a.area.localeCompare(b.area));
+  }, [allSnags, vendorFilter, assigneeFilter]);   // eslint-disable-line react-hooks/exhaustive-deps
   const people = employees.filter((e) => e.user_id).map((e) => ({ value: e.user_id, label: `${e.first_name || ""} ${e.last_name || ""}`.trim() || e.email }));
 
   const setStatus = async (s, action) => {
@@ -77,6 +120,42 @@ export default function ProjectSnags({ projectId, employees = [] }) {
         ))}
         {data?.can_raise && <button type="button" className="btn-primary ml-auto" onClick={() => setForm({})} data-testid="snag-add"><Plus size={14} /> Raise snag</button>}
       </div>
+      {(usedVendors.length > 0 || usedAreas.length > 0 || usedAssignees.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {usedVendors.length > 0 && (
+            <select aria-label="Filter snags by vendor or agency" className="input-flat text-xs bg-white" value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} data-testid="snag-vendor-filter">
+              <option value="">All agencies / vendors</option>
+              {usedVendors.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}
+            </select>
+          )}
+          {usedAreas.length > 0 && (
+            <select aria-label="Filter snags by room or area" className="input-flat text-xs bg-white" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} data-testid="snag-area-filter">
+              <option value="">All rooms / areas</option>
+              {usedAreas.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          )}
+          {usedAssignees.length > 0 && (
+            <select aria-label="Filter snags by assignee" className="input-flat text-xs bg-white" value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} data-testid="snag-assignee-filter">
+              <option value="">All assignees</option>
+              {usedAssignees.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+            </select>
+          )}
+          {(vendorFilter || areaFilter || assigneeFilter) && (
+            <button type="button" className="btn-ghost text-xs" onClick={() => { setVendorFilter(""); setAreaFilter(""); setAssigneeFilter(""); }}><X size={12} /> Clear</button>
+          )}
+        </div>
+      )}
+      {partySnagRooms.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--accent)]/40 bg-[#FAF8F4] px-3 py-2 text-xs">
+          <span className="overline mr-1">REMAINING BY ROOM:</span>
+          {partySnagRooms.map((b) => (
+            <button key={b.area} type="button" onClick={() => setAreaFilter(areaFilter === b.area ? "" : b.area)}
+              className={`px-2 py-0.5 rounded border text-[11px] ${areaFilter === b.area ? "bg-[var(--ink)] text-white border-[var(--ink)]" : b.rem > 0 ? "bg-white border-[#F1D5AE] text-[#8A5314]" : "bg-[#E6F4EC] border-[#B5DEC5] text-[#14532D]"}`}>
+              {b.area}: {b.rem} open / {b.total}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="space-y-2">
         {data === null && <div className="overline">LOADING…</div>}

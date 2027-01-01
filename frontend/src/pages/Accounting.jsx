@@ -2062,12 +2062,15 @@ function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txn
                 </optgroup>
               ))}
           </SearchSelect>
-          <SearchSelect className="input-flat" value={kind === "income" ? form.bank_account_id : form.paid_from_account_id}
-            onChange={(e) => { const account = payAccounts.find((a) => a.id === e.target.value); setForm({ ...form, [kind === "income" ? "bank_account_id" : "paid_from_account_id"]: e.target.value, payment_method: methodForAccount(account) }); }}
-            data-testid={`${kind}-bank`}>
-            <option value="" disabled>{kind === "expense" && cards.length ? "Cash / Bank / Credit card" : "Cash / Bank"}</option>
-            {payAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}{isCardAccount(a) ? " (credit card)" : ""}</option>)}
-          </SearchSelect>
+          <label className="block text-xs text-[var(--ink-2)]">
+            <span className="block mb-1">{kind === "income" ? "Received into account" : "Paid from account"}</span>
+            <SearchSelect className="input-flat w-full" value={kind === "income" ? form.bank_account_id : form.paid_from_account_id}
+              onChange={(e) => { const account = payAccounts.find((a) => a.id === e.target.value); setForm({ ...form, [kind === "income" ? "bank_account_id" : "paid_from_account_id"]: e.target.value, payment_method: methodForAccount(account) }); }}
+              data-testid={`${kind}-bank`}>
+              <option value="" disabled>{kind === "expense" && cards.length ? "Cash / Bank / Credit card" : "Cash / Bank"}</option>
+              {payAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}{isCardAccount(a) ? " (credit card)" : ""}</option>)}
+            </SearchSelect>
+          </label>
 
           {kind === "income" && (
             <>
@@ -2148,9 +2151,12 @@ function TxnList({ kind, showForm, setShowForm, accounts, banks, cards = [], txn
             </>
           )}
 
-          <select aria-label="Payment method" className="input-flat" value={form.payment_method} onChange={(e) => { const method = e.target.value; const compatible = compatibleAccount(payAccounts, method); setForm({ ...form, payment_method: method, [kind === "income" ? "bank_account_id" : "paid_from_account_id"]: compatible?.id || (kind === "income" ? form.bank_account_id : form.paid_from_account_id) }); }}>
-            {PAYMENT_METHOD_CODES.filter((m) => activeMethods.includes(m) || m === form.payment_method).map((m) => <option key={m} value={m}>{METHOD_OPTION_LABEL[m] || m}</option>)}
-          </select>
+          <label className="block text-xs text-[var(--ink-2)]">
+            <span className="block mb-1">Payment method</span>
+            <select aria-label="Payment method" className="input-flat w-full" value={form.payment_method} onChange={(e) => { const method = e.target.value; const compatible = compatibleAccount(payAccounts, method); setForm({ ...form, payment_method: method, [kind === "income" ? "bank_account_id" : "paid_from_account_id"]: compatible?.id || (kind === "income" ? form.bank_account_id : form.paid_from_account_id) }); }}>
+              {PAYMENT_METHOD_CODES.filter((m) => activeMethods.includes(m) || m === form.payment_method).map((m) => <option key={m} value={m}>{METHOD_OPTION_LABEL[m] || m}</option>)}
+            </select>
+          </label>
           <input className="input-flat" placeholder="Reference no." value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
           <input className="input-flat md:col-span-3" placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <button className="btn-primary md:col-span-3" data-testid={`${kind}-submit`}>Save {kind}</button>

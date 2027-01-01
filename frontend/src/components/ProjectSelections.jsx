@@ -89,6 +89,10 @@ export default function ProjectSelections({ projectId }) {
   const [editing, setEditing] = useState(null);          // null | "new" | selection
   const [products, setProducts] = useState([]);
   const [vendors, setVendors] = useState([]);
+  const [selSearch, setSelSearch] = useState("");
+  const [roomFilter, setRoomFilter] = useState("");
+  const [vendorFilter, setVendorFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const load = () => api.get(`/projects/${projectId}/selections`)
     .then(({ data: d }) => setData(d))
@@ -150,14 +154,34 @@ export default function ProjectSelections({ projectId }) {
     catch (e) { toast.error(errText(e, "Could not remove the selection")); }
   };
 
-  const byRoom = useMemo(() => {
+  const allSelections = data?.selections || [];
+  const usedRooms = useMemo(() => [...new Set(allSelections.map((r) => r.room).filter(Boolean))].sort(), [allSelections]);
+  const usedSuppliers = useMemo(() => {
     const m = new Map();
-    for (const r of data?.selections || []) {
+    for (const r of allSelections) {
+      const k = r.vendor_id ? `vid:${r.vendor_id}` : (r.supplier ? `name:${r.supplier.toLowerCase()}` : "");
+      if (k && !m.has(k)) m.set(k, { key: k, name: r.supplier || r.vendor_id });
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [allSelections]);
+
+  const byRoom = useMemo(() => {
+    const q = selSearch.trim().toLowerCase();
+    const m = new Map();
+    for (const r of allSelections) {
+      if (statusFilter === "remaining" && r.status === "approved") continue;
+      if (statusFilter !== "all" && statusFilter !== "remaining" && r.status !== statusFilter) continue;
+      if (roomFilter && r.room !== roomFilter) continue;
+      if (vendorFilter) {
+        const k = r.vendor_id ? `vid:${r.vendor_id}` : (r.supplier ? `name:${r.supplier.toLowerCase()}` : "");
+        if (k !== vendorFilter) continue;
+      }
+      if (q && ![r.item, r.specification, r.room, r.supplier, r.notes].filter(Boolean).join(" ").toLowerCase().includes(q)) continue;
       if (!m.has(r.room)) m.set(r.room, []);
       m.get(r.room).push(r);
     }
     return [...m.entries()];
-  }, [data]);
+  }, [allSelections, selSearch, roomFilter, vendorFilter, statusFilter]);
 
   if (!data) return <div className="text-sm text-[var(--ink-2)]" role="status">Loading selections…</div>;
   const s = data.summary || {};
@@ -189,6 +213,34 @@ export default function ProjectSelections({ projectId }) {
       {editing !== null && (
         <SelectionForm key={editing === "new" ? "new" : editing.id} initial={formInitial}
                        products={products} vendors={vendors} onCancel={() => setEditing(null)} onSave={save} />
+      )}
+
+      {allSelections.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input className="input-flat text-xs bg-white min-w-[200px]" placeholder="Search item, spec, room or supplier…"
+            value={selSearch} onChange={(e) => setSelSearch(e.target.value)} data-testid="selection-search" />
+          <select aria-label="Filter selections by room" className="input-flat text-xs bg-white" value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)}>
+            <option value="">All rooms</option>
+            {usedRooms.map((rm) => <option key={rm} value={rm}>{rm}</option>)}
+          </select>
+          <select aria-label="Filter selections by supplier" className="input-flat text-xs bg-white" value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} data-testid="selection-vendor-filter">
+            <option value="">All suppliers / vendors</option>
+            {usedSuppliers.map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}
+          </select>
+          <select aria-label="Filter selections by status" className="input-flat text-xs bg-white" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="all">All statuses</option>
+            <option value="remaining">Pending approval (remaining)</option>
+            <option value="proposed">To send</option>
+            <option value="sent">Waiting for client</option>
+            <option value="changes_requested">Changes asked</option>
+            <option value="approved">Approved</option>
+          </select>
+          {(selSearch || roomFilter || vendorFilter || statusFilter !== "all") && (
+            <button type="button" className="btn-ghost text-xs" onClick={() => { setSelSearch(""); setRoomFilter(""); setVendorFilter(""); setStatusFilter("all"); }}>
+              <X size={12} /> Clear
+            </button>
+          )}
+        </div>
       )}
 
       {byRoom.length === 0 ? (

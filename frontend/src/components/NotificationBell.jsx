@@ -77,6 +77,7 @@ export default function NotificationBell() {
   const [preferences, setPreferences] = useState(null);
   const [emailStatus, setEmailStatus] = useState(null);
   const [emailNote, setEmailNote] = useState("");
+  const [filterTab, setFilterTab] = useState("all");
   // Items waiting for this user's decision (leave, late arrival, correction,
   // site check-in). Empty for anyone who cannot decide.
   const [approvals, setApprovals] = useState({ items: [], counts: { total: 0 }, can_decide: false });
@@ -192,6 +193,13 @@ export default function NotificationBell() {
       (a.read === b.read) ? (b.created_at || "").localeCompare(a.created_at || "")
                            : (a.read ? 1 : -1)
     ), [items]);
+
+  const filteredNotifs = useMemo(() => {
+    if (filterTab === "approvals") return [];
+    if (filterTab === "overdue") return sorted.filter((n) => String(n.kind || "").includes("overdue"));
+    if (filterTab === "system") return sorted.filter((n) => !String(n.kind || "").includes("overdue"));
+    return sorted;
+  }, [sorted, filterTab]);
 
   return (
     <div className="relative" ref={boxRef}>
@@ -318,7 +326,16 @@ export default function NotificationBell() {
               >Save preferences</button>
             </div>
           ) : <div className="overflow-y-auto flex-1">
-            {!settingsOpen && approvals.items?.length > 0 && (
+            <div className="flex items-center gap-1 px-3 py-2 border-b border-[var(--line)] bg-[var(--surface-2)]" role="tablist" aria-label="Notification categories" data-testid="notif-filter-tabs">
+              {[["all", "All"], ["approvals", `Approvals${approvals.counts?.total ? ` (${approvals.counts.total})` : ""}`], ["overdue", "Overdue"], ["system", "Alerts"]].map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={filterTab === id}
+                  onClick={() => setFilterTab(id)}
+                  className={`px-2 py-1 text-[11px] rounded font-medium transition ${filterTab === id ? "bg-white text-[var(--ink)] shadow-sm border border-[var(--line)]" : "text-[var(--ink-2)] hover:text-[var(--ink)]"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {!settingsOpen && (filterTab === "all" || filterTab === "approvals") && approvals.items?.length > 0 && (
               <div className="p-3 border-b border-[var(--line)] bg-[var(--surface-2)]" data-testid="notif-approvals">
                 <div className="overline mb-1">WAITING FOR YOUR DECISION · {approvals.counts.total}</div>
                 <div className="text-xs text-[var(--ink-2)] mb-1">The employee is told the outcome.</div>
@@ -331,14 +348,21 @@ export default function NotificationBell() {
                 )}
               </div>
             )}
-            {sorted.length === 0 && !approvals.items?.length && (
+            {filterTab === "approvals" && !approvals.items?.length && (
               <div className="p-10 text-center">
                 <Bell size={24} className="mx-auto text-[var(--ink-3)] mb-2" />
                 <div className="overline mb-1">EMPTY</div>
-                <div className="text-xs text-[var(--ink-2)]">No notifications yet.</div>
+                <div className="text-xs text-[var(--ink-2)]">No approvals waiting for you.</div>
               </div>
             )}
-            {sorted.map((n) => (
+            {filterTab !== "approvals" && filteredNotifs.length === 0 && (filterTab !== "all" || !approvals.items?.length) && (
+              <div className="p-10 text-center">
+                <Bell size={24} className="mx-auto text-[var(--ink-3)] mb-2" />
+                <div className="overline mb-1">EMPTY</div>
+                <div className="text-xs text-[var(--ink-2)]">{filterTab === "all" ? "No notifications yet." : "Nothing in this category."}</div>
+              </div>
+            )}
+            {filteredNotifs.map((n) => (
               <div
                 key={n.id}
                 data-testid={`notif-row-${n.id}`}

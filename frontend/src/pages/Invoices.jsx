@@ -49,6 +49,8 @@ export default function Invoices({ docType = "invoice" }) {
     if (q) setSearch(q);
   }, [searchParams]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [clientFilter, setClientFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const due = (r) => roundPaise(Math.max(0, Number(r.total || 0) - Number(r.paid_amount || 0)));
   // Invoices are documents. Only invoices that already carry money from the old
   // flow are still collected on the invoice; the rest go through Collections Due.
@@ -63,12 +65,24 @@ export default function Invoices({ docType = "invoice" }) {
     const got = receivedFor(r), total = Number(r.total || 0);
     return total > 0 && got + 0.01 >= total ? "paid" : got > 0 ? "partially_paid" : "unpaid";
   };
+  const invClients = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) if (r.client_id && !m.has(r.client_id)) m.set(r.client_id, r.client_name || r.client_id);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [rows]);
+  const invProjects = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) if (r.project_id && !m.has(r.project_id)) m.set(r.project_id, r.project_name || r.project_id);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [rows]);
   const visibleRows = useMemo(() => rows.filter((r) => {
     if (statusFilter !== "all" && (docType === "invoice" ? moneyState(r) : r.status) !== statusFilter
         && !(statusFilter === "unpaid" && docType === "invoice" && moneyState(r) === "partially_paid")) return false;
+    if (clientFilter && r.client_id !== clientFilter) return false;
+    if (projectFilter && r.project_id !== projectFilter) return false;
     const t = search.trim().toLowerCase();
     return !t || `${r.number} ${r.client_name || ""} ${r.project_name || ""}`.toLowerCase().includes(t);
-  }), [rows, search, statusFilter, planned]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }), [rows, search, statusFilter, planned, clientFilter, projectFilter]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { pageRows: rowsPage, pager: rowsPager } = usePaged(visibleRows, { key: "invoices" });
   const [startReminder, reminderModal] = useReminderFlow();
   const [milestones, setMilestones] = useState([]);
@@ -434,6 +448,18 @@ It was booked as ₹${Number(row.total || 0).toLocaleString("en-IN")} of income 
               {label}
             </button>
           ))}
+          {invClients.length > 0 && (
+            <select aria-label="Filter invoices by client" className="input-flat text-xs bg-white" value={clientFilter} onChange={(e) => setClientFilter(e.target.value)}>
+              <option value="">All clients</option>
+              {invClients.map(([cid, name]) => <option key={cid} value={cid}>{name}</option>)}
+            </select>
+          )}
+          {invProjects.length > 0 && (
+            <select aria-label="Filter invoices by project" className="input-flat text-xs bg-white" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
+              <option value="">All projects</option>
+              {invProjects.map(([pid, name]) => <option key={pid} value={pid}>{name}</option>)}
+            </select>
+          )}
           <input className="input-flat ml-auto min-w-[240px]" placeholder="Search number, client or project" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       )}
