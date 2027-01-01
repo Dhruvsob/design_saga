@@ -19,6 +19,7 @@ class POLineIn(FiniteModel):
     unit: Optional[str] = "nos"
     unit_price: float = Field(ge=0)
     tax_rate: float = Field(default=0, ge=0, le=100)
+    selection_id: Optional[str] = None
 
 
 class POCreateIn(FiniteModel):
@@ -31,6 +32,8 @@ class POCreateIn(FiniteModel):
     lines: List[POLineIn] = Field(min_length=1)
     notes: Optional[str] = None
     reference: Optional[str] = None
+    override_unapproved_selection: bool = False
+    override_reason: Optional[str] = Field(default=None, max_length=500)
 
 
 class POUpdateIn(FiniteModel):
@@ -40,6 +43,8 @@ class POUpdateIn(FiniteModel):
     notes: Optional[str] = None
     lines: Optional[List[POLineIn]] = None
     status: Optional[Literal["draft", "sent", "partial", "received", "closed", "cancelled"]] = None
+    override_unapproved_selection: bool = False
+    override_reason: Optional[str] = Field(default=None, max_length=500)
 
 
 class GRNLineIn(FiniteModel):

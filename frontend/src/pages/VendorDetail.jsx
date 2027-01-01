@@ -373,8 +373,13 @@ export default function VendorDetail() {
             {v.company && <div className="text-[var(--ink-2)] mt-1">{v.company}</div>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {canEditVendor && <button type="button" className="btn-ghost" onClick={openVendorEdit}><PencilSimple size={13}/> Edit</button>}
-            {canDeleteVendor && <button type="button" className="btn-ghost text-[var(--danger)]" onClick={archiveVendor}><Archive size={13}/> Archive</button>}
+            {(canEditVendor || canDeleteVendor) && (
+              <RowActions label={v.name || "vendor"} testid="vendor-header-actions" actions={[
+                { label: "Edit vendor", icon: PencilSimple, hidden: !canEditVendor, onSelect: openVendorEdit },
+                { divider: true, hidden: !(canEditVendor && canDeleteVendor) },
+                { label: "Archive vendor", icon: Archive, danger: true, hidden: !canDeleteVendor, onSelect: archiveVendor },
+              ]} />
+            )}
             <div className="px-3 py-2 border border-[var(--line)] rounded-xl">
               <div className="overline text-[9px]">RATING</div>
               <div className="flex items-center gap-1">
@@ -1058,10 +1063,10 @@ function Documents({ v, canEdit, onAdd, onEdit, onDelete, busy }) {
               </div>
             </div>
             {canEdit && (
-              <div className="flex gap-1">
-                <button onClick={() => onEdit(d)} className="btn-ghost" aria-label="edit document metadata"><PencilSimple size={13} /></button>
-                <button onClick={() => onDelete(d.id)} className="btn-ghost text-[var(--danger)]" aria-label="remove"><Trash size={13} /></button>
-              </div>
+              <RowActions label={d.label || "document"} testid={`vendor-doc-actions-${d.id}`} actions={[
+                { label: "Edit details", icon: PencilSimple, onSelect: () => onEdit(d) },
+                { label: "Remove", icon: Trash, danger: true, divider: true, onSelect: () => onDelete(d.id) },
+              ]} />
             )}
           </div>
         ))}
