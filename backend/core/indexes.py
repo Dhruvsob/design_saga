@@ -226,6 +226,12 @@ _INDEXES = [
     ("handover_packages",  [("org_id", 1), ("project_id", 1)],
                             {"unique": True, "name": "handover_org_project_unique"}),
     ("after_sales_requests", [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
+    # Procurement RFQs & Site QA Controls
+    ("vendor_rfqs",        [("org_id", 1), ("status", 1)], {}),
+    ("vendor_rfqs",        [("org_id", 1), ("rfq_number", 1)],
+                            {"unique": True, "name": "rfq_number_unique", "sparse": True}),
+    ("site_inspections",   [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
+    ("site_instructions",  [("org_id", 1), ("project_id", 1), ("created_at", -1)], {}),
 ]
 
 

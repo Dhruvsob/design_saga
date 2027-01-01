@@ -6394,6 +6394,10 @@ from routes.boq import router as boq_router  # noqa: E402
 api.include_router(boq_router)
 from routes.handover import router as handover_router  # noqa: E402
 api.include_router(handover_router)
+from routes.rfq import router as rfq_router  # noqa: E402
+api.include_router(rfq_router)
+from routes.site_controls import router as site_controls_router  # noqa: E402
+api.include_router(site_controls_router)
 
 app.include_router(api)
 

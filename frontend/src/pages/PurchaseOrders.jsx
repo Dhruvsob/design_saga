@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { ArrowSquareOut, XCircle, Receipt } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import PdfPreviewModal from "../components/PdfPreview";
+import ProcurementRFQs from "../components/ProcurementRFQs";
 import { usePaged } from "../components/Pager";
 import ErrorSummary from "../components/ErrorSummary";
 import { errorItems, formatDetail as fmtErr } from "../lib/errors";
@@ -41,6 +42,7 @@ export default function PurchaseOrders() {
   const [preview, setPreview] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [view, setView] = useState("orders");
   const canUpdate = hasPerm("purchase_orders.update");
   const canBill = hasPerm("finance.create");
   const navigate = useNavigate();
@@ -101,6 +103,18 @@ export default function PurchaseOrders() {
 
       {err && <div className="border border-[var(--danger)] bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]"><Warning size={13} className="inline mr-1"/>{err}</div>}
 
+      <div className="inline-flex border border-[var(--line)] p-0.5" role="tablist" aria-label="Procurement view">
+        {[["orders", "Purchase orders"], ["rfqs", "RFQs & quote comparison"]].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+            className={`px-3 py-1.5 text-xs font-semibold ${view === k ? "bg-[var(--ink)] text-white" : "text-[var(--ink-2)] hover:text-[var(--ink)]"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "rfqs" ? (
+        <ProcurementRFQs vendors={vendors} onAwarded={() => { load(); setView("orders"); }} />
+      ) : (<>
       <div className="flex flex-wrap items-center gap-2">
         {[["all", "All"], ["draft", "Draft"], ["sent", "Sent"], ["partial", "Partial"], ["received", "Received"], ["cancelled", "Cancelled"]].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setStatusFilter(id)}
@@ -151,6 +165,7 @@ export default function PurchaseOrders() {
         </div>
         {poPager}
       </div>
+      </>)}
 
       {showCreate && <CreatePO vendors={vendors} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); }} />}
       {detail && <PODetail poId={detail} canUpdate={hasPerm("purchase_orders.update")}
@@ -194,6 +209,7 @@ function CreatePO({ vendors, onClose, onCreated }) {
     lines: [...s.lines.filter((l) => l.item_name || l.unit_price !== ""), ...approved.map((x) => ({
       item_name: `${x.room}: ${x.item}`.slice(0, 160), description: x.specification || "",
       quantity: x.quantity || 1, unit: x.unit || "nos", unit_price: "", tax_rate: 18,
+      selection_id: x.id,
     }))],
   }));
 

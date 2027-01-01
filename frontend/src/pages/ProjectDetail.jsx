@@ -19,6 +19,7 @@ import ProjectSelections from "../components/ProjectSelections";
 import ProjectFFE from "../components/ffe/ProjectFFE";
 import ProjectBOQ from "../components/ProjectBOQ";
 import ProjectHandover from "../components/ProjectHandover";
+import ProjectSiteControls from "../components/ProjectSiteControls";
 import ProjectAttention, { ProjectFacts } from "../components/ProjectHub";
 import ProjectSiteReports from "../components/SiteReports";
 import ProjectLessons from "../components/ProjectLessons";
@@ -34,13 +35,13 @@ import { confirmAction } from "../lib/confirm";
 import RowActions from "../components/RowActions";
 
 const FALLBACK_STAGES = ["Requirement", "Concept", "Design Dev", "Tech Drawings", "Review", "Signoff", "Procurement", "Execution", "Handover"];
-const TABS = ["Overview", "Phases", "Timeline", "Tasks", "FF&E Schedule", "Time", "BOQ", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Daily reports", "Snags", "RFIs", "Meetings", "Invoices", "Approvals", "Handover", "Activity", "Lessons"];
+const TABS = ["Overview", "Phases", "Timeline", "Tasks", "FF&E Schedule", "Time", "BOQ", "Milestones", "Vendors", "Files", "Drawings", "Selections", "Site visits", "Daily reports", "Snags", "Site QA", "RFIs", "Meetings", "Invoices", "Approvals", "Handover", "Activity", "Lessons"];
 // One project workspace, grouped the way a studio works on a job.
 export const PROJECT_TAB_GROUPS = [
   { id: "overview", label: "Overview", tabs: ["Overview", "Activity", "Lessons"] },
   { id: "work", label: "Work", tabs: ["Phases", "Timeline", "Tasks", "FF&E Schedule", "Meetings", "Time"] },
   { id: "design", label: "Design", tabs: ["Drawings", "RFIs", "Selections", "Files"] },
-  { id: "site", label: "Site", tabs: ["Site visits", "Daily reports", "Snags"] },
+  { id: "site", label: "Site", tabs: ["Site visits", "Daily reports", "Snags", "Site QA"] },
   { id: "commercial", label: "Commercial", tabs: ["BOQ", "Milestones", "Invoices", "Vendors"] },
   { id: "client", label: "Client", tabs: ["Approvals", "Handover"] },
 ];
@@ -792,6 +793,7 @@ export default function ProjectDetail() {
       {tab === "Handover" && <ProjectHandover projectId={id} />}
       {tab === "Selections" && <ProjectSelections projectId={id} />}
       {tab === "Snags" && <ProjectSnags projectId={id} employees={employees} />}
+      {tab === "Site QA" && <ProjectSiteControls projectId={id} />}
       {tab === "RFIs" && <ProjectRFIs projectId={id} employees={employees} />}
       {tab === "Meetings" && <ProjectMeetings projectId={id} employees={employees} />}
       {tab === "Site visits" && <ProjectSiteVisits projectId={id} projectName={p.name} />}

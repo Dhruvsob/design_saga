@@ -59,7 +59,7 @@ export const uid = () => Math.random().toString(36).slice(2, 8);
 
 // Project workspace sections are grouped (Overview · Work · Design · Site · Commercial).
 const PROJECT_TAB_GROUP = { Overview: "overview", Activity: "overview", Phases: "work", Timeline: "work", Tasks: "work", Time: "work",
-  Drawings: "design", Files: "design", "Site visits": "site", Snags: "site",
+  Drawings: "design", Files: "design", "Site visits": "site", Snags: "site", "Site QA": "site",
   Milestones: "commercial", BOQ: "commercial", Invoices: "commercial", Vendors: "commercial",
   Approvals: "client", Handover: "client", Selections: "design" };
 export async function openProjectTab(page, name, options = {}) {

@@ -138,6 +138,8 @@ jobs:
           tests/test_payroll_statutory.py
           tests/test_boq.py
           tests/test_handover.py
+          tests/test_rfq.py
+          tests/test_site_controls.py
 
   frontend:
     runs-on: ubuntu-latest
