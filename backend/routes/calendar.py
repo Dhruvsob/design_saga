@@ -18,9 +18,13 @@ Every item is normalised to:
 so the frontend calendar can render any source uniformly.
 """
 from fastapi import APIRouter, HTTPException, Request, Cookie, Header
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from typing import Optional, List
+import hashlib
+import os
 import re
+import secrets
 from datetime import date as _date, datetime, timezone, timedelta
 
 from core.limits import MAX_LIST_ROWS
@@ -553,12 +557,10 @@ async def calendar_feed(start: str, end: str, request: Request,
 async def calendar_reminders_due(request: Request, window: int = 5,
                                  session_token: Optional[str] = Cookie(default=None),
                                  authorization: Optional[str] = Header(default=None)):
-    """Return the current user's events whose reminder is currently due.
+    """Return the current user's events and tasks whose reminder is currently due.
 
-    A reminder is 'due' when now (IST) is within `reminder_minutes` before the
-    event's start_time and up to `window` minutes after it started. Only events
-    the user created or is invited/tagged to are returned. The frontend dedups
-    so each reminder is surfaced (toast + optional sound) once per session.
+    Includes recurring events happening today and tasks with reminder_date == today
+    + reminder_time. Only records visible to this user are returned.
     """
     user = await require_user(request, session_token, authorization)
     now_ist = datetime.now(IST)
@@ -574,16 +576,28 @@ async def calendar_reminders_due(request: Request, window: int = 5,
                 "minutes_until": 0, "reminder_minutes": 0, "link": "/invoices/reminders",
             })
     q = merge_query({
-        "date": today,
+        "$or": [
+            {"date": today},
+            {"recurrence": {"$nin": [None, []]}, "date": {"$lte": today}},
+        ],
         "start_time": {"$nin": [None, ""]},
-        "reminder_minutes": {"$ne": None},
+        "$and": [{"$or": [
+            {"reminder_minutes": {"$ne": None}},
+            {"alert_minutes": {"$nin": [None, []]}},
+        ]}],
     }, await event_visibility_query(user))
     rows = await sdb.calendar_events.find(q, {"_id": 0}).to_list(200)
     due = []
     for e in rows:
-        rm = e.get("reminder_minutes")
+        if today not in _occurrence_dates(e, today, today):
+            continue
+        rm_raw = e.get("reminder_minutes")
+        rm_list = [int(rm_raw)] if rm_raw is not None else [int(x) for x in (e.get("alert_minutes") or []) if x is not None]
+        if not rm_list:
+            continue
+        rm = max(rm_list)
         st = (e.get("start_time") or "").strip()
-        if rm is None or ":" not in st:
+        if ":" not in st:
             continue
         try:
             hh, mm = int(st[:2]), int(st[3:5])
@@ -591,17 +605,255 @@ async def calendar_reminders_due(request: Request, window: int = 5,
         except Exception:
             continue
         minutes_until = (start_dt - now_ist).total_seconds() / 60.0
-        # Fire from `rm` minutes before start until `window` minutes after start.
         if -abs(window) <= minutes_until <= rm:
             due.append({
-                "id": e["id"],
+                "id": e["id"] if e.get("date") == today else f"{e['id']}:{today}",
                 "title": e.get("title"),
-                "date": e.get("date"),
+                "date": today,
                 "start_time": st,
                 "kind": e.get("kind"),
                 "location": e.get("location"),
                 "minutes_until": round(minutes_until),
                 "reminder_minutes": rm,
             })
+    if has_permission(user, "tasks.read"):
+        task_q = merge_query({
+            "status": {"$ne": "done"},
+            "reminder_date": today,
+            "reminder_time": {"$nin": [None, ""]},
+        }, await personal_task_visibility_query(user))
+        async for t in sdb.tasks.find(task_q, {"_id": 0, "id": 1, "title": 1, "reminder_date": 1, "reminder_time": 1}):
+            st = (t.get("reminder_time") or "").strip()
+            if ":" not in st:
+                continue
+            try:
+                hh, mm = int(st[:2]), int(st[3:5])
+                start_dt = now_ist.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            except Exception:
+                continue
+            minutes_until = (start_dt - now_ist).total_seconds() / 60.0
+            if -abs(window) <= minutes_until <= 15:
+                due.append({
+                    "id": f"task:{t['id']}",
+                    "title": t.get("title") or "Task reminder",
+                    "date": today,
+                    "start_time": st,
+                    "kind": "task",
+                    "location": None,
+                    "minutes_until": round(minutes_until),
+                    "reminder_minutes": 15,
+                    "link": f"/tasks/{t['id']}",
+                })
     due.sort(key=lambda x: x["minutes_until"])
     return {"count": len(due) + len(collection_alerts), "reminders": due + collection_alerts}
+
+
+# ==================================================
+# Personal .ics Calendar Subscription Feed (Apple Watch / iPhone / Android / Outlook / Google)
+# ==================================================
+def _ics_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _ics_escape(value: str) -> str:
+    s = str(value or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    return s.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+
+
+def _ics_fold(line: str) -> str:
+    """RFC 5545 folding at 74 chars to keep iOS/Watch/Outlook parsers happy."""
+    out = []
+    cur = line
+    while len(cur.encode("utf-8")) > 74:
+        cut = 70
+        while cut > 1 and len(cur[:cut].encode("utf-8")) > 74:
+            cut -= 1
+        out.append(cur[:cut])
+        cur = " " + cur[cut:]
+    out.append(cur)
+    return "\r\n".join(out)
+
+
+def _ics_event(uid: str, summary: str, day: str, start_time: Optional[str] = None,
+               end_day: Optional[str] = None, end_time: Optional[str] = None,
+               description: str = "", location: str = "", reminder_minutes: Optional[int] = None) -> list[str]:
+    lines = ["BEGIN:VEVENT", f"UID:{uid}@gamaa.in", f"DTSTAMP:{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"]
+    d = _date.fromisoformat(day[:10])
+    if start_time and ":" in start_time:
+        hh, mm = int(start_time[:2]), int(start_time[3:5])
+        dt_start = datetime(d.year, d.month, d.day, hh, mm, tzinfo=IST)
+        if end_time and ":" in end_time:
+            ed = _date.fromisoformat((end_day or day)[:10])
+            eh, em = int(end_time[:2]), int(end_time[3:5])
+            dt_end = datetime(ed.year, ed.month, ed.day, eh, em, tzinfo=IST)
+            if dt_end <= dt_start:
+                dt_end = dt_start + timedelta(hours=1)
+        else:
+            dt_end = dt_start + timedelta(hours=1)
+        lines.append(f"DTSTART:{dt_start.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}")
+        lines.append(f"DTEND:{dt_end.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}")
+    else:
+        end_d = _date.fromisoformat((end_day or day)[:10]) + timedelta(days=1)
+        lines.append(f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}")
+        lines.append(f"DTEND;VALUE=DATE:{end_d.strftime('%Y%m%d')}")
+    lines.append(_ics_fold(f"SUMMARY:{_ics_escape(summary)}"))
+    if description:
+        lines.append(_ics_fold(f"DESCRIPTION:{_ics_escape(description[:1500])}"))
+    if location:
+        lines.append(_ics_fold(f"LOCATION:{_ics_escape(location[:300])}"))
+    if reminder_minutes is not None:
+        rm = max(0, min(40320, int(reminder_minutes)))
+        lines.extend([
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            _ics_fold(f"DESCRIPTION:{_ics_escape(summary)}"),
+            f"TRIGGER:-PT{rm}M",
+            "END:VALARM",
+        ])
+    lines.append("END:VEVENT")
+    return lines
+
+
+@router.get("/calendar/ics/token")
+async def get_ics_status(request: Request,
+                         session_token: Optional[str] = Cookie(default=None),
+                         authorization: Optional[str] = Header(default=None)):
+    """Check whether this user has an active personal .ics calendar subscription link."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "calendar.read"):
+        raise HTTPException(403, "Missing permission: calendar.read")
+    doc = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "ics_token_hash": 1, "ics_token_created_at": 1})
+    return {
+        "enabled": bool(doc and doc.get("ics_token_hash")),
+        "created_at": (doc or {}).get("ics_token_created_at"),
+        "email": user.get("email"),
+    }
+
+
+@router.post("/calendar/ics/token")
+async def create_ics_token(request: Request,
+                           session_token: Optional[str] = Cookie(default=None),
+                           authorization: Optional[str] = Header(default=None)):
+    """Create or rotate a private, revocable .ics feed link for the signed-in user."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "calendar.read"):
+        raise HTTPException(403, "Missing permission: calendar.read")
+    token = secrets.token_urlsafe(32)
+    created_at = iso_now()
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"ics_token_hash": _ics_hash(token), "ics_token_created_at": created_at}},
+    )
+    base = os.environ.get("APP_BASE_URL", "https://gamaa.in").rstrip("/")
+    feed_url = f"{base}/api/calendar/ics/{token}"
+    webcal_url = re.sub(r"^https?://", "webcal://", feed_url)
+    await audit(user, "calendar.ics_token_rotate", target=user["user_id"], target_type="user")
+    return {"enabled": True, "created_at": created_at, "url": feed_url, "webcal_url": webcal_url}
+
+
+@router.delete("/calendar/ics/token")
+async def revoke_ics_token(request: Request,
+                           session_token: Optional[str] = Cookie(default=None),
+                           authorization: Optional[str] = Header(default=None)):
+    """Revoke the signed-in user's personal .ics feed link immediately."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "calendar.read"):
+        raise HTTPException(403, "Missing permission: calendar.read")
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$unset": {"ics_token_hash": "", "ics_token_created_at": ""}},
+    )
+    await audit(user, "calendar.ics_token_revoke", target=user["user_id"], target_type="user")
+    return {"enabled": False}
+
+
+@router.get("/calendar/ics/{token}")
+async def serve_ics_feed(token: str):
+    """Serve a read-only personal RFC 5545 calendar feed for phone/watch/desktop apps.
+
+    Authenticated by the unguessable 256-bit token (stored hashed in db.users).
+    Only returns this user's own, assigned, or studio-shared items — never private
+    records of other users or other tenants.
+    """
+    if not token or len(token) < 20 or len(token) > 128:
+        raise HTTPException(404, "Calendar feed not found")
+    user = await db.users.find_one({
+        "ics_token_hash": _ics_hash(token),
+        "is_active": {"$ne": False},
+        "approval_status": {"$nin": ["pending", "rejected"]},
+    }, {"_id": 0})
+    if not user:
+        raise HTTPException(404, "Calendar feed not found")
+    from core.scoped_db import set_scope_from_user, clear_scope
+    from core.rbac import get_effective_permissions
+    user["effective_permissions"] = await get_effective_permissions(user)
+    set_scope_from_user(user)
+    try:
+        today_d = datetime.now(IST).date()
+        start = (today_d - timedelta(days=30)).isoformat()
+        end = (today_d + timedelta(days=90)).isoformat()
+        base = os.environ.get("APP_BASE_URL", "https://gamaa.in").rstrip("/")
+        lines = [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//Gamaa ERP//Personal Calendar//EN",
+            "CALSCALE:GREGORIAN",
+            "METHOD:PUBLISH",
+            _ics_fold(f"X-WR-CALNAME:{_ics_escape('Gamaa ERP · ' + (user.get('name') or user.get('email') or 'My Calendar'))}"),
+            "X-WR-TIMEZONE:Asia/Kolkata",
+        ]
+        # Manual events visible to this user (own, invited, or org-shared)
+        evt_q = merge_query({
+            "$or": [
+                {"date": {"$gte": start, "$lte": end}},
+                {"recurrence": {"$nin": [None, []]}, "date": {"$lte": end}},
+            ],
+        }, await event_visibility_query(user))
+        evts = await sdb.calendar_events.find(evt_q, {"_id": 0}).to_list(MAX_LIST_ROWS)
+        for e in evts:
+            rm_raw = e.get("reminder_minutes")
+            if rm_raw is None and e.get("alert_minutes"):
+                rm_raw = max([int(x) for x in e["alert_minutes"] if x is not None], default=None)
+            desc = "\n".join(filter(None, [e.get("notes"), f"Open in Gamaa ERP: {base}/calendar"]))
+            for day in _occurrence_dates(e, start, end):
+                uid = f"evt-{e['id']}-{day}"
+                lines.extend(_ics_event(
+                    uid, e.get("title") or "Event", day,
+                    start_time=e.get("start_time"), end_day=e.get("end_date") if day == e.get("date") else None,
+                    end_time=e.get("end_time"), description=desc,
+                    location=e.get("location") or "", reminder_minutes=rm_raw,
+                ))
+        # Tasks assigned to / created by this user with due_date or reminder_date
+        if has_permission(user, "tasks.read"):
+            task_q = merge_query({
+                "status": {"$ne": "done"},
+                "$or": [
+                    {"due_date": {"$gte": start, "$lte": end}},
+                    {"reminder_date": {"$gte": start, "$lte": end}},
+                ],
+            }, await personal_task_visibility_query(user))
+            tasks = await sdb.tasks.find(task_q, {"_id": 0, "id": 1, "title": 1, "description": 1, "due_date": 1, "reminder_date": 1, "reminder_time": 1}).to_list(MAX_LIST_ROWS)
+            for t in tasks:
+                day = (t.get("reminder_date") or t.get("due_date") or "")[:10]
+                if not day or not _valid_date(day):
+                    continue
+                st = (t.get("reminder_time") or "").strip() or None
+                desc = "\n".join(filter(None, [t.get("description"), f"Open in Gamaa ERP: {base}/tasks/{t['id']}"]))
+                lines.extend(_ics_event(
+                    f"task-{t['id']}", f"Task: {t.get('title') or 'Untitled task'}", day,
+                    start_time=st, description=desc,
+                    reminder_minutes=15 if st else 1440,
+                ))
+        lines.append("END:VCALENDAR")
+        body = ("\r\n".join(lines) + "\r\n").encode("utf-8")
+        return Response(
+            content=body,
+            media_type="text/calendar; charset=utf-8",
+            headers={
+                "Content-Disposition": 'inline; filename="gamaa-calendar.ics"',
+                "Cache-Control": "private, max-age=300",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    finally:
+        clear_scope()

@@ -500,7 +500,7 @@ export default function Accounting() {
       )}
 
       {tab === "bank" && (
-        <BankReconciliation accounts={accounts} />
+        <BankReconciliation accounts={accounts} vendors={vendors} projects={projects} clients={clients} />
       )}
 
       {tab === "ledgers" && (

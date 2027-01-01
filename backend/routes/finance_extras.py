@@ -641,6 +641,43 @@ def _parse_date(raw) -> Optional[str]:
         return None
 
 
+async def _auto_match_row(row: dict, account_id: str) -> Optional[str]:
+    """Find a matching JE line (±3 days, equal signed amount) and mark auto_matched."""
+    signed_amt = float(row["amount"])
+    window_lo = _date.fromisoformat(row["date"]).toordinal() - 3
+    window_hi = _date.fromisoformat(row["date"]).toordinal() + 3
+    lo = _date.fromordinal(window_lo).isoformat()
+    hi = _date.fromordinal(window_hi).isoformat()
+    need_debit = signed_amt > 0
+    pipeline = [
+        {"$match": {"date": {"$gte": lo, "$lte": hi},
+                    "reversed": {"$ne": True},
+                    "voided_from_view": {"$ne": True},
+                    "lines.account_id": account_id}},
+        {"$unwind": "$lines"},
+        {"$match": {"lines.account_id": account_id,
+                    ("lines.debit" if need_debit else "lines.credit"):
+                        {"$gte": abs(signed_amt) - 0.01, "$lte": abs(signed_amt) + 0.01}}},
+        {"$lookup": {
+            "from": "bank_statement_rows",
+            "localField": "id",
+            "foreignField": "matched_journal_id",
+            "as": "already",
+        }},
+        {"$match": {"already": {"$size": 0}}},
+        {"$limit": 1},
+    ]
+    async for je in sdb.journal_entries.aggregate(pipeline):
+        await sdb.bank_statement_rows.update_one(
+            {"id": row["id"], "status": "unmatched"},
+            {"$set": {"status": "auto_matched",
+                      "matched_journal_id": je["id"],
+                      "matched_at": iso_now()}},
+        )
+        return je["id"]
+    return None
+
+
 @router.post("/bank-reconciliation/{account_id}/upload")
 async def upload_bank_statement(account_id: str, request: Request,
                                 file: UploadFile = File(...),
@@ -699,44 +736,8 @@ async def upload_bank_statement(account_id: str, request: Request,
     # or already-matched JEs are skipped.
     match_count = 0
     for r in rows_saved:
-        signed_amt = r["amount"]
-        window_lo = (_date.fromisoformat(r["date"]).toordinal() - 3)
-        window_hi = (_date.fromisoformat(r["date"]).toordinal() + 3)
-        lo = _date.fromordinal(window_lo).isoformat()
-        hi = _date.fromordinal(window_hi).isoformat()
-        # Find a JE with a matching bank-line
-        # For a positive row amount (money-IN), we're looking for a JE where the
-        # bank account was DEBITED (asset in). Negative → the bank account was
-        # CREDITED.
-        need_debit = signed_amt > 0
-        pipeline = [
-            {"$match": {"date": {"$gte": lo, "$lte": hi},
-                        "reversed": {"$ne": True},
-                        "lines.account_id": account_id}},
-            {"$unwind": "$lines"},
-            {"$match": {"lines.account_id": account_id,
-                        "voided_from_view": {"$ne": True},
-                        "reversed": {"$ne": True},
-                        ("lines.debit" if need_debit else "lines.credit"):
-                            {"$gte": abs(signed_amt) - 0.01, "$lte": abs(signed_amt) + 0.01}}},
-            {"$lookup": {
-                "from": "bank_statement_rows",
-                "localField": "id",
-                "foreignField": "matched_journal_id",
-                "as": "already",
-            }},
-            {"$match": {"already": {"$size": 0}}},
-            {"$limit": 1},
-        ]
-        async for je in sdb.journal_entries.aggregate(pipeline):
-            await sdb.bank_statement_rows.update_one(
-                {"id": r["id"]},
-                {"$set": {"status": "auto_matched",
-                          "matched_journal_id": je["id"],
-                          "matched_at": iso_now()}},
-            )
+        if await _auto_match_row(r, account_id):
             match_count += 1
-            break
 
     # Persist an import-log record for this upload so accountants can review the
     # history per account, re-download the original CSV, or delete a bad import.
@@ -975,6 +976,11 @@ async def ignore_bank_row(row_id: str, request: Request,
     user = await require_user(request, session_token, authorization)
     if not has_permission(user, "finance.update"):
         raise HTTPException(403, "Missing permission: finance.update")
+    row = await sdb.bank_statement_rows.find_one({"id": row_id}, {"_id": 0, "status": 1, "matched_journal_id": 1})
+    if not row:
+        raise HTTPException(404, "Row not found")
+    if row.get("status") == "reconciled":
+        raise HTTPException(409, "Reconciled rows cannot be ignored")
     await sdb.bank_statement_rows.update_one(
         {"id": row_id},
         {"$set": {"status": "ignored", "ignored_at": iso_now(),
@@ -983,14 +989,88 @@ async def ignore_bank_row(row_id: str, request: Request,
     return {"ok": True}
 
 
+@router.post("/bank-reconciliation/rows/{row_id}/unignore")
+async def unignore_bank_row(row_id: str, request: Request,
+                            session_token: Optional[str] = Cookie(default=None),
+                            authorization: Optional[str] = Header(default=None)):
+    """Restore an ignored bank statement row so it can be matched or recorded."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "finance.update"):
+        raise HTTPException(403, "Missing permission: finance.update")
+    row = await sdb.bank_statement_rows.find_one({"id": row_id}, {"_id": 0, "status": 1, "matched_journal_id": 1})
+    if not row:
+        raise HTTPException(404, "Row not found")
+    next_status = "matched" if row.get("matched_journal_id") else "unmatched"
+    await sdb.bank_statement_rows.update_one(
+        {"id": row_id, "status": "ignored"},
+        {"$set": {"status": next_status, "restored_at": iso_now(), "restored_by": user["user_id"]}},
+    )
+    return {"ok": True, "status": next_status}
+
+
+@router.post("/bank-reconciliation/{account_id}/rematch")
+async def rematch_bank_rows(account_id: str, request: Request,
+                            session_token: Optional[str] = Cookie(default=None),
+                            authorization: Optional[str] = Header(default=None)):
+    """Re-run auto-matching across unmatched rows after new entries are recorded."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "finance.update"):
+        raise HTTPException(403, "Missing permission: finance.update")
+    if not await sdb.accounts.find_one({"id": account_id}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "Account not found")
+    rows = await sdb.bank_statement_rows.find(
+        {"account_id": account_id, "status": "unmatched"}, {"_id": 0}
+    ).to_list(None)
+    matched = 0
+    for r in rows:
+        if await _auto_match_row(r, account_id):
+            matched += 1
+    await audit(user, "bank_recon.rematch", target=account_id, target_type="account",
+                meta={"checked": len(rows), "matched": matched})
+    return {"ok": True, "checked": len(rows), "matched": matched}
+
+
+@router.post("/bank-reconciliation/{account_id}/reconcile-auto")
+async def reconcile_auto_matched_rows(account_id: str, request: Request,
+                                      session_token: Optional[str] = Cookie(default=None),
+                                      authorization: Optional[str] = Header(default=None)):
+    """Confirm every valid auto-matched row for this bank account in one action."""
+    user = await require_user(request, session_token, authorization)
+    if not has_permission(user, "finance.update"):
+        raise HTTPException(403, "Missing permission: finance.update")
+    if not await sdb.accounts.find_one({"id": account_id}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "Account not found")
+    rows = await sdb.bank_statement_rows.find(
+        {"account_id": account_id, "status": "auto_matched"}, {"_id": 0}
+    ).to_list(None)
+    reconciled = 0
+    skipped = 0
+    now = iso_now()
+    for r in rows:
+        jid = r.get("matched_journal_id")
+        je = await sdb.journal_entries.find_one({"id": jid}, {"_id": 0}) if jid else None
+        if not je or _bank_match_error(r, je):
+            skipped += 1
+            continue
+        res = await sdb.bank_statement_rows.update_one(
+            {"id": r["id"], "status": "auto_matched"},
+            {"$set": {"status": "reconciled", "reconciled_at": now, "reconciled_by": user["user_id"]}},
+        )
+        if res.modified_count:
+            reconciled += 1
+    await audit(user, "bank_recon.reconcile_auto", target=account_id, target_type="account",
+                meta={"reconciled": reconciled, "skipped": skipped})
+    return {"ok": True, "reconciled": reconciled, "skipped": skipped}
+
+
 @router.post("/bank-reconciliation/rows/{row_id}/create-je")
 async def create_je_from_bank_row(row_id: str, payload: BankCreateJEIn, request: Request,
                                   session_token: Optional[str] = Cookie(default=None),
                                   authorization: Optional[str] = Header(default=None)):
     """Post a fresh JE from an unmatched bank row.
 
-    Positive row amount → money in → DR bank / CR counterpart (should be income).
-    Negative row amount → money out → DR counterpart (should be expense) / CR bank.
+    Positive row amount → money in → DR bank / CR counterpart (income, receivable, loan, capital, transfer).
+    Negative row amount → money out → DR counterpart (expense, payable, loan, drawings, transfer) / CR bank.
     """
     user = await require_user(request, session_token, authorization)
     if not has_permission(user, "finance.create"):
@@ -998,11 +1078,17 @@ async def create_je_from_bank_row(row_id: str, payload: BankCreateJEIn, request:
     row = await sdb.bank_statement_rows.find_one({"id": row_id}, {"_id": 0})
     if not row:
         raise HTTPException(404, "Row not found")
+    if row.get("status") == "ignored":
+        raise HTTPException(409, "Restore this ignored row before creating a journal entry")
     if row.get("matched_journal_id"):
         raise HTTPException(400, "Row is already matched to a JE")
     counter = await sdb.accounts.find_one({"id": payload.counterpart_account_id}, {"_id": 0})
     if not counter:
         raise HTTPException(404, "Counterpart account not found")
+    if counter["id"] == row.get("account_id"):
+        raise HTTPException(400, "Choose a different counterpart account than this bank account")
+    from core.refs import ensure_in_tenant
+    await ensure_in_tenant(project_id=payload.project_id, vendor_id=payload.vendor_id, client_id=payload.client_id)
 
     amt = float(row["amount"])
     money_in = amt > 0

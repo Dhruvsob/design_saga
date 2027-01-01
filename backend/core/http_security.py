@@ -88,6 +88,7 @@ RATE_RULES = [
     ("*", re.compile(r"^/api/auth/invite(?:/|$)"), "set_password_link", 20, 900),
     ("POST", re.compile(r"^/api/portal/[^/]+/(message|approvals/[^/]+/decision|transmittals/[^/]+/acknowledge)$"), "portal_write", 10, 60),
     ("*", re.compile(r"^/api/portal/"), "portal", 60, 60),
+    ("GET", re.compile(r"^/api/calendar/ics/[^/]+$"), "calendar_ics", 30, 60),
     ("*", re.compile(r"^/api/org/public/"), "public_branding", 60, 60),
     ("*", re.compile(r"^/api/search"), "search", 60, 60),
     ("*", re.compile(r"^/api/ai/|/ai-suggest$"), "ai", 15, 60),
