@@ -55,6 +55,8 @@ export default function Employees() {
       const [r, m] = await Promise.all([api.get("/employees"), api.get("/employees/meta")]);
       setRows(r.data);
       setMeta(m.data);
+    } catch (ex) {
+      toast.error(errText(ex, "Could not load employees"));
     } finally {
       setLoading(false);
     }

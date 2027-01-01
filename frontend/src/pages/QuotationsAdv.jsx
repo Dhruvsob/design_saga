@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatINR, statusLabel } from "../lib/format";
 import { errText } from "../lib/errors";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -50,6 +50,7 @@ export default function QuotationsAdv() {
   const [typeFilter, setTypeFilter] = useState("all");
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const prefilledRef = useRef(false);
 
   const load = async () => {
     const [r, c, p, t] = await Promise.all([
@@ -62,10 +63,11 @@ export default function QuotationsAdv() {
     setLoaded(true);
     setClients(c.data);
     setProjects(p.data);
-    // Opened from a client or project ("New quotation"): start the form filled in.
+    // Opened from a client or project ("New quotation"): start the form filled in once.
     const wantClient = searchParams.get("client");
     const wantProject = searchParams.get("project");
-    if ((wantClient || wantProject) && hasPerm("quotations.create")) {
+    if (!prefilledRef.current && (wantClient || wantProject) && hasPerm("quotations.create")) {
+      prefilledRef.current = true;
       const proj = (p.data || []).find((x) => x.id === wantProject);
       const cli = (c.data || []).find((x) => x.id === (wantClient || proj?.client_id));
       setForm((f) => ({ ...f, client_id: cli?.id || "", client_name: cli?.name, project_id: proj?.id || "",

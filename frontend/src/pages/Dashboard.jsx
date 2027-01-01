@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../lib/api";
+import { errText } from "../lib/errors";
 import { useAuth } from "../context/AuthContext";
 import GettingStarted from "../components/GettingStarted";
 import MyDay from "../components/MyDay";
@@ -20,6 +21,7 @@ const PRIORITY_TONE = { urgent: "#B22B22", critical: "#B22B22", high: "#A86400",
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const navigate = useNavigate();
   const { hasPerm, user } = useAuth();
   const canStats = hasPerm("dashboard.read");
@@ -42,6 +44,9 @@ export default function Dashboard() {
     try {
       const { data } = await api.get("/dashboard/stats");
       setStats(data);
+      setLoadError("");
+    } catch (e) {
+      setLoadError(errText(e, "Could not load your dashboard summary. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -116,7 +121,12 @@ export default function Dashboard() {
       <GettingStarted />
       <MyDay />
 
-      {!canStats ? null : loading ? <DashboardSkeleton /> : <>
+      {!canStats ? null : loading ? <DashboardSkeleton /> : loadError && !stats ? (
+        <div className="card-flat p-6 flex flex-wrap items-center justify-between gap-3 border-[var(--danger)] bg-[var(--danger-soft)]" role="alert" data-testid="dashboard-error">
+          <span className="text-sm text-[var(--danger)]">{loadError}</span>
+          <button type="button" className="btn-ghost text-xs" onClick={() => { setLoading(true); load(); }}>Try again</button>
+        </div>
+      ) : <>
 
       {/* ============== KPI ROW ============== */}
       {kpis.length > 0 && <div className="fade-up">

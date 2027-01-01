@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import api from "../lib/api";
+import { errText } from "../lib/errors";
 import { safeExternalUrl } from "../lib/url";
 import PageHero from "../components/PageHero";
 import CommentsPanel from "../components/CommentsPanel";
@@ -33,25 +35,46 @@ export default function TaskDetail() {
   const navigate = useNavigate();
   const [task, setTask] = useState(null);
   const [meta, setMeta] = useState(null);
+  const [notFound, setNotFound] = useState(false);
   const [tab, setTab] = useState("overview");
 
   const load = async () => {
-    const [t, m] = await Promise.all([api.get(`/tasks/${id}`), api.get("/tasks/meta")]);
-    setTask(t.data); setMeta(m.data);
+    try {
+      const [t, m] = await Promise.all([api.get(`/tasks/${id}`), api.get("/tasks/meta")]);
+      setTask(t.data); setMeta(m.data); setNotFound(false);
+    } catch (ex) {
+      setNotFound(true);
+      toast.error(errText(ex, "Could not load task"));
+    }
   };
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (patch) => {
-    await api.put(`/tasks/${id}`, patch);
-    load();
+    try {
+      await api.put(`/tasks/${id}`, patch);
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not save task"));
+    }
   };
 
   const del = async () => {
     if (!await confirmAction("Delete this task permanently?")) return;
-    await api.delete(`/tasks/${id}`);
-    navigate("/tasks");
+    try {
+      await api.delete(`/tasks/${id}`);
+      navigate("/tasks");
+    } catch (ex) {
+      toast.error(errText(ex, "Could not delete task"));
+    }
   };
 
+  if (notFound) return (
+    <div className="text-center py-24 space-y-4">
+      <div className="overline">404</div>
+      <h1 className="font-display font-bold text-3xl">Task not found.</h1>
+      <button type="button" onClick={() => navigate("/tasks")} className="btn-primary">Back to tasks</button>
+    </div>
+  );
   if (!task) return <div className="p-8 overline">LOADING…</div>;
 
   const isVendor = task.task_type === "vendor";

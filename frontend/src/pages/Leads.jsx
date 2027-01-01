@@ -54,8 +54,12 @@ export default function Leads() {
   const [showHistory, setShowHistory] = useState({});
 
   const load = async () => {
-    const { data } = await api.get("/leads");
-    setLeads(data);
+    try {
+      const { data } = await api.get("/leads");
+      setLeads(data);
+    } catch (ex) {
+      toast.error(errText(ex, "Could not load leads"));
+    }
   };
   useEffect(() => { load(); }, []);
 
@@ -120,8 +124,12 @@ export default function Leads() {
   };
 
   const loadNotes = async (id) => {
-    const { data } = await api.get(`/leads/${id}/notes`);
-    setNotes(data || []);
+    try {
+      const { data } = await api.get(`/leads/${id}/notes`);
+      setNotes(data || []);
+    } catch (ex) {
+      toast.error(errText(ex, "Could not refresh notes"));
+    }
   };
 
   const addNote = async () => {
@@ -172,14 +180,19 @@ export default function Leads() {
   const saveEdit = async (e) => {
     e.preventDefault();
     const { id, ...rest } = editing;
-    await api.patch(`/leads/${id}`, {
-      name: rest.name, email: rest.email || undefined, phone: rest.phone || undefined,
-      source: rest.source || undefined, project_type: rest.project_type || undefined,
-      budget: Number(rest.budget || 0), location: rest.location || undefined,
-      notes: rest.notes || undefined,
-    });
-    setEditing(null);
-    load();
+    try {
+      await api.patch(`/leads/${id}`, {
+        name: rest.name, email: rest.email || undefined, phone: rest.phone || undefined,
+        source: rest.source || undefined, project_type: rest.project_type || undefined,
+        budget: Number(rest.budget || 0), location: rest.location || undefined,
+        notes: rest.notes || undefined,
+      });
+      toast.success("Lead updated");
+      setEditing(null);
+      load();
+    } catch (ex) {
+      toast.error(errText(ex, "Could not update lead"));
+    }
   };
 
   const convert = async (id) => {
@@ -188,8 +201,11 @@ export default function Leads() {
     const lead = leads.find((l) => l.id === id);
     let body;
     if (lead && hasPerm("clients.read")) {
-      const existing = returningClient(await findDuplicates("lead",
-        { name: lead.name, phone: lead.phone, email: lead.email, exclude_id: lead.id }));
+      let existing = null;
+      try {
+        existing = returningClient(await findDuplicates("lead",
+          { name: lead.name, phone: lead.phone, email: lead.email, exclude_id: lead.id }));
+      } catch { /* proceed with normal conversion if lookup fails */ }
       if (existing) {
         const choice = await askForm({
           title: "Is this an existing client?",
