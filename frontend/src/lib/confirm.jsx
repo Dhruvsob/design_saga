@@ -16,7 +16,7 @@ import {
 let open = null;
 const queue = [];
 
-const DESTRUCTIVE = /\b(delete|remove|reverse|terminate|archive|cancel|deactivate|disconnect|reset|suspend|disable)\b/i;
+const DESTRUCTIVE = /\b(delete|remove|reverse|terminate|archive|cancel|deactivate|disconnect|revoke|reset|suspend|disable)\b/i;
 
 function normalise(input) {
   if (typeof input === "object" && input) return input;

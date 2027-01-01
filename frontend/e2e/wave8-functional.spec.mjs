@@ -43,7 +43,8 @@ test("personal .ics calendar feed serves VALARM reminders and revokes cleanly", 
 
   // Revoke from the UI and confirm old token immediately returns 404.
   await page.getByTestId("ics-revoke-btn").click();
-  await page.getByRole("button", { name: /confirm|ok|yes|revoke/i }).last().click();
+  await expect(page.getByTestId("confirm-dialog")).toBeVisible();
+  await page.getByTestId("confirm-ok").click();
   await expect(page.getByTestId("ics-revoke-btn")).toBeHidden();
   const revokedRes = await anon.get(path);
   expect(revokedRes.status()).toBe(404);
