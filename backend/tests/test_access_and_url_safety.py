@@ -285,6 +285,9 @@ def test_every_api_route_has_authentication_or_reviewed_public_delegation():
         # 5 tries, given only after the password or Google was right) plus a
         # code from the person's authenticator app is the credential.
         "verify_two_factor",
+        # Personal read-only .ics calendar subscription feed: a 256-bit revocable
+        # token (SHA-256 hash stored on db.users, tenant-scoped, rate-limited).
+        "serve_ics_feed",
     }
     auth_calls ={"require_user", "require_super_admin", "get_current_user", "require_platform_owner"}
     backend = Path(__file__).resolve().parents[1]

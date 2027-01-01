@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { downloadCsv } from "../lib/csv";
-import { errText } from "../lib/errors";
+import { errText, errorItems } from "../lib/errors";
+import ErrorSummary from "../components/ErrorSummary";
 import { useAuth } from "../context/AuthContext";
 import useMasterData from "../hooks/useMasterData";
 import PageHero from "../components/PageHero";
@@ -35,7 +36,8 @@ export default function Clients() {
   const [typeFilter, setTypeFilter] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState("");
+  const [formErrors, setFormErrors] = useState([]);
+  const formRef = useRef(null);
   const canCreate = hasPerm("clients.create");
 
   const load = async () => {
@@ -43,6 +45,8 @@ export default function Clients() {
     try {
       const { data } = await api.get("/clients", { params: { include_archived: showArchived } });
       setClients(data);
+    } catch (ex) {
+      toast.error(errText(ex, "Could not load clients"));
     } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, [showArchived]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,15 +63,7 @@ export default function Clients() {
   const { pageRows: filteredPage, pager: filteredPager } = usePaged(filtered, { key: "clients" });
 
   const submit = async (e) => {
-    e.preventDefault(); setErr("");
-    if (!editing) {
-      const digits = (v) => String(v || "").replace(/\D/g, "").slice(-10);
-      const phone = digits(form.phone);
-      const email = String(form.email || "").trim().toLowerCase();
-      const dupe = clients.find((c) => (phone.length === 10 && digits(c.phone) === phone)
-        || (email && String(c.email || "").trim().toLowerCase() === email));
-      if (dupe && !await confirmAction(`${dupe.name} is already a client with this ${phone && digits(dupe.phone) === phone ? "phone number" : "email"}. Add another client anyway?`)) return;
-    }
+    e.preventDefault(); setFormErrors([]);
     try {
       if (editing) {
         await api.patch(`/clients/${editing.id}`, form);
@@ -80,7 +76,7 @@ export default function Clients() {
       setForm(EMPTY); setShowForm(false); setEditing(null);
       load();
     } catch (ex) {
-      setErr(errText(ex, "Save failed"));
+      setFormErrors(errorItems(ex, "Save failed"));
     }
   };
 
@@ -148,7 +144,11 @@ export default function Clients() {
       </PageHero>
 
       {showForm && (
-        <form onSubmit={submit} className="card-flat grid grid-cols-1 md:grid-cols-2 gap-3 scale-in" data-testid="client-form">
+        <form ref={formRef} onSubmit={submit} className="card-flat grid grid-cols-1 md:grid-cols-2 gap-3 scale-in" data-testid="client-form">
+          <ErrorSummary items={formErrors} formRef={formRef} labels={{
+            name: "Name", company: "Company", email: "Email", phone: "Phone",
+            client_type: "Client type", address: "Address", notes: "Notes",
+          }} />
           <div className="md:col-span-2 flex items-center justify-between">
             <div className="overline">{editing ? `EDITING — ${editing.name}` : "NEW CLIENT"}</div>
             {editing && (
@@ -157,17 +157,16 @@ export default function Clients() {
               </button>
             )}
           </div>
-          <input required className="input-flat" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="client-name" />
-          <input className="input-flat" placeholder="Company" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
-          <input className="input-flat" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <input className="input-flat" placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          <select aria-label="Client type" className="input-flat" value={form.client_type} onChange={(e) => setForm({ ...form, client_type: e.target.value })} data-testid="client-type-select">
+          <input name="name" required className="input-flat" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="client-name" />
+          <input name="company" className="input-flat" placeholder="Company" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
+          <input name="email" className="input-flat" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <input name="phone" className="input-flat" placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          <select name="client_type" aria-label="Client type" className="input-flat" value={form.client_type} onChange={(e) => setForm({ ...form, client_type: e.target.value })} data-testid="client-type-select">
             <option value="">Client type…</option>
             {clientTypes.map((t) => <option key={t}>{t}</option>)}
           </select>
-          <input className="input-flat" placeholder="Address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-          <textarea className="input-flat md:col-span-2" rows="2" placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-          {err && <div className="md:col-span-2 border border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)] text-xs px-3 py-2">{err}</div>}
+          <input name="address" className="input-flat" placeholder="Address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          <textarea name="notes" className="input-flat md:col-span-2" rows="2" placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <button className="btn-primary md:col-span-2" data-testid="client-submit">{editing ? "Save changes" : "Save client"}</button>
         </form>
       )}

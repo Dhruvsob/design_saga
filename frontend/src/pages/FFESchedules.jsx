@@ -5,6 +5,7 @@ import {
 } from "@phosphor-icons/react";
 import api from "../lib/api";
 import PageHero from "../components/PageHero";
+import { usePaged } from "../components/Pager";
 import { downloadCsv } from "../lib/csv";
 import { formatDate } from "../lib/format";
 
@@ -50,6 +51,7 @@ export default function FFESchedules() {
   }, [data, q, filter]);
 
   const totals = data?.totals || {};
+  const { pageRows: pagedRows, pager: ffePager } = usePaged(rows, { size: 24, key: "ffe-schedules" });
 
   const exportCsv = () => {
     downloadCsv(
@@ -145,8 +147,9 @@ export default function FFESchedules() {
               <p className="text-sm text-[var(--ink-2)]">Open any project and click <strong>Work → FF&amp;E Schedule</strong> to start planning areas and items.</p>
             </div>
           ) : (
+            <>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {rows.map((r) => (
+              {pagedRows.map((r) => (
                 <article key={r.project_id} className="bg-white border border-[var(--line)] rounded-xl p-5 hover:border-[var(--ink)] transition flex flex-col gap-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -225,6 +228,8 @@ export default function FFESchedules() {
                 </article>
               ))}
             </div>
+            {ffePager}
+            </>
           )}
         </>
       )}

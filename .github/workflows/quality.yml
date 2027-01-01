@@ -119,6 +119,7 @@ jobs:
           tests/test_operations_hub.py
           tests/test_holidays_update.py
           tests/test_entitlements.py
+          tests/test_wave5_calendar_and_bank.py
 
   frontend:
     runs-on: ubuntu-latest
