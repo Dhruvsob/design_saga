@@ -288,6 +288,8 @@ def test_every_api_route_has_authentication_or_reviewed_public_delegation():
         # Personal read-only .ics calendar subscription feed: a 256-bit revocable
         # token (SHA-256 hash stored on db.users, tenant-scoped, rate-limited).
         "serve_ics_feed",
+        # Load-balancer readiness probe: pings DB and returns {"ok": true/false} only.
+        "readyz",
     }
     auth_calls ={"require_user", "require_super_admin", "get_current_user", "require_platform_owner"}
     backend = Path(__file__).resolve().parents[1]
