@@ -55,7 +55,7 @@ def test_ics_event_all_day_uses_exclusive_end_date():
 
 def test_ics_feed_endpoint_is_rate_limited():
     matched = [
-        rule for method, rx, bucket, limit, _win in http_security.RATE_RULES
+        (method, rx, bucket, limit) for method, rx, bucket, limit, _win in http_security.RATE_RULES
         if bucket == "calendar_ics" and method == "GET" and rx.match("/api/calendar/ics/abcdef123456789012345678")
     ]
     assert len(matched) == 1
