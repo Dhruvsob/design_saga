@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
   Plus, X, FileArrowUp, CheckCircle, XCircle, ChatText, PencilSimple, Archive, ArrowCounterClockwise,
-  ClockCounterClockwise, FileXls, Trash, ArrowSquareOut, PaperPlaneTilt, Eye,
+  ClockCounterClockwise, FileXls, Trash, ArrowSquareOut, PaperPlaneTilt, Eye, LockSimple, LockSimpleOpen,
 } from "@phosphor-icons/react";
 import api, { API } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -13,6 +13,7 @@ import { safeFileUrl } from "../lib/url";
 import { downloadFile } from "../lib/download";
 import RowActions from "./RowActions";
 import DrawingTransmittals from "./DrawingTransmittals";
+import DesignBriefPanel from "./DesignBriefPanel";
 import PdfPreviewModal from "./PdfPreview";
 
 /** API path for an in-app preview, or null for external links (opened in a new tab instead). */
@@ -54,6 +55,7 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
   const [data, setData] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const [discipline, setDiscipline] = useState("");
+  const [category, setCategory] = useState("");
   const [issueFor, setIssueFor] = useState(null);
   const [historyFor, setHistoryFor] = useState(null);
   const [waiting, setWaiting] = useState({});    // "drawingId:rev" -> pending client request
@@ -95,7 +97,8 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not send to the client"); }
   };
 
-  const rows = useMemo(() => (data?.drawings || []).filter((d) => !discipline || d.discipline === discipline), [data, discipline]);
+  const rows = useMemo(() => (data?.drawings || []).filter((d) =>
+    (!discipline || d.discipline === discipline) && (!category || d.category === category)), [data, discipline, category]);
   const purposes = data?.purposes || {};
 
   const addDrawing = async (existing) => {
@@ -107,17 +110,32 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
         { name: "title", label: "Title", required: true, defaultValue: existing?.title || "", placeholder: "Ground floor plan" },
         { name: "discipline", label: "Discipline", defaultValue: existing?.discipline || "Architecture",
           options: (data?.disciplines || ["Architecture"]).map((x) => ({ value: x, label: x })) },
+        { name: "category", label: "Category (optional)", defaultValue: existing?.category || "",
+          options: [{ value: "", label: "— Select category —" }, ...(data?.categories || []).map((x) => ({ value: x, label: x }))] },
         { name: "scale", label: "Scale (optional)", defaultValue: existing?.scale || "", placeholder: "1:100" },
+        { name: "prepared_by", label: "Prepared by (optional)", defaultValue: existing?.prepared_by || "", placeholder: "Designer / architect" },
+        { name: "checked_by", label: "Checked by (optional)", defaultValue: existing?.checked_by || "", placeholder: "Senior reviewer" },
       ],
       confirmLabel: existing ? "Save" : "Add drawing",
     });
     if (!v) return;
+    const payload = { ...v, category: v.category || null };
     try {
-      if (existing) await api.patch(`/drawings/${existing.id}`, v);
-      else await api.post(`/projects/${projectId}/drawings`, v);
+      if (existing) await api.patch(`/drawings/${existing.id}`, payload);
+      else await api.post(`/projects/${projectId}/drawings`, payload);
       toast.success(existing ? "Drawing updated" : `Drawing ${v.number.toUpperCase()} added`);
       load();
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not save the drawing"); }
+  };
+
+  const toggleFreeze = async (d) => {
+    const next = !d.design_frozen;
+    if (next && !await confirmAction(`Freeze ${d.number}? New revisions will be blocked until it is unfrozen.`)) return;
+    try {
+      await api.patch(`/drawings/${d.id}`, { design_frozen: next });
+      toast.success(next ? `${d.number} frozen` : `${d.number} unfrozen`);
+      load();
+    } catch (e) { toast.error(e?.response?.data?.detail || "Could not update freeze state"); }
   };
 
   const decide = async (d, decision) => {
@@ -152,22 +170,28 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
   return (
     <div className="space-y-4" data-testid="project-drawings">
       <div className="inline-flex border border-[var(--line)] p-0.5" role="tablist" aria-label="Drawings view">
-        {[["register", "Register"], ["transmittals", "Transmittals"]].map(([k, label]) => (
+        {[["register", "Register"], ["transmittals", "Transmittals"], ["brief", "Design brief"]].map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
             className={`px-3 py-1.5 text-xs font-semibold ${view === k ? "bg-[var(--ink)] text-white" : "text-[var(--ink-2)] hover:text-[var(--ink)]"}`}
             data-testid={`drawings-view-${k}`}>{label}</button>
         ))}
       </div>
-      {view === "transmittals" ? (
+      {view === "brief" ? (
+        <DesignBriefPanel projectId={projectId} />
+      ) : view === "transmittals" ? (
         <DrawingTransmittals projectId={projectId} drawings={data?.drawings || []} purposes={purposes} />
       ) : (<>
       <div className="flex flex-wrap items-center gap-2">
         <div className="text-sm text-[var(--ink-2)] mr-auto" data-testid="drawings-counts">
-          {c.total || 0} drawings · {c.approved || 0} approved · {c.awaiting || 0} awaiting decision · {c.construction || 0} issued for construction
+          {c.total || 0} drawings · {c.approved || 0} approved · {c.awaiting || 0} awaiting decision · {c.construction || 0} issued for construction{c.frozen ? ` · ${c.frozen} frozen` : ""}
         </div>
         <select className="input-flat text-xs" value={discipline} onChange={(e) => setDiscipline(e.target.value)} aria-label="Discipline">
           <option value="">All disciplines</option>
           {(data?.disciplines || []).map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        <select className="input-flat text-xs" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+          <option value="">All categories</option>
+          {(data?.categories || []).map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
         <label className="flex items-center gap-1 text-xs text-[var(--ink-2)]">
           <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived
@@ -195,8 +219,10 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
               return (
                 <tr key={d.id} className={`border-t border-[var(--line-soft)] ${d.archived ? "opacity-60" : ""}`} data-testid={`drawing-row-${d.number}`}>
                   <td className="p-3 font-mono font-semibold whitespace-nowrap">{d.number}</td>
-                  <td className="p-3"><div className="font-semibold">{d.title}</div>
-                    <div className="text-xs text-[var(--ink-3)]">{d.discipline}{d.scale ? ` · ${d.scale}` : ""}</div></td>
+                  <td className="p-3"><div className="font-semibold flex items-center gap-2 flex-wrap">{d.title}
+                      {d.design_frozen && <span className="status-chip chip-draft inline-flex items-center gap-1" data-testid={`drawing-frozen-${d.number}`}><LockSimple size={10} /> Frozen</span>}
+                    </div>
+                    <div className="text-xs text-[var(--ink-3)]">{d.discipline}{d.category ? ` · ${d.category}` : ""}{d.scale ? ` · ${d.scale}` : ""}{(d.prepared_by || d.checked_by) ? ` · ${[d.prepared_by && `By ${d.prepared_by}`, d.checked_by && `Chk ${d.checked_by}`].filter(Boolean).join(" / ")}` : ""}</div></td>
                   <td className="p-3 font-mono">{cur ? cur.rev : "—"}{d.revision_count > 1 && <span className="text-[10px] text-[var(--ink-3)]"> of {d.revision_count}</span>}
                     {/* A newer draft does not replace the construction set: say which sheet the site uses. */}
                     {d.site_copy_differs && (
@@ -214,7 +240,7 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
                     {cur?.comment && <div className="text-[10px] text-[var(--ink-3)] mt-1 max-w-[220px] truncate" title={cur.comment}>{cur.comment}</div>}</td>
                   <td className="p-3 text-xs whitespace-nowrap">{cur ? formatDate(cur.issued_on) : "—"}</td>
                   <td className="p-3 text-right whitespace-nowrap">
-                    {canEdit && !d.archived && (
+                    {canEdit && !d.archived && !d.design_frozen && (
                       <button type="button" className="btn-ghost text-xs mr-1" onClick={() => setIssueFor(d)} data-testid={`drawing-issue-${d.number}`}>
                         <FileArrowUp size={13} /> {cur ? `Issue rev ${nextRev(cur.rev)}` : "Issue rev A"}
                       </button>
@@ -230,6 +256,8 @@ export default function ProjectDrawings({ projectId, projectName, files = [], on
                       { label: "Add comment", icon: ChatText, hidden: !(canDecide && cur?.status === "issued"), onSelect: () => decide(d, "commented") },
                       { label: "Revision history", icon: ClockCounterClockwise, hidden: !d.revision_count, onSelect: () => setHistoryFor(d) },
                       { label: "Edit details", icon: PencilSimple, hidden: !canEdit, onSelect: () => addDrawing(d) },
+                      { label: d.design_frozen ? "Unfreeze design" : "Freeze design", icon: d.design_frozen ? LockSimpleOpen : LockSimple,
+                        hidden: !canDecide, onSelect: () => toggleFreeze(d), testid: `drawing-freeze-${d.number}` },
                       { label: d.archived ? "Restore" : "Archive", icon: d.archived ? ArrowCounterClockwise : Archive, divider: true,
                         hidden: !canEdit || !d.revision_count, onSelect: () => archive(d, !d.archived) },
                       { label: "Delete", icon: Trash, danger: true, divider: true, hidden: !canEdit || d.revision_count > 0, onSelect: () => remove(d) },
