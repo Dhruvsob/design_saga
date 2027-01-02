@@ -1499,8 +1499,18 @@ async def _reverse_journal_entry(user: dict, je: dict, *, action: str = "reverse
         def amounts(rows):
             return sorted((l.get("account_id"), round(float(l.get("debit") or 0), 2),
                            round(float(l.get("credit") or 0), 2)) for l in rows or [])
+        # A delete is allowed to finish using a matching reversal posted by an
+        # earlier Reverse attempt, even when that reversal is dated today and
+        # the delete retry uses the original transaction date. Hiding the
+        # balanced original/reversal pair keeps the books unchanged and avoids
+        # leaving a half-finished delete behind. Ordinary Reverse/Correct
+        # retries still require the exact requested date.
+        delete_can_reuse_dated_reversal = (
+            action == "delete" and hide_from_books and bool(rev and rev.get("date"))
+        )
         if (not rev or rev.get("source") != reversal_source or rev.get("source_id") != je["id"]
-                or rev.get("reversed") or rev.get("undone") or rev.get("date") != rev_date
+                or rev.get("reversed") or rev.get("undone")
+                or (rev.get("date") != rev_date and not delete_can_reuse_dated_reversal)
                 or amounts(rev.get("lines")) != amounts(rev_lines)):
             raise
         await assert_period_open(rev.get("date"), "Its reversal")

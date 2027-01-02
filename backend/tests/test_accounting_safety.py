@@ -500,6 +500,53 @@ def test_reverse_recovers_matching_preexisting_reversal(monkeypatch):
     assert entries.updates[1][1]["$set"]["voided_from_view"] is True
 
 
+def test_delete_recovers_matching_reversal_posted_on_another_date(monkeypatch):
+    original = {"id": "je_1", "source": "non_operating", "date": "2026-12-30",
+                "lines": [{"account_id": "deposit", "debit": 30000, "credit": 0},
+                          {"account_id": "cash", "debit": 0, "credit": 30000}]}
+    reversal = {"id": "rev_1", "source": "non_operating_reversal",
+                "source_id": "je_1", "date": "2027-01-02",
+                "lines": [{"account_id": "deposit", "debit": 0, "credit": 30000},
+                          {"account_id": "cash", "debit": 30000, "credit": 0}]}
+
+    class JournalEntries:
+        def __init__(self):
+            self.updates = []
+
+        async def find_one(self, query, *_args):
+            assert query == {"idempotency_key": "org_a:non_operating_reversal:je_1"}
+            return reversal
+
+        async def update_one(self, query, update):
+            self.updates.append((query, update))
+
+    entries = JournalEntries()
+    checked_periods = []
+
+    async def duplicate(*_args, **_kwargs):
+        raise HTTPException(status_code=409, detail="This linked transaction has already been posted.")
+
+    async def check_period(date, *_args):
+        checked_periods.append(date)
+
+    async def noop(*_args, **_kwargs):
+        pass
+
+    monkeypatch.setattr(accounting, "sdb", SimpleNamespace(journal_entries=entries))
+    monkeypatch.setattr(accounting, "_post_journal", duplicate)
+    monkeypatch.setattr(accounting, "assert_period_open", check_period)
+    monkeypatch.setattr(accounting, "audit", noop)
+    result = asyncio.run(accounting._reverse_journal_entry(
+        {"user_id": "admin_a", "org_id": "org_a"}, original, action="delete",
+        reversal_date="2026-12-30", hide_from_books=True))
+
+    assert result["id"] == "rev_1"
+    assert checked_periods == ["2026-12-30", "2027-01-02"]
+    assert entries.updates[0][1]["$set"]["voided_from_view"] is True
+    assert entries.updates[1][1]["$set"]["reversal_action"] == "delete"
+    assert entries.updates[1][1]["$set"]["voided_from_view"] is True
+
+
 def test_reverse_rejects_conflicting_preexisting_reversal(monkeypatch):
     class JournalEntries:
         async def find_one(self, *_args):

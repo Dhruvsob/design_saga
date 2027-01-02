@@ -1466,6 +1466,14 @@ This is the canonical intake list supplied after the repair-release deployment. 
 - Prefer service-specific rebuild/restart after testing. Do not run `docker compose down -v`.
 - Current rollback baseline: backend/web images tagged `rollback-bf9745c-hardening`; the newest verified database/config archive is `/opt/design-saga-backups/20261015T190147Z`.
 
+### DS-019: Accounting journal delete retry recovery
+
+- Finding: the audit-safe delete creates a balancing reversal with a stable idempotency key. If a prior reversal was inserted on a different date before the original row was marked reversed, a later delete retry found the matching key but rejected the balancing entry because its date differed, returning the generic "already been posted" conflict.
+- Correction: only delete retries may reuse an existing active reversal dated differently, and only when its source, original entry ID, and exact balancing lines match. The original and reversal periods are both checked before the pair is hidden; ordinary reverse/correct retries keep exact-date matching.
+- Verification: added a regression test. Ran an isolated smoke test against the production backend image with networking disabled; different-date delete recovery and ordinary-reverse rejection both passed. No production accounting data was changed. Recent production logs contained a successful correction request but no DELETE request, so the exact user click has not yet been observed in API logs.
+- Deployment: pending guarded rollout.
+- Files changed: `backend/routes/accounting.py`, `backend/tests/test_accounting_safety.py`.
+
 ## Next Action
 
 Rotate the exposed external MongoDB/viewer credentials, configure an external alert webhook and encrypted off-server backups, modernize the legacy CRA build toolchain, and continue the remaining route-by-route business/security audits in `PRODUCTION-RISK-REGISTER.md`.
