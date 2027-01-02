@@ -1471,7 +1471,7 @@ This is the canonical intake list supplied after the repair-release deployment. 
 - Finding: the audit-safe delete creates a balancing reversal with a stable idempotency key. If a prior reversal was inserted on a different date before the original row was marked reversed, a later delete retry found the matching key but rejected the balancing entry because its date differed, returning the generic "already been posted" conflict.
 - Correction: only delete retries may reuse an existing active reversal dated differently, and only when its source, original entry ID, and exact balancing lines match. The original and reversal periods are both checked before the pair is hidden; ordinary reverse/correct retries keep exact-date matching.
 - Verification: added a regression test. Ran an isolated smoke test against the production backend image with networking disabled; different-date delete recovery and ordinary-reverse rejection both passed. No production accounting data was changed. Recent production logs contained a successful correction request but no DELETE request, so the exact user click has not yet been observed in API logs.
-- Deployment: pending guarded rollout.
+- Deployment: guarded backend-only rollout completed at `b663550` after backup `/opt/design-saga-backups/20270102T090305Z`. The site and `/api/` returned 200, backend/web/FerretDB/Postgres were healthy, and backend logs had zero recent errors; VPS Caddy changes were untouched. No DELETE request was present in the recent API logs, so the user's latest click has not yet been observed after this rollout.
 - Files changed: `backend/routes/accounting.py`, `backend/tests/test_accounting_safety.py`.
 
 ## Next Action
