@@ -1474,6 +1474,14 @@ This is the canonical intake list supplied after the repair-release deployment. 
 - Deployment: guarded backend-only rollout completed at `b663550` after backup `/opt/design-saga-backups/20270102T090305Z`. The site and `/api/` returned 200, backend/web/FerretDB/Postgres were healthy, and backend logs had zero recent errors; VPS Caddy changes were untouched. No DELETE request was present in the recent API logs, so the user's latest click has not yet been observed after this rollout.
 - Files changed: `backend/routes/accounting.py`, `backend/tests/test_accounting_safety.py`.
 
+### ACC-12: Audit-safe deletion of standalone account transfers
+
+- Finding: standalone `own_transfer` journals are posted with source `transfer`, but the journal-detail UI and backend delete allowlist omitted that source. SIP funding transfers therefore had no Delete action.
+- Correction: allow deletion only for unlinked transfer journals. Deletion reverses the two account lines and hides the balanced original/reversal pair; source-linked transfers remain protected.
+- Data check: the 28/12/2026 SIP-related rows include one explicitly labeled SBI→HDFC transfer, one SIP purchase from HDFC, and one otherwise identical unlabeled SBI→HDFC transfer. Removing the unlabeled duplicate returns ₹10,000 from HDFC to SBI, leaves total cash/bank unchanged, and does not change the SIP investment or profit.
+- Verification: regression coverage now includes transfer deletion and continued blocking of source-linked transfers. An isolated production-image smoke test confirmed the balancing reversal and link protection. Deployment pending.
+- Files changed: `backend/routes/accounting.py`, `backend/tests/test_accounting_safety.py`, `frontend/src/components/TransactionDetail.jsx`.
+
 ## Next Action
 
 Rotate the exposed external MongoDB/viewer credentials, configure an external alert webhook and encrypted off-server backups, modernize the legacy CRA build toolchain, and continue the remaining route-by-route business/security audits in `PRODUCTION-RISK-REGISTER.md`.

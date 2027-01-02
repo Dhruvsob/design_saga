@@ -376,11 +376,12 @@ def test_bank_match_requires_same_account_direction_amount_and_nearby_date():
     assert "cannot be matched" in _bank_match_error(row, {**valid, "reversed": True})
 
 
-def test_journal_delete_uses_a_balancing_void(monkeypatch):
+@pytest.mark.parametrize("source", ["non_operating", "transfer"])
+def test_journal_delete_uses_a_balancing_void(monkeypatch, source):
     class JournalEntries:
         async def find_one(self, *_args, **_kwargs):
             return {
-                "id": "je_1", "source": "non_operating", "date": "2026-10-20",
+                "id": "je_1", "source": source, "date": "2026-10-20",
                 "org_id": "org_a", "total": 100,
             }
 
@@ -425,6 +426,8 @@ def test_source_controlled_journal_cannot_be_deleted_directly(monkeypatch):
 def test_only_safe_or_synchronised_journals_can_be_voided():
     assert _can_void_from_journal({"source": "non_operating"}) is True
     assert _can_void_from_journal({"source": "manual"}) is True
+    assert _can_void_from_journal({"source": "transfer"}) is True
+    assert _can_void_from_journal({"source": "transfer", "source_id": "linked_1"}) is False
     assert _can_void_from_journal({"source": "invoice_payment", "source_id": "inv_1"}) is True
     assert _can_void_from_journal({"source": "payroll", "source_id": "run_1"}) is False
     assert _can_void_from_journal({"source": "invoice_issue", "source_id": "inv_1"}) is False

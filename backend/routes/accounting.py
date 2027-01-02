@@ -1399,7 +1399,7 @@ def _can_void_from_journal(je: dict) -> bool:
     if source in {"invoice_issue"} or source.endswith(("_reversal", "_reinstatement")):
         return False
     if not je.get("source_id"):
-        return source in {"manual", "income", "expense", "non_operating"}
+        return source in {"manual", "income", "expense", "non_operating", "transfer"}
     return source in {"invoice_payment", "milestone_payment", "other_receivable_income", "opening_balance"}
 
 

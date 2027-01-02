@@ -56,7 +56,7 @@ export const TransactionDetail = ({ entry, onClose, onChanged }) => {
   ].includes(source);
   const canDelete = !isReversal && !isReinstatement && !isReversed && (
     (canDeletePermission && (
-      (!entry.source_id && ["", "manual", "income", "expense", "non_operating"].includes(source)) ||
+      (!entry.source_id && ["", "manual", "income", "expense", "non_operating", "transfer"].includes(source)) ||
       ["invoice_payment", "milestone_payment", "other_receivable_income"].includes(source) || sourceDeleteSupported
     )) || (source === "payroll" && !!entry.source_id && canReversePayroll)
   );
